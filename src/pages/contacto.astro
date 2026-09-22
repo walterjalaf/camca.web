@@ -41,9 +41,17 @@ const breadcrumb = {
       <!-- Formulario -->
       <div class="form-col reveal">
         <span class="eyebrow">// Solicitar cotización</span>
-        <form name="contacto" method="POST" data-netlify="true" netlify-honeypot="bot-field" id="contact-form" class="contact-form" aria-describedby="form-status">
-          <input type="hidden" name="form-name" value="contacto" />
+        <!--
+          Este formulario ya NO usa Netlify Forms. Hacia POST a "/" siguiendo esa
+          convencion, pero produccion es Hostinger: ese POST devolvia 200 (servia
+          el index.html estatico) y como fetch solo rechaza ante error de red, el
+          visitante SIEMPRE veia "Gracias". Ninguna consulta llegaba. Ahora va a
+          la API propia, que la guarda en la base ANTES de intentar el mail.
+        -->
+        <form name="contacto" method="POST" action="/api/v1/contacto" id="contact-form" class="contact-form" aria-describedby="form-status">
           <p class="hp-field" aria-hidden="true"><label>No completar: <input name="bot-field" tabindex="-1" autocomplete="off" /></label></p>
+          <!-- Trampa de tiempo: la completa el script con el momento en que se dibujo el formulario. -->
+          <input type="hidden" name="_ts" id="form-ts" value="" />
 
           <div class="field">
             <label for="nombre">Nombre completo *</label>
@@ -160,6 +168,12 @@ const breadcrumb = {
 <script>
   const form = document.getElementById('contact-form') as HTMLFormElement | null;
   const status = document.getElementById('form-status');
+  const ts = document.getElementById('form-ts') as HTMLInputElement | null;
+
+  // Momento en que se dibujo el formulario. El servidor lo usa para descartar
+  // envios completados en menos de 3 segundos, que no son de una persona.
+  if (ts) ts.value = String(Date.now());
+
   if (form && status) {
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -167,19 +181,43 @@ const breadcrumb = {
       if (submit) { submit.disabled = true; submit.textContent = 'Enviando…'; }
       status.className = 'form-status';
       status.textContent = '';
-      try {
-        const data = new FormData(form);
-        await fetch('/', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body: new URLSearchParams(data as any).toString(),
-        });
-        form.reset();
-        status.className = 'form-status ok';
-        status.textContent = '¡Gracias! Recibimos tu consulta y te respondemos a la brevedad.';
-      } catch {
+
+      const fallar = (msg: string) => {
         status.className = 'form-status err';
-        status.textContent = 'No pudimos enviar la consulta. Escribinos por WhatsApp o email, por favor.';
+        status.textContent = msg;
+      };
+
+      try {
+        const data = Object.fromEntries(new FormData(form).entries());
+        const res = await fetch('/api/v1/contacto', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data),
+        });
+
+        // Solo se declara exito si el servidor lo confirma. Un 200 con el HTML
+        // de otra cosa, un 503 o un 429 NO son un envio: ese fue exactamente
+        // el bug que hacia desaparecer las consultas en silencio.
+        let cuerpo: any = null;
+        try { cuerpo = await res.json(); } catch { /* respuesta no-JSON */ }
+
+        if (res.ok && cuerpo?.ok) {
+          form.reset();
+          if (ts) ts.value = String(Date.now());
+          status.className = 'form-status ok';
+          status.textContent = '¡Gracias! Recibimos tu consulta y te respondemos a la brevedad.';
+        } else if (res.status === 429) {
+          fallar('Recibimos varias consultas seguidas desde tu conexión. Probá de nuevo en unos minutos o escribinos por WhatsApp.');
+        } else if (res.status === 503) {
+          fallar('Estamos actualizando el sitio. Probá en un minuto, o escribinos por WhatsApp.');
+        } else if (res.status === 422 && cuerpo?.error?.campos) {
+          const campos = Object.values(cuerpo.error.campos).join(' ');
+          fallar('Revisá los datos: ' + campos);
+        } else {
+          fallar('No pudimos enviar la consulta. Escribinos por WhatsApp o email, por favor.');
+        }
+      } catch {
+        fallar('No pudimos enviar la consulta. Escribinos por WhatsApp o email, por favor.');
       } finally {
         if (submit) { submit.disabled = false; submit.textContent = 'Enviar consulta'; }
       }
