@@ -65,6 +65,26 @@ if (existsSync(join(raiz, 'api-src'))) {
   }
 }
 
+// ---- Toda ruta declarada tiene que tener su handler en disco ----
+// Si falta, el router responde 503 HANDLER_AUSENTE y la ruta esta muerta sin
+// que nada lo avise hasta que alguien la llama. Paso de verdad con dos rutas.
+{
+  const rutasPath = join(raiz, 'api-src/rutas.php');
+  if (existsSync(rutasPath)) {
+    const rutas = readFileSync(rutasPath, 'utf8');
+    // [^']* en vez de \s*=>\s* a propósito: evita escapes, y entre 'handler'
+    // y el nombre nunca hay comillas, así que es igual de preciso.
+    const referidos = [...rutas.matchAll(/'handler'[^']*'([a-z_]+)'/g)].map((m) => m[1]);
+    for (const h of [...new Set(referidos)]) {
+      if (!existsSync(join(raiz, 'api-src/handlers', h + '.php'))) {
+        err('handler-ausente', `rutas.php declara el handler '${h}' pero no existe api-src/handlers/${h}.php.
+` +
+          '    La ruta responderia 503 y nadie se enteraria hasta que alguien la llame.');
+      }
+    }
+  }
+}
+
 // ---- Custodia del token de Wialon: nunca en el árbol que se publica ----
 const SOSPECHOSO = /\b[0-9a-f]{64,72}\b/i;
 for (const f of [
