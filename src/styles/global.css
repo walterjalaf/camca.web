@@ -4,18 +4,7 @@
 @import './tokens.css';
 
 /* ---- Fuentes self-hosted (subset latin, display=swap) ---- */
-@font-face {
-  font-family: 'Big Shoulders'; font-style: normal; font-weight: 400 900;
-  font-display: swap; src: url('/fonts/bigshoulders.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'Inter'; font-style: normal; font-weight: 400 800;
-  font-display: swap; src: url('/fonts/inter.woff2') format('woff2');
-}
-@font-face {
-  font-family: 'JetBrains Mono'; font-style: normal; font-weight: 400 500;
-  font-display: swap; src: url('/fonts/jetbrains.woff2') format('woff2');
-}
+@import './fuentes.css';
 
 /* ---- Reset ---- */
 *, *::before, *::after { box-sizing: border-box; }

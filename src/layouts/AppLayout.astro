@@ -1,0 +1,98 @@
+---
+/**
+ * Layout de la app de campo.
+ *
+ * Deliberadamente NO usa BaseLayout: aquel monta siempre Navbar, Footer, el
+ * boton flotante de WhatsApp y el script de reveal-on-scroll, y ademas importa
+ * global.css, que pinta el body de verde bosque. Nada de eso sirve —y varias
+ * cosas estorban— en una pantalla que se usa al sol, con guantes y con una mano.
+ *
+ * Tampoco lleva Seo.astro: la plataforma no se indexa. Lleva noindex explicito,
+ * y robots.txt NO bloquea /app/ a proposito, porque bloquear el rastreo
+ * impediria que el robot LEA este noindex y la ruta quedaria indexada para
+ * siempre por cualquier enlace que la apunte.
+ */
+import '@styles/app.css';
+import Logo from '@components/Logo.astro';
+
+interface Props {
+  title: string;
+  /** Oculta la barra superior (pantalla de PIN a pantalla completa). */
+  sinBarra?: boolean;
+}
+const { title, sinBarra = false } = Astro.props;
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <!-- viewport-fit=cover para respetar el notch en modo standalone -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="theme-color" content="#0B3B24" />
+    <title>{title} · CAMCA</title>
+
+    <link rel="manifest" href="/app/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/app/icono-180.png" />
+    <!-- El estandar actual; apple-* se mantiene por iOS viejo, que todavia
+         puede estar en la mano de un chofer. -->
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="CAMCA Campo" />
+
+    <!-- Las fuentes ya estan self-hosted: se precargan para que la app no
+         abra en Times New Roman cuando arranca sin senial. -->
+    <link rel="preload" href="/fonts/inter.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/bigshoulders.woff2" as="font" type="font/woff2" crossorigin />
+  </head>
+
+  <body>
+    <div class="app-shell">
+      {!sinBarra && (
+        <header class="app-barra">
+          <span class="app-logo"><Logo height={26} /></span>
+          <h1>{title}</h1>
+          <span class="app-estado" id="app-estado" data-estado="sin-red">sin red</span>
+        </header>
+      )}
+
+      <main class="app-main">
+        <slot />
+      </main>
+
+      <footer class="app-pie">
+        CAMCA · Plataforma de operaciones
+        <span id="app-version" data-build=""></span>
+      </footer>
+    </div>
+
+    <script>
+      // Indicador de conexion. Es deliberadamente conservador: arranca en
+      // "sin red" y solo pasa a "en linea" cuando una respuesta real del
+      // servidor lo confirma. Decirle al chofer que esta conectado cuando no
+      // lo esta es peor que no decirle nada: cree que su evidencia esta a
+      // salvo cuando sigue viviendo solo adentro del telefono.
+      const chip = document.getElementById('app-estado');
+
+      function marcar(estado: string, texto: string) {
+        if (!chip) return;
+        chip.dataset.estado = estado;
+        chip.textContent = texto;
+      }
+
+      window.addEventListener('offline', () => marcar('sin-red', 'sin red'));
+      window.addEventListener('online', () => marcar('enviando', 'reconectando'));
+
+      // La app entera escucha este evento para reflejar el estado real del sync.
+      window.addEventListener('camca:estado', (e) => {
+        const d = (e as CustomEvent).detail ?? {};
+        marcar(d.estado ?? 'sin-red', d.texto ?? 'sin red');
+      });
+
+      if (!navigator.onLine) marcar('sin-red', 'sin red');
+    </script>
+  </body>
+</html>

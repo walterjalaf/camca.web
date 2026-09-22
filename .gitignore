@@ -29,3 +29,6 @@ Thumbs.db
 camca_priv/
 *.htpasswd
 backup_privada.pem
+
+# capturas de las pruebas de navegador
+.playwright-mcp/

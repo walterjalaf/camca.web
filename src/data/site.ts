@@ -44,6 +44,21 @@ export const STATS = [
   { value: '+50', label: 'Clientes corporativos' },
 ] as const;
 
+// Plataforma de operaciones. NO entra en NAV: es una herramienta interna,
+// no una sección del sitio institucional. El enlace vive solo en el footer.
+export const APP = {
+  base: '/app/',
+  label: 'Acceso operativo',
+} as const;
+
+// Orígenes válidos. Única fuente de verdad, también para el backend: si un
+// chofer entra por www instala la PWA en OTRO origen y su cola de evidencia
+// queda en otra IndexedDB, invisible desde el dominio principal.
+export const ORIGENES = [
+  'https://camcasoluciones.com.ar',
+  'https://www.camcasoluciones.com.ar',
+] as const;
+
 // Navegación principal
 export const NAV = [
   { label: 'Inicio', href: '/' },

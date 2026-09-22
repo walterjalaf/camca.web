@@ -1,0 +1,262 @@
+/* ============================================================
+   CAMCA · App de campo.
+
+   NO importa global.css a proposito. El sitio institucional pinta el body de
+   verde bosque, monta el reveal-on-scroll y asume lectura pausada en un
+   escritorio. La app de campo se usa al sol, con guantes, apurado y con una
+   mano: son dos problemas distintos.
+
+   Reglas de esta capa:
+   - Fondo CLARO. Una pantalla oscura al sol del mediodia en Calingasta no se
+     lee. El sitio es oscuro; la app, no.
+   - Objetivos tactiles de 48 px como minimo.
+   - Nada depende de :hover. Con guantes no hay hover, y en un telefono tampoco.
+   - Tipografia grande: el chofer mira la pantalla de reojo.
+   ============================================================ */
+
+@import './tokens.css';
+@import './fuentes.css';
+
+:root {
+  /* Capa de roles propia. NO se redefine --ink ni --brand: los prototipos de
+     FRAM lo hacian (--ink pasaba a navy #1b2430) y eso chocaba con el sitio.
+     Aca se declaran variables nuevas que APUNTAN a los tokens de marca. */
+  --app-fondo: var(--paper);
+  --app-superficie: #ffffff;
+  --app-linea: #ded8cd;
+  --app-texto: #17201b;
+  --app-texto-suave: #5d6b63;
+  --app-acento: var(--brand);
+  --app-acento-fuerte: var(--ink);
+  --app-alerta: var(--gold);
+  --app-error: #b3261e;
+  --app-ok: var(--brand);
+  --app-barra: var(--ink);
+
+  --app-radio: 10px;
+  --app-tap: 48px;
+  --app-gap: 12px;
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  /* La app NUNCA hace scroll horizontal: con guantes, un desplazamiento
+     lateral accidental esconde media pantalla y el chofer no sabe por que. */
+  max-width: 100%;
+  overflow-x: hidden;
+  background: var(--app-fondo);
+  color: var(--app-texto);
+  font-family: var(--font-body);
+  font-size: 17px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  /* El chofer no hace scroll horizontal ni zoom accidental con guantes. */
+  overscroll-behavior-y: contain;
+  text-size-adjust: 100%;
+}
+
+img, svg { display: block; max-width: 100%; }
+a { color: var(--app-acento); }
+
+/* Respeta el notch y la barra de gestos: la app corre en modo standalone. */
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+/* ---- Barra superior ---- */
+.app-barra {
+  background: var(--app-barra);
+  color: #fff;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+}
+.app-barra h1 {
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+.app-barra .app-logo { flex-shrink: 0; color: #fff; }
+
+/* ---- Estado de conexion ---- */
+/* Nunca dice "conectado" cuando no lo sabe: mentirle al chofer sobre si su
+   evidencia esta a salvo es peor que no decirle nada. */
+.app-estado {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 4px 8px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.app-estado::before {
+  content: "";
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+.app-estado[data-estado="en-linea"]  { color: #8de0c8; }
+.app-estado[data-estado="sin-red"]   { color: #f0c069; }
+.app-estado[data-estado="enviando"]  { color: #9ec9ff; }
+.app-estado[data-estado="error"]     { color: #ff9e95; }
+
+/* ---- Contenido ---- */
+.app-main { flex: 1; padding: var(--app-gap); display: grid; gap: var(--app-gap); align-content: start; }
+
+.app-tarjeta {
+  background: var(--app-superficie);
+  border: 1px solid var(--app-linea);
+  border-radius: var(--app-radio);
+  padding: 14px;
+}
+
+.app-titulo {
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--app-texto);
+  margin: 0 0 8px 0;
+}
+
+.app-nota { font-size: 14px; color: var(--app-texto-suave); margin: 0; }
+
+/* ---- Botones ---- */
+.app-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--app-tap);
+  width: 100%;
+  padding: 12px 16px;
+  border: 2px solid var(--app-acento-fuerte);
+  border-radius: var(--app-radio);
+  background: var(--app-superficie);
+  color: var(--app-acento-fuerte);
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.app-btn--principal { background: var(--app-acento-fuerte); color: #fff; }
+.app-btn--peligro   { border-color: var(--app-error); color: var(--app-error); }
+.app-btn:disabled   { opacity: 0.45; cursor: default; }
+/* Feedback tactil real: con guantes el :hover no existe. */
+.app-btn:active     { transform: scale(0.98); }
+
+/* ---- Campos ---- */
+.app-campo { display: grid; gap: 6px; }
+.app-campo label {
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--app-texto-suave);
+}
+.app-campo input,
+.app-campo textarea,
+.app-campo select {
+  /* width:100% + min-width:0 son obligatorios. Sin ellos, un input toma su
+     ancho INTRINSECO a partir del atributo size (20 caracteres por defecto):
+     con la tipografia grande del PIN eso son ~560 px y desborda la pantalla
+     del telefono, con barra de scroll horizontal y tarjetas cortadas. */
+  width: 100%;
+  min-width: 0;
+  min-height: var(--app-tap);
+  padding: 10px 12px;
+  /* 16px o mas: por debajo de eso, iOS hace zoom al enfocar y descuadra todo. */
+  font-size: 17px;
+  font-family: inherit;
+  color: var(--app-texto);
+  background: #fff;
+  border: 2px solid var(--app-linea);
+  border-radius: var(--app-radio);
+}
+.app-campo input:focus,
+.app-campo textarea:focus,
+.app-campo select:focus {
+  outline: 3px solid var(--app-acento);
+  outline-offset: 1px;
+  border-color: var(--app-acento);
+}
+
+/* Teclado numerico grande para el PIN. */
+.app-pin {
+  font-family: var(--font-mono);
+  font-size: 30px !important;
+  letter-spacing: 0.4em;
+  text-align: center;
+}
+
+/* ---- Checklist de salida ---- */
+.app-check { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; }
+.app-check + .app-check { border-top: 1px solid var(--app-linea); }
+.app-check-icono {
+  width: 26px; height: 26px; flex-shrink: 0;
+  border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: 800; color: #fff;
+}
+.app-check[data-estado="ok"]       .app-check-icono { background: var(--app-ok); }
+.app-check[data-estado="pendiente"].app-check-icono,
+.app-check[data-estado="pendiente"] .app-check-icono { background: var(--app-alerta); }
+.app-check[data-estado="falta"]    .app-check-icono { background: var(--app-error); }
+.app-check-texto { flex: 1; min-width: 0; }
+.app-check-texto b { display: block; font-size: 15px; }
+.app-check-texto span { font-size: 13.5px; color: var(--app-texto-suave); }
+
+/* ---- Aviso permanente de pendientes ---- */
+/* No se puede descartar: mientras haya evidencia sin subir, se ve. */
+.app-pendientes {
+  background: #fdf3e0;
+  border: 1px solid #e6c98d;
+  border-radius: var(--app-radio);
+  padding: 12px 14px;
+  font-size: 15px;
+  color: #7a5713;
+}
+
+.app-pie {
+  padding: 16px var(--app-gap) 24px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--app-texto-suave);
+}
+
+.visually-hidden {
+  position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-btn:active { transform: none; }
+}

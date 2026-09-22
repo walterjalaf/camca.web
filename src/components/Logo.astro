@@ -2,6 +2,10 @@
 // Logo CAMCA — marca isométrica (cubo tres caras) + logotipo, recreada en SVG
 // a partir de los colores reales de marca (dist/referencias/image_camca.jpeg).
 // `full`: agrega el subtítulo "Servicios Integrales" apilado debajo (footer/hero).
+//
+// El logotipo usa currentColor, no #fff fijo: la app de campo tiene fondo
+// claro (una pantalla oscura al sol del mediodía no se lee) y con el blanco
+// hardcodeado el logo quedaba invisible ahí. Quien lo monte decide el color.
 interface Props {
   height?: number;
   class?: string;
@@ -20,12 +24,12 @@ const { height = 40, class: className = '', full = false } = Astro.props;
   >
     <g transform="translate(112,0)">
       <polygon points="38,2 68,18 38,34 8,18" fill="var(--camca-cube-top, #9C8D7C)" />
-      <polygon points="8,18 38,34 38,66 8,50" fill="#FFFFFF" />
+      <polygon points="8,18 38,34 38,66 8,50" fill="var(--camca-cube-left, #FFFFFF)" />
       <polygon points="68,18 38,34 38,66 68,50" fill="var(--camca-cube-face, #2E7D53)" />
     </g>
-    <text x="150" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="40" letter-spacing="6" fill="#fff">CAMCA</text>
-    <line x1="52" y1="99" x2="248" y2="99" stroke="#fff" stroke-width="1" />
-    <text x="150" y="112" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="11" letter-spacing="4" fill="#fff">SERVICIOS INTEGRALES</text>
+    <text x="150" y="90" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="40" letter-spacing="6" fill="currentColor">CAMCA</text>
+    <line x1="52" y1="99" x2="248" y2="99" stroke="currentColor" stroke-width="1" />
+    <text x="150" y="112" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="11" letter-spacing="4" fill="currentColor">SERVICIOS INTEGRALES</text>
   </svg>
 ) : (
   <svg
@@ -38,9 +42,9 @@ const { height = 40, class: className = '', full = false } = Astro.props;
   >
     <g transform="translate(0,0)">
       <polygon points="32,2 60,16 32,30 4,16" fill="var(--camca-cube-top, #9C8D7C)" />
-      <polygon points="4,16 32,30 32,60 4,46" fill="#FFFFFF" />
+      <polygon points="4,16 32,30 32,60 4,46" fill="var(--camca-cube-left, #FFFFFF)" />
       <polygon points="60,16 32,30 32,60 60,46" fill="var(--camca-cube-face, #2E7D53)" />
     </g>
-    <text x="76" y="42" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="3" fill="#fff">CAMCA</text>
+    <text x="76" y="42" font-family="Georgia, 'Times New Roman', serif" font-size="34" letter-spacing="3" fill="currentColor">CAMCA</text>
   </svg>
 )}

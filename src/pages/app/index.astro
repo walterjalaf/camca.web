@@ -1,0 +1,120 @@
+---
+/**
+ * /app/ — Entrada de la plataforma.
+ *
+ * Dos estados en una sola pantalla:
+ *  1. Sin dispositivo enrolado: pide el codigo que dicto el supervisor.
+ *  2. Ya enrolado: pide el PIN. Y lo valida SIN RED si hace falta, contra un
+ *     verificador local: un lunes a las 6 de la maniana en Tamberias no hay
+ *     cobertura, y si la app no abre el chofer sale igual y se pierde el dia.
+ *
+ * Es HTML estatico servido desde el shell cacheado. Toda la logica vive en
+ * modulos bajo /app/js/, con URLs estables (sin hash) porque el service worker
+ * necesita poder precachearlas por nombre.
+ */
+import AppLayout from '@layouts/AppLayout.astro';
+---
+
+<AppLayout title="Entrar">
+  <noscript>
+    <div class="app-tarjeta">
+      <p class="app-titulo">Hace falta JavaScript</p>
+      <p class="app-nota">
+        La app de campo guarda el trabajo en el teléfono para poder funcionar sin señal.
+        Activá JavaScript en el navegador para usarla.
+      </p>
+    </div>
+  </noscript>
+
+  <!-- Aviso de instalacion. La PWA instalada y la pestaña del navegador usan
+       almacenamientos DISTINTOS en iOS: si el chofer arranca la jornada en
+       Safari y despues instala el icono, abre una app vacia y cree que
+       perdio el dia. Por eso se insiste con instalar ANTES de empezar. -->
+  <div class="app-tarjeta" id="aviso-instalar" hidden>
+    <p class="app-titulo">Instalá la app antes de salir</p>
+    <p class="app-nota">
+      Agregala a la pantalla de inicio. Si empezás la jornada desde el navegador
+      y después instalás el ícono, el trabajo no se traslada solo.
+    </p>
+    <button class="app-btn" id="btn-instalar" type="button" style="margin-top:12px">Instalar</button>
+  </div>
+
+  <!-- ESTADO 1: enrolar este telefono -->
+  <section class="app-tarjeta" id="pantalla-enrolar" hidden>
+    <p class="app-titulo">Activar este teléfono</p>
+    <p class="app-nota">
+      Pedile el código a quien coordina. Son 8 caracteres y se puede dictar por teléfono.
+    </p>
+
+    <form id="form-enrolar" style="margin-top:14px; display:grid; gap:14px">
+      <div class="app-campo">
+        <label for="codigo">Código</label>
+        <input id="codigo" name="codigo" type="text" inputmode="text" autocapitalize="characters"
+               autocomplete="off" spellcheck="false" placeholder="XXXX-XXXX" maxlength="9" required />
+      </div>
+      <div class="app-campo">
+        <label for="pin-nuevo">Elegí tu PIN (6 números)</label>
+        <input id="pin-nuevo" name="pin" type="password" inputmode="numeric" pattern="[0-9]*"
+               autocomplete="new-password" maxlength="6" class="app-pin" required />
+      </div>
+      <div class="app-campo">
+        <label for="pin-repetir">Repetilo</label>
+        <input id="pin-repetir" type="password" inputmode="numeric" pattern="[0-9]*"
+               autocomplete="new-password" maxlength="6" class="app-pin" required />
+      </div>
+      <p class="app-nota" id="error-enrolar" role="alert" style="color:var(--app-error)"></p>
+      <button class="app-btn app-btn--principal" type="submit">Activar</button>
+    </form>
+  </section>
+
+  <!-- ESTADO 2: entrar con PIN -->
+  <section class="app-tarjeta" id="pantalla-pin" hidden>
+    <p class="app-titulo" id="saludo">Entrar</p>
+    <p class="app-nota" id="aviso-offline" hidden>
+      Sin señal. Podés entrar igual y trabajar: lo que cargues se envía solo cuando haya cobertura.
+    </p>
+
+    <form id="form-pin" style="margin-top:14px; display:grid; gap:14px">
+      <div class="app-campo">
+        <label for="pin">Tu PIN</label>
+        <input id="pin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*"
+               autocomplete="current-password" maxlength="6" class="app-pin" required autofocus />
+      </div>
+      <p class="app-nota" id="error-pin" role="alert" style="color:var(--app-error)"></p>
+      <button class="app-btn app-btn--principal" type="submit">Entrar</button>
+    </form>
+
+    <!-- Pendientes sin sincronizar. No se puede descartar: mientras haya
+         evidencia solo adentro del telefono, se ve. -->
+    <div class="app-pendientes" id="aviso-pendientes" hidden style="margin-top:14px"></div>
+
+    <button class="app-btn app-btn--peligro" id="btn-otro-telefono" type="button" style="margin-top:14px">
+      Usar otro código
+    </button>
+  </section>
+
+  <section class="app-tarjeta" id="pantalla-cargando">
+    <p class="app-nota">Abriendo…</p>
+  </section>
+</AppLayout>
+
+<!--
+  is:inline es OBLIGATORIO acá. Sin él, Astro manda este script al bundler,
+  que intenta resolver /app/js/entrar.js dentro de src/ y rompe el build
+  (public/ no es un módulo que Rollup pueda resolver).
+
+  Y aunque resolviera, no serviría: el bundler le pondría un hash distinto en
+  cada build, y el service worker precachea por URL. Los módulos de la app
+  necesitan URLs ESTABLES para poder cachearse por nombre.
+-->
+<script is:inline type="module">
+  import('/app/js/entrar.js').catch((e) => {
+    console.error('[camca] no se pudo cargar entrar.js', e);
+    const cargando = document.getElementById('pantalla-cargando');
+    if (cargando) {
+      cargando.innerHTML =
+        '<p class="app-titulo">No se pudo abrir</p>' +
+        '<p class="app-nota">Cerrá la app y volvé a abrirla. Si sigue igual, avisá a coordinación.</p>';
+    }
+  });
+</script>
