@@ -70,6 +70,13 @@ jobs:
             exit 1
           fi
 
+      - name: Motor de permanencia
+        # Decide si una parada se da por hecha. Un error acá es caro de dos
+        # maneras: tildar una parada por la que solo se pasó (CAMCA factura
+        # algo que no hizo) o no tildar una que sí se hizo (el chofer deja de
+        # confiar en la app y vuelve al papel).
+        run: node tools/prueba_geocerca.mjs
+
       - name: Chequeo de tipos de Astro
         run: npm run check
 

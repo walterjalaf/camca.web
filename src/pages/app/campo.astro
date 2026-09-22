@@ -1,0 +1,132 @@
+---
+/**
+ * /app/campo/ — La hoja de ruta del dia.
+ *
+ * Es la pantalla que el chofer mira toda la jornada. Prioridades, en orden:
+ *  1. Que se entienda de un vistazo cuanto falta.
+ *  2. Que cerrar una parada sean pocos toques.
+ *  3. Que NUNCA mienta sobre si el trabajo esta a salvo o todavia vive solo
+ *     adentro del telefono.
+ *
+ * El modo por defecto es LISTA, no mapa: en Fase 0 no hay mosaicos offline
+ * (el bulk download de OpenStreetMap viola su politica de uso y un extracto
+ * propio son decenas de MB), asi que un mapa sin senial seria un rectangulo
+ * gris. La lista funciona igual arriba del cerro.
+ */
+import AppLayout from '@layouts/AppLayout.astro';
+---
+
+<AppLayout title="Hoja de ruta">
+  <!-- Progreso del dia -->
+  <section class="app-tarjeta" id="resumen" hidden>
+    <div class="resumen-cabeza">
+      <div>
+        <p class="app-titulo" id="resumen-ruta">—</p>
+        <p class="app-nota" id="resumen-fecha">—</p>
+      </div>
+      <div class="resumen-cifra">
+        <b id="resumen-hechas">0</b><span id="resumen-total">/0</span>
+      </div>
+    </div>
+    <div class="barra"><div class="barra-fill" id="barra-fill"></div></div>
+    <p class="app-nota" id="resumen-banios" style="margin-top:8px">—</p>
+  </section>
+
+  <!-- Aviso permanente de pendientes. No se puede descartar. -->
+  <div class="app-pendientes" id="pendientes" hidden></div>
+
+  <!-- Aviso de GPS -->
+  <div class="app-tarjeta" id="aviso-gps" hidden style="border-color:#e6c98d;background:#fdf3e0">
+    <p class="app-nota" id="aviso-gps-texto"></p>
+  </div>
+
+  <!-- Selector de dia -->
+  <div id="dias" class="dias" hidden></div>
+
+  <!-- Paradas -->
+  <section id="paradas"></section>
+
+  <!-- Cierre -->
+  <section class="app-tarjeta" id="cierre" hidden>
+    <p class="app-titulo">Cerrar la jornada</p>
+    <p class="app-nota" id="cierre-detalle"></p>
+    <button class="app-btn app-btn--principal" id="btn-cerrar" type="button" style="margin-top:12px">
+      Cerrar y armar el informe
+    </button>
+  </section>
+
+  <section class="app-tarjeta" id="cargando">
+    <p class="app-nota">Cargando la hoja de ruta…</p>
+  </section>
+</AppLayout>
+
+<style is:global>
+  .resumen-cabeza { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+  .resumen-cifra { font-family: var(--font-display); font-weight: 800; line-height: 1; white-space: nowrap; }
+  .resumen-cifra b { font-size: 34px; color: var(--app-acento-fuerte); }
+  .resumen-cifra span { font-size: 17px; color: var(--app-texto-suave); }
+
+  .barra { height: 10px; background: var(--app-linea); border-radius: 99px; overflow: hidden; margin-top: 10px; }
+  .barra-fill { height: 100%; width: 0%; background: var(--app-ok); border-radius: 99px; transition: width .3s ease; }
+
+  .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
+  .dia-tab {
+    flex-shrink: 0; min-height: 44px; padding: 10px 16px; border-radius: 99px;
+    border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto-suave);
+    font-family: var(--font-display); font-weight: 700; font-size: 14px; text-transform: uppercase;
+    cursor: pointer;
+  }
+  .dia-tab[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
+
+  /* --- Parada --- */
+  .parada {
+    background: var(--app-superficie); border: 1px solid var(--app-linea);
+    border-radius: var(--app-radio); padding: 12px; margin-bottom: 10px;
+    display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: start;
+  }
+  .parada[data-estado="ejecutada"]    { background: #eef7f2; border-color: #bfe0d0; }
+  .parada[data-estado="no_ejecutada"] { background: #fbf0ef; border-color: #e9c9c5; }
+
+  .parada-num {
+    width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font-family: var(--font-display); font-weight: 800; font-size: 16px;
+    background: var(--app-acento-fuerte); color: #fff;
+  }
+  .parada[data-estado="ejecutada"] .parada-num    { background: var(--app-ok); }
+  .parada[data-estado="no_ejecutada"] .parada-num { background: var(--app-error); }
+
+  .parada-nombre { font-size: 17px; font-weight: 700; margin: 0 0 2px; line-height: 1.25; }
+  .parada-dir { font-size: 14.5px; color: var(--app-texto-suave); margin: 0 0 6px; }
+  .parada-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13.5px; color: var(--app-texto-suave); margin-bottom: 8px; }
+  .parada-meta a { font-weight: 700; }
+
+  .etiqueta {
+    display: inline-block; font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;
+    text-transform: uppercase; padding: 3px 7px; border-radius: 99px; color: #fff; background: var(--app-ok);
+  }
+  .etiqueta--aviso { background: var(--app-alerta); color: #3b2a08; }
+  .etiqueta--gris  { background: #8a9490; }
+
+  .parada-alerta {
+    font-size: 13.5px; background: #fdf3e0; border: 1px solid #e6c98d; color: #7a5713;
+    border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
+  }
+
+  .parada-acciones { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+  .parada-acciones .app-btn { font-size: 14px; padding: 10px; }
+  .parada-acciones .ancho { grid-column: 1 / -1; }
+
+  .dwell { height: 6px; background: var(--app-linea); border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
+  .dwell-fill { height: 100%; background: var(--app-acento); width: 0%; }
+</style>
+
+<script is:inline type="module">
+  import('/app/js/campo.js').catch((e) => {
+    console.error('[camca] no se pudo cargar campo.js', e);
+    const c = document.getElementById('cargando');
+    if (c) {
+      c.innerHTML = '<p class="app-titulo">No se pudo abrir la hoja de ruta</p>' +
+        '<p class="app-nota">Cerrá la app y volvé a abrirla. Tu trabajo guardado no se pierde.</p>';
+    }
+  });
+</script>

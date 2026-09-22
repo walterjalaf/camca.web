@@ -9,7 +9,9 @@
     "preview": "astro preview",
     "check": "astro check",
     "guard": "node scripts/guard.mjs",
-    "astro": "astro"
+    "astro": "astro",
+    "test": "node tools/prueba_geocerca.mjs && node tools/verificar_dataset.mjs",
+    "datos": "node tools/extraer_dataset.mjs && node tools/gen_seed_sql.mjs"
   },
   "dependencies": {
     "astro": "^5.6.0",

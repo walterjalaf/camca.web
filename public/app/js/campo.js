@@ -1,0 +1,430 @@
+// ============================================================
+// Logica de la hoja de ruta.
+//
+// Regla de oro de esta pantalla: TODO cambio se escribe primero en la cola
+// local y despues se intenta enviar. Nunca al reves. Si el envio falla, el
+// trabajo ya esta guardado; si el telefono se apaga, tambien.
+// ============================================================
+
+import * as sesion from './sesion.js';
+import * as cola from './cola.js';
+import * as api from './api.js';
+import { leer, guardar, pedirPersistencia } from './db.js';
+import { Gps, horaDe } from './geo.js';
+import { Geocerca } from './geocerca.js';
+import { arrancarSync, sincronizarAhora } from './sync.js';
+
+const $ = (id) => document.getElementById(id);
+
+let estado = {
+  hoy: null,
+  jornadas: [],
+  seleccionada: null,
+  base: null,
+};
+
+const gps = new Gps();
+const geocerca = new Geocerca(alTildarAutomatico);
+
+// ------------------------------------------------------------------
+// Carga: primero lo local, despues el servidor.
+// ------------------------------------------------------------------
+async function cargar() {
+  if (!(await sesion.hayDispositivo())) {
+    location.replace('/app/');
+    return;
+  }
+
+  // 1. Lo que ya esta en el telefono. Abre al instante y funciona sin senial.
+  const local = await leer('jornada', 'actual');
+  if (local) {
+    estado = { ...estado, ...local.datos };
+    pintar();
+  }
+
+  // 2. Si hay red, se refresca. Si no, se sigue con lo local sin drama.
+  try {
+    const datos = await api.dia();
+    estado.hoy = datos.hoy;
+    estado.base = datos.base;
+    // El servidor puede estar ATRASADO respecto del telefono: lo que el chofer
+    // acaba de marcar todavia esta en la cola y no llego. Si se pisara sin
+    // mirar, el chofer veria desaparecer de la pantalla paradas que ya cerro,
+    // que es la forma mas rapida de que deje de confiar en la app.
+    estado.jornadas = await fusionarConPendientes(datos.jornadas);
+    await guardarEstado();
+    pintar();
+  } catch (e) {
+    if (!local) {
+      $('cargando').innerHTML =
+        '<p class="app-titulo">Todavía no bajaste la hoja de ruta</p>' +
+        '<p class="app-nota">Necesitás señal una vez para descargarla. Buscá cobertura antes de salir de la base.</p>';
+      return;
+    }
+    console.warn('[camca] se trabaja con la hoja de ruta guardada:', e.codigo);
+  }
+}
+
+/**
+ * Funde la hoja de ruta del servidor con lo que todavia esta en la cola.
+ *
+ * Para cada parada que tenga un evento PENDIENTE, gana la version local: es
+ * trabajo real que el servidor todavia no vio. Para el resto, gana el
+ * servidor, que ademas trae lo que hizo el rastro de flota y lo que corrigio
+ * el supervisor desde la oficina.
+ */
+async function fusionarConPendientes(jornadasServidor) {
+  const pendientes = await cola.pendientes();
+  if (!pendientes.length) return jornadasServidor;
+
+  // Claves jornada|orden que todavia no llegaron al servidor.
+  const enVuelo = new Set(
+    pendientes
+      .filter((r) => r.jornada_id != null && r.parada_orden != null)
+      .map((r) => r.jornada_id + '|' + r.parada_orden)
+  );
+  if (!enVuelo.size) return jornadasServidor;
+
+  const localPorId = new Map((estado.jornadas || []).map((j) => [j.id, j]));
+
+  return jornadasServidor.map((js) => {
+    const jl = localPorId.get(js.id);
+    if (!jl) return js;
+    return {
+      ...js,
+      paradas: js.paradas.map((ps) => {
+        if (!enVuelo.has(js.id + '|' + ps.orden)) return ps;
+        const pl = jl.paradas.find((x) => x.orden === ps.orden);
+        return pl ?? ps;
+      }),
+    };
+  });
+}
+
+function guardarEstado() {
+  return guardar('jornada', {
+    fecha: 'actual',
+    datos: { hoy: estado.hoy, jornadas: estado.jornadas, base: estado.base },
+    guardado_ms: Date.now(),
+  });
+}
+
+// ------------------------------------------------------------------
+// Pintado
+// ------------------------------------------------------------------
+function jornadaActual() {
+  if (!estado.jornadas.length) return null;
+  return estado.jornadas.find((j) => j.fecha === estado.seleccionada)
+      ?? estado.jornadas.find((j) => j.es_hoy)
+      ?? estado.jornadas[0];
+}
+
+function pintar() {
+  const j = jornadaActual();
+  $('cargando').hidden = true;
+  if (!j) {
+    $('paradas').innerHTML =
+      '<div class="app-tarjeta"><p class="app-titulo">Sin jornada</p>' +
+      '<p class="app-nota">No hay ruta planificada. Avisá a coordinación.</p></div>';
+    return;
+  }
+  estado.seleccionada = j.fecha;
+
+  pintarDias();
+  pintarResumen(j);
+  pintarParadas(j);
+  pintarCierre(j);
+
+  // La proxima parada pendiente define si conviene gastar bateria en precision.
+  const prox = j.paradas.find((p) => p.estado === 'planificada');
+  gps.fijarObjetivo(prox?.lat, prox?.lon);
+  geocerca.fijarParadas(j.paradas);
+}
+
+function pintarDias() {
+  const cont = $('dias');
+  if (estado.jornadas.length < 2) { cont.hidden = true; return; }
+  cont.hidden = false;
+  cont.innerHTML = '';
+  for (const j of estado.jornadas) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'dia-tab';
+    b.setAttribute('aria-pressed', String(j.fecha === estado.seleccionada));
+    b.textContent = j.ruta + (j.es_hoy ? ' (hoy)' : '');
+    b.onclick = () => { estado.seleccionada = j.fecha; pintar(); };
+    cont.appendChild(b);
+  }
+}
+
+function pintarResumen(j) {
+  const hechas = j.paradas.filter((p) => p.estado === 'ejecutada').length;
+  const noHechas = j.paradas.filter((p) => p.estado === 'no_ejecutada').length;
+  const total = j.paradas.length;
+  const baniosHechos = j.paradas
+    .filter((p) => p.estado === 'ejecutada')
+    .reduce((a, p) => a + (p.cantidad_real ?? p.cantidad_plan), 0);
+
+  $('resumen').hidden = false;
+  $('resumen-ruta').textContent = j.ruta;
+  $('resumen-fecha').textContent =
+    new Date(j.fecha + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'long' }) +
+    (j.es_hoy ? ' · hoy' : '');
+  $('resumen-hechas').textContent = String(hechas);
+  $('resumen-total').textContent = '/' + total;
+  $('barra-fill').style.width = total ? Math.round(((hechas + noHechas) / total) * 100) + '%' : '0%';
+  $('resumen-banios').textContent =
+    baniosHechos + ' de ' + j.banios_plan + ' baños atendidos' +
+    (j.km_real ? ' · ' + j.km_real.toFixed(1) + ' km' : ' · ' + j.km_estimado + ' km estimados');
+}
+
+function pintarParadas(j) {
+  const cont = $('paradas');
+  cont.innerHTML = '';
+
+  for (const p of j.paradas) {
+    const el = document.createElement('article');
+    el.className = 'parada';
+    el.dataset.estado = p.estado;
+    el.dataset.orden = String(p.orden);
+
+    const maps = 'https://www.google.com/maps/search/?api=1&query=' + p.lat + ',' + p.lon;
+    const hecha = p.estado === 'ejecutada';
+    const noHecha = p.estado === 'no_ejecutada';
+
+    const etiquetas = [];
+    if (hecha && p.origen === 'telefono') etiquetas.push('<span class="etiqueta">GPS</span>');
+    if (hecha && p.origen === 'flota') etiquetas.push('<span class="etiqueta">GPS flota</span>');
+    if (hecha && p.origen === 'manual') etiquetas.push('<span class="etiqueta etiqueta--gris">a mano</span>');
+    if (p.ambiguo) etiquetas.push('<span class="etiqueta etiqueta--aviso">confirmar</span>');
+
+    // La coordenada sospechosa se avisa: sin esto el chofer cree que el GPS
+    // esta roto cuando en realidad el dato de origen esta mal cargado.
+    const alertas = [];
+    if (p.geo_calidad === 'sospechosa') {
+      alertas.push('<div class="parada-alerta">📍 La ubicación de esta parada no es confiable: se marca a mano. ' +
+        (p.geo_nota ? '<br><small>' + escapar(p.geo_nota) + '</small>' : '') + '</div>');
+    }
+    if (p.cluster_id && j.clusters_ambiguos.includes(p.cluster_id) && !hecha && !noHecha) {
+      alertas.push('<div class="parada-alerta">⚠️ Hay otra parada en esta misma dirección. El GPS no las distingue: confirmá cuál hiciste.</div>');
+    }
+
+    el.innerHTML =
+      '<div class="parada-num">' + (hecha ? '✓' : noHecha ? '✕' : p.orden) + '</div>' +
+      '<div>' +
+        '<p class="parada-nombre">' + escapar(p.nombre) + ' ' + etiquetas.join(' ') + '</p>' +
+        (p.direccion ? '<p class="parada-dir">' + escapar(p.direccion) + '</p>' : '') +
+        '<div class="parada-meta">' +
+          (p.responsable ? '<span>👤 ' + escapar(p.responsable) + '</span>' : '') +
+          '<span>🚽 ' + p.cantidad_plan + (p.cantidad_plan === 1 ? ' baño' : ' baños') + '</span>' +
+          (p.arribo_utc ? '<span>🕒 ' + horaDe(Date.parse(p.arribo_utc + 'Z')) + '</span>' : '') +
+          '<a href="' + maps + '" target="_blank" rel="noopener">📍 Cómo llegar</a>' +
+        '</div>' +
+        alertas.join('') +
+        '<div class="dwell" data-dwell="' + p.orden + '" hidden><div class="dwell-fill"></div></div>' +
+        (noHecha && p.motivo ? '<p class="parada-dir"><b>Motivo:</b> ' + escapar(p.motivo) + '</p>' : '') +
+        '<div class="parada-acciones">' + botones(p) + '</div>' +
+      '</div>';
+
+    cont.appendChild(el);
+  }
+
+  cont.querySelectorAll('[data-accion]').forEach((b) => {
+    b.onclick = () => manejar(b.dataset.accion, Number(b.dataset.orden));
+  });
+}
+
+function botones(p) {
+  if (p.estado === 'planificada') {
+    return '<button class="app-btn app-btn--principal" data-accion="hecha" data-orden="' + p.orden + '">Hecha</button>' +
+           '<button class="app-btn" data-accion="no-hecha" data-orden="' + p.orden + '">No se hizo</button>';
+  }
+  return '<button class="app-btn ancho" data-accion="reabrir" data-orden="' + p.orden + '">Deshacer</button>';
+}
+
+function pintarCierre(j) {
+  const pendientes = j.paradas.filter((p) => p.estado === 'planificada').length;
+  $('cierre').hidden = !j.es_hoy;
+  $('cierre-detalle').textContent = pendientes === 0
+    ? 'Todas las paradas están resueltas.'
+    : 'Quedan ' + pendientes + (pendientes === 1 ? ' parada sin resolver.' : ' paradas sin resolver.');
+}
+
+const escapar = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ------------------------------------------------------------------
+// Acciones
+// ------------------------------------------------------------------
+async function manejar(accion, orden) {
+  const j = jornadaActual();
+  const p = j?.paradas.find((x) => x.orden === orden);
+  if (!p) return;
+
+  if (accion === 'hecha') {
+    const cantidad = await preguntarCantidad(p);
+    if (cantidad === null) return;
+    await aplicarLocal(p, { estado: 'ejecutada', cantidad_real: cantidad, origen: 'manual', arribo_utc: p.arribo_utc });
+    await cola.encolar('parada_cerrada', {
+      cantidad_real: cantidad,
+      origen: 'manual',
+      arribo_ms: p.arribo_utc ? Date.parse(p.arribo_utc + 'Z') : Date.now(),
+    }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+  }
+
+  if (accion === 'no-hecha') {
+    const motivo = prompt('¿Por qué no se hizo?\n(Ej: portón cerrado, camino cortado, no había nadie)');
+    if (motivo === null) return;
+    if (!motivo.trim()) { alert('Hace falta el motivo para poder cerrar el día.'); return; }
+    await aplicarLocal(p, { estado: 'no_ejecutada', motivo: motivo.trim(), origen: 'manual' });
+    await cola.encolar('parada_no_ejecutada', { motivo: motivo.trim() },
+      { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+  }
+
+  if (accion === 'reabrir') {
+    await aplicarLocal(p, { estado: 'planificada', cantidad_real: null, motivo: null, arribo_utc: null, origen: 'ninguno', bloqueada: true });
+    // El GPS no la vuelve a tildar hoy: el chofer ya dijo que no la hizo.
+    geocerca.olvidar(orden);
+    await cola.encolar('parada_reabierta', {}, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+  }
+
+  pintar();
+  sincronizarAhora().catch(() => {});
+}
+
+function preguntarCantidad(p) {
+  const r = prompt('¿Cuántos baños atendiste en ' + p.nombre + '?', String(p.cantidad_plan));
+  if (r === null) return Promise.resolve(null);
+  const n = parseInt(r, 10);
+  if (!Number.isFinite(n) || n < 0 || n > 99) {
+    alert('Poné un número entre 0 y 99.');
+    return Promise.resolve(null);
+  }
+  return Promise.resolve(n);
+}
+
+/** Escribe el cambio en el estado local y lo persiste. Se hace SIEMPRE antes
+ *  de intentar enviar: si el envio falla, el trabajo ya esta guardado. */
+async function aplicarLocal(p, cambios) {
+  Object.assign(p, cambios);
+  await guardarEstado();
+}
+
+// ------------------------------------------------------------------
+// Auto-tildado por permanencia
+// ------------------------------------------------------------------
+async function alTildarAutomatico(parada, info) {
+  const j = jornadaActual();
+  const p = j?.paradas.find((x) => x.orden === parada.orden);
+  if (!p || p.estado !== 'planificada') return;
+
+  await aplicarLocal(p, {
+    estado: 'ejecutada',
+    cantidad_real: p.cantidad_plan,
+    origen: 'telefono',
+    arribo_utc: new Date(info.arribo_ms).toISOString().slice(0, 19),
+    ambiguo: info.ambiguo,
+  });
+
+  await cola.encolar('parada_cerrada', {
+    cantidad_real: p.cantidad_plan,
+    origen: 'telefono',
+    arribo_ms: info.arribo_ms,
+    precision_m: info.precision_m,
+    edad_fix_seg: info.edad_fix_seg,
+    ambiguo: info.ambiguo,
+  }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+
+  pintar();
+  if (navigator.vibrate) navigator.vibrate(120);
+  sincronizarAhora().catch(() => {});
+}
+
+// Progreso de la permanencia, para que el chofer vea que la app lo esta contando.
+setInterval(() => {
+  const j = jornadaActual();
+  if (!j) return;
+  for (const p of j.paradas) {
+    const barra = document.querySelector('[data-dwell="' + p.orden + '"]');
+    if (!barra) continue;
+    const pr = geocerca.progreso(p.orden);
+    barra.hidden = !pr;
+    if (pr) barra.querySelector('.dwell-fill').style.width = pr.porcentaje + '%';
+  }
+}, 1000);
+
+// ------------------------------------------------------------------
+// Avisos
+// ------------------------------------------------------------------
+window.addEventListener('camca:cola', (e) => {
+  const n = e.detail;
+  const el = $('pendientes');
+  if (!n || n.total === 0) { el.hidden = true; return; }
+  el.hidden = false;
+  el.textContent = 'Tenés ' + n.total + ' cosas sin enviar. Se mandan solas cuando haya señal.';
+});
+
+window.addEventListener('camca:gps-error', (e) => {
+  const el = $('aviso-gps');
+  el.hidden = false;
+  $('aviso-gps-texto').textContent = {
+    denegado: 'El GPS está bloqueado para esta app. Podés marcar las paradas a mano, pero no se van a tildar solas.',
+    'sin-soporte': 'Este teléfono no tiene GPS disponible. Marcá las paradas a mano.',
+    'sin-senial': 'El GPS no encuentra señal. Marcá las paradas a mano mientras tanto.',
+  }[e.detail.motivo] ?? 'Problema con el GPS. Marcá las paradas a mano.';
+});
+
+window.addEventListener('camca:sincronizado', async () => {
+  try {
+    const datos = await api.dia();
+    estado.hoy = datos.hoy;
+    estado.base = datos.base;
+    estado.jornadas = await fusionarConPendientes(datos.jornadas);
+    await guardarEstado();
+    pintar();
+  } catch {
+    // Si falla, la pantalla sigue mostrando lo local, que es correcto.
+  }
+});
+
+// ------------------------------------------------------------------
+// Cierre de jornada
+// ------------------------------------------------------------------
+$('btn-cerrar')?.addEventListener('click', async () => {
+  const j = jornadaActual();
+  if (!j) return;
+
+  const sinResolver = j.paradas.filter((p) => p.estado === 'planificada');
+  if (sinResolver.length) {
+    alert('Quedan ' + sinResolver.length + ' paradas sin resolver. Marcá cada una como hecha o poné el motivo.');
+    return;
+  }
+
+  const { default: armarInforme } = await import('/app/js/informe.js');
+  const n = await cola.cuantosPendientes();
+  const texto = armarInforme(j, estado.base, n);
+
+  await cola.encolar('jornada_cerrada', { fecha: j.fecha }, { jornada_id: j.id });
+  sincronizarAhora().catch(() => {});
+
+  // anchor en vez de window.open: en iOS, una PWA en modo standalone se traga
+  // window.open y el chofer se queda mirando una pantalla que no hace nada.
+  const a = document.createElement('a');
+  a.href = 'https://wa.me/?text=' + encodeURIComponent(texto);
+  a.target = '_blank';
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+});
+
+// ------------------------------------------------------------------
+// Arranque
+// ------------------------------------------------------------------
+(async function arrancar() {
+  await pedirPersistencia();
+  await cargar();
+  gps.escuchar((pos) => geocerca.procesar(pos));
+  gps.arrancar();
+  arrancarSync();
+  window.dispatchEvent(new CustomEvent('camca:cola', { detail: await cola.cuantosPendientes() }));
+})();
