@@ -1,0 +1,1710 @@
+{
+  "origen": "docs/nuevo_desarrollo/panel_chofer.html",
+  "base": {
+    "name": "Base Operativa FRAM SRL",
+    "direccion": "Calle Centenario 1138 Este, Chimbas",
+    "lat": -31.4776582,
+    "lon": -68.5171013
+  },
+  "sitios": [
+    {
+      "codigo": "SIT-0001",
+      "nombre": "Centro Odontológico",
+      "nombres_alternativos": [],
+      "direccion": "Calle Agustín Gómez",
+      "responsables": [
+        "Terusi"
+      ],
+      "lat": -31.5513301,
+      "lon": -68.5110205,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5513301|-68.5110205|Centro Odontológico|Calle Agustín Gómez",
+      "claves_origen": [
+        "-31.5513301|-68.5110205|Centro Odontológico|Calle Agustín Gómez"
+      ]
+    },
+    {
+      "codigo": "SIT-0002",
+      "nombre": "Barrio Profesional",
+      "nombres_alternativos": [],
+      "direccion": "Rivadavia",
+      "responsables": [
+        "Romera Jorge"
+      ],
+      "lat": -31.5464695,
+      "lon": -68.5292323,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5464695|-68.5292323|Barrio Profesional|Rivadavia",
+      "claves_origen": [
+        "-31.5464695|-68.5292323|Barrio Profesional|Rivadavia"
+      ]
+    },
+    {
+      "codigo": "SIT-0003",
+      "nombre": "Barrio Jardín Policial",
+      "nombres_alternativos": [],
+      "direccion": "MPC",
+      "responsables": [],
+      "lat": -31.54539,
+      "lon": -68.56323,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54539|-68.56323|Barrio Jardín Policial|MPC",
+      "claves_origen": [
+        "-31.54539|-68.56323|Barrio Jardín Policial|MPC"
+      ]
+    },
+    {
+      "codigo": "SIT-0004",
+      "nombre": "Barrio Buena Esperanza",
+      "nombres_alternativos": [],
+      "direccion": "Lote 47",
+      "responsables": [
+        "Pedro Varas"
+      ],
+      "lat": -31.5562805,
+      "lon": -68.5851166,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5562805|-68.5851166|Barrio Buena Esperanza|Lote 47",
+      "claves_origen": [
+        "-31.5562805|-68.5851166|Barrio Buena Esperanza|Lote 47"
+      ]
+    },
+    {
+      "codigo": "SIT-0005",
+      "nombre": "B. San Juan de los Olivos",
+      "nombres_alternativos": [],
+      "direccion": "Lote 164",
+      "responsables": [
+        "Julio Hernandez"
+      ],
+      "lat": -31.55288,
+      "lon": -68.59159,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": 1,
+      "seed_key": "-31.55288|-68.59159|B. San Juan de los Olivos|Lote 164",
+      "claves_origen": [
+        "-31.55288|-68.59159|B. San Juan de los Olivos|Lote 164"
+      ]
+    },
+    {
+      "codigo": "SIT-0006",
+      "nombre": "B. San Juan de los Olivos",
+      "nombres_alternativos": [],
+      "direccion": "Lote 17",
+      "responsables": [
+        "Juan Manuel Macchi"
+      ],
+      "lat": -31.55288,
+      "lon": -68.59159,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": 1,
+      "seed_key": "-31.55288|-68.59159|B. San Juan de los Olivos|Lote 17",
+      "claves_origen": [
+        "-31.55288|-68.59159|B. San Juan de los Olivos|Lote 17"
+      ]
+    },
+    {
+      "codigo": "SIT-0007",
+      "nombre": "San Juan de los Olivos",
+      "nombres_alternativos": [],
+      "direccion": "Lote 118, Rivadavia",
+      "responsables": [
+        "Tassi/Cuadra"
+      ],
+      "lat": -31.5536675,
+      "lon": -68.594454,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5536675|-68.594454|San Juan de los Olivos|Lote 118, Rivadavia",
+      "claves_origen": [
+        "-31.5536675|-68.594454|San Juan de los Olivos|Lote 118, Rivadavia"
+      ]
+    },
+    {
+      "codigo": "SIT-0008",
+      "nombre": "SJ. Olivos",
+      "nombres_alternativos": [],
+      "direccion": "Rep. del Líbano y Rastreador Calivar",
+      "responsables": [
+        "Leopoldo Mendez"
+      ],
+      "lat": -31.54964,
+      "lon": -68.59402,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54964|-68.59402|SJ. Olivos|Rep. del Líbano y Rastreador Calivar",
+      "claves_origen": [
+        "-31.54964|-68.59402|SJ. Olivos|Rep. del Líbano y Rastreador Calivar"
+      ]
+    },
+    {
+      "codigo": "SIT-0009",
+      "nombre": "Zonda",
+      "nombres_alternativos": [],
+      "direccion": "Lavado",
+      "responsables": [],
+      "lat": -31.54461,
+      "lon": -68.71286,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54461|-68.71286|Zonda|Lavado",
+      "claves_origen": [
+        "-31.54461|-68.71286|Zonda|Lavado"
+      ]
+    },
+    {
+      "codigo": "SIT-0010",
+      "nombre": "Villa Tacu",
+      "nombres_alternativos": [],
+      "direccion": "Calle Sancassani",
+      "responsables": [
+        "Rom"
+      ],
+      "lat": -31.527,
+      "lon": -68.71272,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "sospechosa",
+      "geo_nota": "coordenada con 3 decimales (unos 111 m de error, mayor que el radio de 50 m)",
+      "cluster_id": null,
+      "seed_key": "-31.527|-68.71272|Villa Tacu|Calle Sancassani",
+      "claves_origen": [
+        "-31.527|-68.71272|Villa Tacu|Calle Sancassani"
+      ]
+    },
+    {
+      "codigo": "SIT-0011",
+      "nombre": "Rastreador Calivar Nte.",
+      "nombres_alternativos": [],
+      "direccion": null,
+      "responsables": [],
+      "lat": -31.52715,
+      "lon": -68.5951,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52715|-68.5951|Rastreador Calivar Nte.|",
+      "claves_origen": [
+        "-31.52715|-68.5951|Rastreador Calivar Nte.|"
+      ]
+    },
+    {
+      "codigo": "SIT-0012",
+      "nombre": "CAMCA",
+      "nombres_alternativos": [],
+      "direccion": "Rivadavia",
+      "responsables": [
+        "Rotar SAS"
+      ],
+      "lat": -31.5280245,
+      "lon": -68.5916377,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5280245|-68.5916377|CAMCA|Rivadavia",
+      "claves_origen": [
+        "-31.5280245|-68.5916377|CAMCA|Rivadavia"
+      ]
+    },
+    {
+      "codigo": "SIT-0013",
+      "nombre": "SUM UCC",
+      "nombres_alternativos": [
+        "UCC"
+      ],
+      "direccion": "Ignacio de la Rozas y Calivar",
+      "responsables": [
+        "Terusi",
+        "Terusi UCC"
+      ],
+      "lat": -31.53998,
+      "lon": -68.58612,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": "la misma coordenada aparece con nombres distintos: UCC / SUM UCC",
+      "cluster_id": null,
+      "seed_key": "-31.53998|-68.58612|UCC|Ignacio de la Rozas y Calivar",
+      "claves_origen": [
+        "-31.53998|-68.58612|UCC|Ignacio de la Rozas y Calivar",
+        "-31.53998|-68.58612|SUM UCC|Universidad Católica de Cuyo"
+      ]
+    },
+    {
+      "codigo": "SIT-0014",
+      "nombre": "Maradona Nte",
+      "nombres_alternativos": [],
+      "direccion": null,
+      "responsables": [
+        "Claudio Marin"
+      ],
+      "lat": -31.50245,
+      "lon": -68.5471,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.50245|-68.5471|Maradona Nte|",
+      "claves_origen": [
+        "-31.50245|-68.5471|Maradona Nte|"
+      ]
+    },
+    {
+      "codigo": "SIT-0015",
+      "nombre": "Zunino",
+      "nombres_alternativos": [],
+      "direccion": "Sta Fe (entre Salta y España)",
+      "responsables": [
+        "Alfredo Zunino"
+      ],
+      "lat": -31.5398153,
+      "lon": -68.5361196,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5398153|-68.5361196|Zunino|Sta Fe (entre Salta y España)",
+      "claves_origen": [
+        "-31.5398153|-68.5361196|Zunino|Sta Fe (entre Salta y España)"
+      ]
+    },
+    {
+      "codigo": "SIT-0016",
+      "nombre": "EPET N°4",
+      "nombres_alternativos": [],
+      "direccion": "España (entre Córdoba y Gral Paz)",
+      "responsables": [
+        "Terusi"
+      ],
+      "lat": -31.5374197,
+      "lon": -68.5303947,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5374197|-68.5303947|EPET N°4|España (entre Córdoba y Gral Paz)",
+      "claves_origen": [
+        "-31.5374197|-68.5303947|EPET N°4|España (entre Córdoba y Gral Paz)"
+      ]
+    },
+    {
+      "codigo": "SIT-0017",
+      "nombre": "Capital",
+      "nombres_alternativos": [],
+      "direccion": "Mendoza y Brasil",
+      "responsables": [
+        "Grynszpan Daniel"
+      ],
+      "lat": -31.54386,
+      "lon": -68.52556,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54386|-68.52556|Capital|Mendoza y Brasil",
+      "claves_origen": [
+        "-31.54386|-68.52556|Capital|Mendoza y Brasil"
+      ]
+    },
+    {
+      "codigo": "SIT-0018",
+      "nombre": "Barrio Huarpes",
+      "nombres_alternativos": [],
+      "direccion": "Calle 6 entre Celani y Frías Sur",
+      "responsables": [
+        "Marcos Goland"
+      ],
+      "lat": -31.59575,
+      "lon": -68.56079,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.59575|-68.56079|Barrio Huarpes|Calle 6 entre Celani y Frías Sur",
+      "claves_origen": [
+        "-31.59575|-68.56079|Barrio Huarpes|Calle 6 entre Celani y Frías Sur"
+      ]
+    },
+    {
+      "codigo": "SIT-0019",
+      "nombre": "Reciclados Plásticos",
+      "nombres_alternativos": [],
+      "direccion": "Parque Industrial de Pocito, Maurin entre 6 y 7",
+      "responsables": [
+        "Sergio Lozano"
+      ],
+      "lat": -31.61076,
+      "lon": -68.53402,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.61076|-68.53402|Reciclados Plásticos|Parque Industrial de Pocito, Maurin entre 6 y 7",
+      "claves_origen": [
+        "-31.61076|-68.53402|Reciclados Plásticos|Parque Industrial de Pocito, Maurin entre 6 y 7",
+        "-31.61076|-68.53402|Reciclados Plásticos|Parque Industrial Pocito, Maurin entre 6 y 7"
+      ]
+    },
+    {
+      "codigo": "SIT-0020",
+      "nombre": "B° Las Lomas",
+      "nombres_alternativos": [],
+      "direccion": "Calle 5 y Ruta 40",
+      "responsables": [
+        "Toro"
+      ],
+      "lat": -31.59702,
+      "lon": -68.52063,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.59702|-68.52063|B° Las Lomas|Calle 5 y Ruta 40",
+      "claves_origen": [
+        "-31.59702|-68.52063|B° Las Lomas|Calle 5 y Ruta 40"
+      ]
+    },
+    {
+      "codigo": "SIT-0021",
+      "nombre": "Calle Remedios de Escalada y Delgado",
+      "nombres_alternativos": [],
+      "direccion": "Calle Remedios de Escalada y Delgado",
+      "responsables": [
+        "Juan Cruz Ramos"
+      ],
+      "lat": -31.56514,
+      "lon": -68.50022,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.56514|-68.50022|Calle Remedios de Escalada y Delgado|Calle Remedios de Escalada y Delgado",
+      "claves_origen": [
+        "-31.56514|-68.50022|Calle Remedios de Escalada y Delgado|Calle Remedios de Escalada y Delgado"
+      ]
+    },
+    {
+      "codigo": "SIT-0022",
+      "nombre": "Cerca del Club UVT",
+      "nombres_alternativos": [],
+      "direccion": "Calle Abraham Tapia",
+      "responsables": [
+        "Romina Plana"
+      ],
+      "lat": -31.56153,
+      "lon": -68.51272,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.56153|-68.51272|Cerca del Club UVT|Calle Abraham Tapia",
+      "claves_origen": [
+        "-31.56153|-68.51272|Cerca del Club UVT|Calle Abraham Tapia"
+      ]
+    },
+    {
+      "codigo": "SIT-0023",
+      "nombre": "Barrio Tierras del Este",
+      "nombres_alternativos": [],
+      "direccion": "Rawson, M A Casa 3",
+      "responsables": [
+        "Adaro Claudio"
+      ],
+      "lat": -31.55408,
+      "lon": -68.50694,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.55408|-68.50694|Barrio Tierras del Este|Rawson, M A Casa 3",
+      "claves_origen": [
+        "-31.55408|-68.50694|Barrio Tierras del Este|Rawson, M A Casa 3"
+      ]
+    },
+    {
+      "codigo": "SIT-0024",
+      "nombre": "Fábrica",
+      "nombres_alternativos": [],
+      "direccion": "Sta Lucía, Lib y Colón",
+      "responsables": [
+        "La Profecia"
+      ],
+      "lat": -31.5335,
+      "lon": -68.4985,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5335|-68.4985|Fábrica|Sta Lucía, Lib y Colón",
+      "claves_origen": [
+        "-31.5335|-68.4985|Fábrica|Sta Lucía, Lib y Colón"
+      ]
+    },
+    {
+      "codigo": "SIT-0025",
+      "nombre": "Costanera y Bonduel",
+      "nombres_alternativos": [],
+      "direccion": "Chimbas",
+      "responsables": [
+        "Terusi Costanera"
+      ],
+      "lat": -31.487981,
+      "lon": -68.56776,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.487981|-68.56776|Costanera y Bonduel|Chimbas",
+      "claves_origen": [
+        "-31.487981|-68.56776|Costanera y Bonduel|Chimbas"
+      ]
+    },
+    {
+      "codigo": "SIT-0026",
+      "nombre": "Parador del Ciclista",
+      "nombres_alternativos": [],
+      "direccion": "Marquesado",
+      "responsables": [
+        "Dario Naveda"
+      ],
+      "lat": -31.5234278,
+      "lon": -68.6173137,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5234278|-68.6173137|Parador del Ciclista|Marquesado",
+      "claves_origen": [
+        "-31.5234278|-68.6173137|Parador del Ciclista|Marquesado"
+      ]
+    },
+    {
+      "codigo": "SIT-0027",
+      "nombre": "Terrazas del Oeste",
+      "nombres_alternativos": [],
+      "direccion": "Marquesado",
+      "responsables": [
+        "Gonzalo Alcoba"
+      ],
+      "lat": -31.52417,
+      "lon": -68.60581,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52417|-68.60581|Terrazas del Oeste|Marquesado",
+      "claves_origen": [
+        "-31.52417|-68.60581|Terrazas del Oeste|Marquesado"
+      ]
+    },
+    {
+      "codigo": "SIT-0028",
+      "nombre": "Av. Lib. San Martín (O) 3901, al lado de West Padel",
+      "nombres_alternativos": [],
+      "direccion": "Av. Lib. San Martín (O) 3901, al lado de West Padel",
+      "responsables": [
+        "Jofre"
+      ],
+      "lat": -31.52845,
+      "lon": -68.57924,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52845|-68.57924|Av. Lib. San Martín (O) 3901, al lado de West Padel|Av. Lib. San Martín (O) 3901, al lado de West Padel",
+      "claves_origen": [
+        "-31.52845|-68.57924|Av. Lib. San Martín (O) 3901, al lado de West Padel|Av. Lib. San Martín (O) 3901, al lado de West Padel"
+      ]
+    },
+    {
+      "codigo": "SIT-0029",
+      "nombre": "Loteo La Plaza",
+      "nombres_alternativos": [],
+      "direccion": "Pasteur y Pasaje Posleman",
+      "responsables": [
+        "Alfredo Zunino"
+      ],
+      "lat": -31.52321,
+      "lon": -68.57359,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52321|-68.57359|Loteo La Plaza|Pasteur y Pasaje Posleman",
+      "claves_origen": [
+        "-31.52321|-68.57359|Loteo La Plaza|Pasteur y Pasaje Posleman"
+      ]
+    },
+    {
+      "codigo": "SIT-0030",
+      "nombre": "Libertador",
+      "nombres_alternativos": [],
+      "direccion": "Libertador",
+      "responsables": [
+        "Oliga"
+      ],
+      "lat": -31.52871,
+      "lon": -68.56367,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52871|-68.56367|Libertador|Libertador",
+      "claves_origen": [
+        "-31.52871|-68.56367|Libertador|Libertador"
+      ]
+    },
+    {
+      "codigo": "SIT-0031",
+      "nombre": "Calle Girasoles y José Martí",
+      "nombres_alternativos": [],
+      "direccion": "Calle Girasoles y José Martí",
+      "responsables": [
+        "Sergio Lozano / Juan Fernandez"
+      ],
+      "lat": -31.54865,
+      "lon": -68.54596,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54865|-68.54596|Calle Girasoles y José Martí|Calle Girasoles y José Martí",
+      "claves_origen": [
+        "-31.54865|-68.54596|Calle Girasoles y José Martí|Calle Girasoles y José Martí"
+      ]
+    },
+    {
+      "codigo": "SIT-0032",
+      "nombre": "Detrás Toyota",
+      "nombres_alternativos": [],
+      "direccion": "Detrás Toyota",
+      "responsables": [
+        "Grazziano"
+      ],
+      "lat": -31.54837,
+      "lon": -68.50954,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54837|-68.50954|Detrás Toyota|Detrás Toyota",
+      "claves_origen": [
+        "-31.54837|-68.50954|Detrás Toyota|Detrás Toyota"
+      ]
+    },
+    {
+      "codigo": "SIT-0033",
+      "nombre": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle",
+      "nombres_alternativos": [],
+      "direccion": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle",
+      "responsables": [
+        "Nimbus"
+      ],
+      "lat": -31.5417302,
+      "lon": -68.5091968,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5417302|-68.5091968|Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle|Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle",
+      "claves_origen": [
+        "-31.5417302|-68.5091968|Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle|Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle"
+      ]
+    },
+    {
+      "codigo": "SIT-0034",
+      "nombre": "Centro",
+      "nombres_alternativos": [],
+      "direccion": "Laprida y Tucumán",
+      "responsables": [
+        "Ureña Construcciones"
+      ],
+      "lat": -31.53529,
+      "lon": -68.5231058,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.53529|-68.5231058|Centro|Laprida y Tucumán",
+      "claves_origen": [
+        "-31.53529|-68.5231058|Centro|Laprida y Tucumán"
+      ]
+    },
+    {
+      "codigo": "SIT-0035",
+      "nombre": "Rioja y Chile",
+      "nombres_alternativos": [],
+      "direccion": "Rioja y Chile",
+      "responsables": [
+        "Varela"
+      ],
+      "lat": -31.52643,
+      "lon": -68.52287,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.52643|-68.52287|Rioja y Chile|Rioja y Chile",
+      "claves_origen": [
+        "-31.52643|-68.52287|Rioja y Chile|Rioja y Chile"
+      ]
+    },
+    {
+      "codigo": "SIT-0036",
+      "nombre": "Maipú al lado del club Huarpes",
+      "nombres_alternativos": [],
+      "direccion": "Maipú al lado del club Huarpes",
+      "responsables": [
+        "Rom"
+      ],
+      "lat": -31.52909,
+      "lon": -68.542,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "sospechosa",
+      "geo_nota": "coordenada con 3 decimales (unos 111 m de error, mayor que el radio de 50 m)",
+      "cluster_id": null,
+      "seed_key": "-31.52909|-68.542|Maipú al lado del club Huarpes|Maipú al lado del club Huarpes",
+      "claves_origen": [
+        "-31.52909|-68.542|Maipú al lado del club Huarpes|Maipú al lado del club Huarpes"
+      ]
+    },
+    {
+      "codigo": "SIT-0037",
+      "nombre": "25 de Mayo y Zavalla",
+      "nombres_alternativos": [],
+      "direccion": "25 de Mayo y Zavalla",
+      "responsables": [
+        "Carolina Zegaib"
+      ],
+      "lat": -31.5275148,
+      "lon": -68.54918,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5275148|-68.54918|25 de Mayo y Zavalla|25 de Mayo y Zavalla",
+      "claves_origen": [
+        "-31.5275148|-68.54918|25 de Mayo y Zavalla|25 de Mayo y Zavalla"
+      ]
+    },
+    {
+      "codigo": "SIT-0038",
+      "nombre": "Atrás de Todo Obra",
+      "nombres_alternativos": [],
+      "direccion": "Calle Corrientes s/n",
+      "responsables": [
+        "Mut"
+      ],
+      "lat": -31.51301,
+      "lon": -68.51318,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.51301|-68.51318|Atrás de Todo Obra|Calle Corrientes s/n",
+      "claves_origen": [
+        "-31.51301|-68.51318|Atrás de Todo Obra|Calle Corrientes s/n"
+      ]
+    },
+    {
+      "codigo": "SIT-0039",
+      "nombre": "La Profecia",
+      "nombres_alternativos": [],
+      "direccion": "Libertador 2337 Este",
+      "responsables": [
+        "La Profecia"
+      ],
+      "lat": -31.5339147,
+      "lon": -68.4931551,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5339147|-68.4931551|La Profecia|Libertador 2337 Este",
+      "claves_origen": [
+        "-31.5339147|-68.4931551|La Profecia|Libertador 2337 Este"
+      ]
+    },
+    {
+      "codigo": "SIT-0040",
+      "nombre": "Esquina Sauce",
+      "nombres_alternativos": [],
+      "direccion": null,
+      "responsables": [
+        "Mathieu Guillot"
+      ],
+      "lat": -31.54317,
+      "lon": -68.48797,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54317|-68.48797|Esquina Sauce|",
+      "claves_origen": [
+        "-31.54317|-68.48797|Esquina Sauce|"
+      ]
+    },
+    {
+      "codigo": "SIT-0041",
+      "nombre": "Mut",
+      "nombres_alternativos": [],
+      "direccion": "Cerca Yaguar",
+      "responsables": [
+        "Mut"
+      ],
+      "lat": -31.55133,
+      "lon": -68.49475,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.55133|-68.49475|Mut|Cerca Yaguar",
+      "claves_origen": [
+        "-31.55133|-68.49475|Mut|Cerca Yaguar"
+      ]
+    },
+    {
+      "codigo": "SIT-0042",
+      "nombre": "Callejón Honduras frente a Joy Park",
+      "nombres_alternativos": [],
+      "direccion": "Callejón Honduras frente a Joy Park",
+      "responsables": [
+        "Pablo Perez"
+      ],
+      "lat": -31.56039,
+      "lon": -68.48239,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.56039|-68.48239|Callejón Honduras frente a Joy Park|Callejón Honduras frente a Joy Park",
+      "claves_origen": [
+        "-31.56039|-68.48239|Callejón Honduras frente a Joy Park|Callejón Honduras frente a Joy Park"
+      ]
+    },
+    {
+      "codigo": "SIT-0043",
+      "nombre": "Barrio Aimara",
+      "nombres_alternativos": [],
+      "direccion": "Lote 45",
+      "responsables": [
+        "Diego Gatica"
+      ],
+      "lat": -31.56002,
+      "lon": -68.46282,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "sospechosa",
+      "geo_nota": "comparte coordenada con Frente Industrias Melo, que es otro lugar: probable error de carga",
+      "cluster_id": 2,
+      "seed_key": "-31.56002|-68.46282|Barrio Aimara|Lote 45",
+      "claves_origen": [
+        "-31.56002|-68.46282|Barrio Aimara|Lote 45"
+      ]
+    },
+    {
+      "codigo": "SIT-0044",
+      "nombre": "Frente Industrias Melo",
+      "nombres_alternativos": [],
+      "direccion": "Ruta 20",
+      "responsables": [
+        "Vila"
+      ],
+      "lat": -31.56002,
+      "lon": -68.46282,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "sospechosa",
+      "geo_nota": "comparte coordenada con Barrio Aimara, que es otro lugar: probable error de carga",
+      "cluster_id": 2,
+      "seed_key": "-31.56002|-68.46282|Frente Industrias Melo|Ruta 20",
+      "claves_origen": [
+        "-31.56002|-68.46282|Frente Industrias Melo|Ruta 20"
+      ]
+    },
+    {
+      "codigo": "SIT-0045",
+      "nombre": "Planetario",
+      "nombres_alternativos": [],
+      "direccion": "SUM La Legua",
+      "responsables": [
+        "Terusi"
+      ],
+      "lat": -31.54807,
+      "lon": -68.4782,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.54807|-68.4782|Planetario|SUM La Legua",
+      "claves_origen": [
+        "-31.54807|-68.4782|Planetario|SUM La Legua"
+      ]
+    },
+    {
+      "codigo": "SIT-0046",
+      "nombre": "Barrio Pedernal",
+      "nombres_alternativos": [],
+      "direccion": "Balcarce 525 Sur Lote 6",
+      "responsables": [
+        "Jorge Fuentes"
+      ],
+      "lat": -31.53769,
+      "lon": -68.46992,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.53769|-68.46992|Barrio Pedernal|Balcarce 525 Sur Lote 6",
+      "claves_origen": [
+        "-31.53769|-68.46992|Barrio Pedernal|Balcarce 525 Sur Lote 6"
+      ]
+    },
+    {
+      "codigo": "SIT-0047",
+      "nombre": "Natania XXIV",
+      "nombres_alternativos": [],
+      "direccion": "M C Casa 11",
+      "responsables": [
+        "Zeballos Laura"
+      ],
+      "lat": -31.53456,
+      "lon": -68.47678,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.53456|-68.47678|Natania XXIV|M C Casa 11",
+      "claves_origen": [
+        "-31.53456|-68.47678|Natania XXIV|M C Casa 11"
+      ]
+    },
+    {
+      "codigo": "SIT-0048",
+      "nombre": "La Ernestina",
+      "nombres_alternativos": [],
+      "direccion": "Lote 42",
+      "responsables": [
+        "Gonzalo Zalazar"
+      ],
+      "lat": -31.5275768,
+      "lon": -68.4795418,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": 3,
+      "seed_key": "-31.5275768|-68.4795418|La Ernestina|Lote 42",
+      "claves_origen": [
+        "-31.5275768|-68.4795418|La Ernestina|Lote 42"
+      ]
+    },
+    {
+      "codigo": "SIT-0049",
+      "nombre": "La Ernestina",
+      "nombres_alternativos": [],
+      "direccion": "Lote 51",
+      "responsables": [
+        "Rocio Zungri"
+      ],
+      "lat": -31.5275768,
+      "lon": -68.4795418,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": 3,
+      "seed_key": "-31.5275768|-68.4795418|La Ernestina|Lote 51",
+      "claves_origen": [
+        "-31.5275768|-68.4795418|La Ernestina|Lote 51"
+      ]
+    },
+    {
+      "codigo": "SIT-0050",
+      "nombre": "Minetech",
+      "nombres_alternativos": [],
+      "direccion": "Benavídez y Ruta 40",
+      "responsables": [
+        "Minetech Mut"
+      ],
+      "lat": -31.5070171,
+      "lon": -68.5180288,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5070171|-68.5180288|Minetech|Benavídez y Ruta 40",
+      "claves_origen": [
+        "-31.5070171|-68.5180288|Minetech|Benavídez y Ruta 40"
+      ]
+    },
+    {
+      "codigo": "SIT-0051",
+      "nombre": "Centro Odontológico",
+      "nombres_alternativos": [],
+      "direccion": "Agustín Gómez 468 Oeste",
+      "responsables": [
+        "Terusi"
+      ],
+      "lat": -31.55328,
+      "lon": -68.53031,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "sospechosa",
+      "geo_nota": "Centro Odontológico figura en 2 coordenadas distintas: hay que verificar cual es la correcta",
+      "cluster_id": null,
+      "seed_key": "-31.55328|-68.53031|Centro Odontológico|Agustín Gómez 468 Oeste",
+      "claves_origen": [
+        "-31.55328|-68.53031|Centro Odontológico|Agustín Gómez 468 Oeste"
+      ]
+    },
+    {
+      "codigo": "SIT-0052",
+      "nombre": "Frente a San Francisco Hogar",
+      "nombres_alternativos": [],
+      "direccion": "Boulevard y Mendoza, Rawson",
+      "responsables": [
+        "Lozano (Martin)"
+      ],
+      "lat": -31.5840877,
+      "lon": -68.537493,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.5840877|-68.537493|Frente a San Francisco Hogar|Boulevard y Mendoza, Rawson",
+      "claves_origen": [
+        "-31.5840877|-68.537493|Frente a San Francisco Hogar|Boulevard y Mendoza, Rawson"
+      ]
+    },
+    {
+      "codigo": "SIT-0053",
+      "nombre": "Barrio Privado Prados del Sur",
+      "nombres_alternativos": [],
+      "direccion": "Mendoza y Calle 8",
+      "responsables": [
+        "Varela"
+      ],
+      "lat": -31.62283,
+      "lon": -68.55186,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.62283|-68.55186|Barrio Privado Prados del Sur|Mendoza y Calle 8",
+      "claves_origen": [
+        "-31.62283|-68.55186|Barrio Privado Prados del Sur|Mendoza y Calle 8"
+      ]
+    },
+    {
+      "codigo": "SIT-0054",
+      "nombre": "Frente a Escuela Jorge Washington",
+      "nombres_alternativos": [],
+      "direccion": "Lemos y 6 (esquina)",
+      "responsables": [
+        "Sanz"
+      ],
+      "lat": -31.59737,
+      "lon": -68.55589,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.59737|-68.55589|Frente a Escuela Jorge Washington|Lemos y 6 (esquina)",
+      "claves_origen": [
+        "-31.59737|-68.55589|Frente a Escuela Jorge Washington|Lemos y 6 (esquina)"
+      ]
+    },
+    {
+      "codigo": "SIT-0055",
+      "nombre": "Barrio Mudap",
+      "nombres_alternativos": [],
+      "direccion": "Proyectada IX Mzna K Lote 8",
+      "responsables": [
+        "Federico Fernadez"
+      ],
+      "lat": -31.51209,
+      "lon": -68.59091,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.51209|-68.59091|Barrio Mudap|Proyectada IX Mzna K Lote 8",
+      "claves_origen": [
+        "-31.51209|-68.59091|Barrio Mudap|Proyectada IX Mzna K Lote 8"
+      ]
+    },
+    {
+      "codigo": "SIT-0056",
+      "nombre": "Parque Industrial de Chimbas",
+      "nombres_alternativos": [],
+      "direccion": "Lote 54",
+      "responsables": [
+        "Pranamar"
+      ],
+      "lat": -31.50192,
+      "lon": -68.58276,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.50192|-68.58276|Parque Industrial de Chimbas|Lote 54",
+      "claves_origen": [
+        "-31.50192|-68.58276|Parque Industrial de Chimbas|Lote 54"
+      ]
+    },
+    {
+      "codigo": "SIT-0057",
+      "nombre": "Verduleria Santa Cruz",
+      "nombres_alternativos": [],
+      "direccion": "Centenario y Ruta",
+      "responsables": [
+        "Sanchez"
+      ],
+      "lat": -31.4788227,
+      "lon": -68.520225,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.4788227|-68.520225|Verduleria Santa Cruz|Centenario y Ruta",
+      "claves_origen": [
+        "-31.4788227|-68.520225|Verduleria Santa Cruz|Centenario y Ruta"
+      ]
+    },
+    {
+      "codigo": "SIT-0058",
+      "nombre": "Kiosco",
+      "nombres_alternativos": [],
+      "direccion": "Al lado empresa, Centenario",
+      "responsables": [
+        "Pablo"
+      ],
+      "lat": -31.4787697,
+      "lon": -68.5207646,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.4787697|-68.5207646|Kiosco|Al lado empresa, Centenario",
+      "claves_origen": [
+        "-31.4787697|-68.5207646|Kiosco|Al lado empresa, Centenario"
+      ]
+    },
+    {
+      "codigo": "SIT-0059",
+      "nombre": "Loteo Nazareno",
+      "nombres_alternativos": [],
+      "direccion": "Lote A, Calle Proyectada 1",
+      "responsables": [
+        "Juan Vega"
+      ],
+      "lat": -31.50331,
+      "lon": -68.54813,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.50331|-68.54813|Loteo Nazareno|Lote A, Calle Proyectada 1",
+      "claves_origen": [
+        "-31.50331|-68.54813|Loteo Nazareno|Lote A, Calle Proyectada 1"
+      ]
+    },
+    {
+      "codigo": "SIT-0060",
+      "nombre": "Benavídez entre Angualasto y San Juan Nte",
+      "nombres_alternativos": [],
+      "direccion": "Benavídez entre Angualasto y San Juan Nte",
+      "responsables": [
+        "Arce"
+      ],
+      "lat": -31.49851,
+      "lon": -68.47828,
+      "radio_m": 50,
+      "permanencia_seg": 90,
+      "geo_calidad": "buena",
+      "geo_nota": null,
+      "cluster_id": null,
+      "seed_key": "-31.49851|-68.47828|Benavídez entre Angualasto y San Juan Nte|Benavídez entre Angualasto y San Juan Nte",
+      "claves_origen": [
+        "-31.49851|-68.47828|Benavídez entre Angualasto y San Juan Nte|Benavídez entre Angualasto y San Juan Nte"
+      ]
+    }
+  ],
+  "rutas": [
+    {
+      "dia_semana": 1,
+      "nombre": "Lunes",
+      "color": "#e63946",
+      "km_estimado": 52.8,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0001",
+          "cantidad": 4,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0002",
+          "cantidad": 1,
+          "responsable": "Romera Jorge"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0003",
+          "cantidad": 1,
+          "responsable": null
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0004",
+          "cantidad": 1,
+          "responsable": "Pedro Varas"
+        },
+        {
+          "orden": 5,
+          "sitio_codigo": "SIT-0005",
+          "cantidad": 1,
+          "responsable": "Julio Hernandez"
+        },
+        {
+          "orden": 6,
+          "sitio_codigo": "SIT-0006",
+          "cantidad": 1,
+          "responsable": "Juan Manuel Macchi"
+        },
+        {
+          "orden": 7,
+          "sitio_codigo": "SIT-0007",
+          "cantidad": 1,
+          "responsable": "Tassi/Cuadra"
+        },
+        {
+          "orden": 8,
+          "sitio_codigo": "SIT-0008",
+          "cantidad": 1,
+          "responsable": "Leopoldo Mendez"
+        },
+        {
+          "orden": 9,
+          "sitio_codigo": "SIT-0009",
+          "cantidad": 1,
+          "responsable": null
+        },
+        {
+          "orden": 10,
+          "sitio_codigo": "SIT-0010",
+          "cantidad": 1,
+          "responsable": "Rom"
+        },
+        {
+          "orden": 11,
+          "sitio_codigo": "SIT-0011",
+          "cantidad": 1,
+          "responsable": null
+        },
+        {
+          "orden": 12,
+          "sitio_codigo": "SIT-0012",
+          "cantidad": 1,
+          "responsable": "Rotar SAS"
+        },
+        {
+          "orden": 13,
+          "sitio_codigo": "SIT-0013",
+          "cantidad": 1,
+          "responsable": "Terusi"
+        }
+      ]
+    },
+    {
+      "dia_semana": 2,
+      "nombre": "Martes",
+      "color": "#2a9d8f",
+      "km_estimado": 36.5,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0014",
+          "cantidad": 1,
+          "responsable": "Claudio Marin"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0015",
+          "cantidad": 1,
+          "responsable": "Alfredo Zunino"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0016",
+          "cantidad": 2,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0017",
+          "cantidad": 1,
+          "responsable": "Grynszpan Daniel"
+        },
+        {
+          "orden": 5,
+          "sitio_codigo": "SIT-0018",
+          "cantidad": 1,
+          "responsable": "Marcos Goland"
+        },
+        {
+          "orden": 6,
+          "sitio_codigo": "SIT-0019",
+          "cantidad": 1,
+          "responsable": "Sergio Lozano"
+        },
+        {
+          "orden": 7,
+          "sitio_codigo": "SIT-0020",
+          "cantidad": 1,
+          "responsable": "Toro"
+        },
+        {
+          "orden": 8,
+          "sitio_codigo": "SIT-0021",
+          "cantidad": 1,
+          "responsable": "Juan Cruz Ramos"
+        },
+        {
+          "orden": 9,
+          "sitio_codigo": "SIT-0022",
+          "cantidad": 1,
+          "responsable": "Romina Plana"
+        },
+        {
+          "orden": 10,
+          "sitio_codigo": "SIT-0023",
+          "cantidad": 1,
+          "responsable": "Adaro Claudio"
+        },
+        {
+          "orden": 11,
+          "sitio_codigo": "SIT-0024",
+          "cantidad": 1,
+          "responsable": "La Profecia"
+        }
+      ]
+    },
+    {
+      "dia_semana": 3,
+      "nombre": "Miércoles",
+      "color": "#457b9d",
+      "km_estimado": 35.2,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0025",
+          "cantidad": 1,
+          "responsable": "Terusi Costanera"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0026",
+          "cantidad": 1,
+          "responsable": "Dario Naveda"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0027",
+          "cantidad": 1,
+          "responsable": "Gonzalo Alcoba"
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0028",
+          "cantidad": 1,
+          "responsable": "Jofre"
+        },
+        {
+          "orden": 5,
+          "sitio_codigo": "SIT-0029",
+          "cantidad": 1,
+          "responsable": "Alfredo Zunino"
+        },
+        {
+          "orden": 6,
+          "sitio_codigo": "SIT-0030",
+          "cantidad": 1,
+          "responsable": "Oliga"
+        },
+        {
+          "orden": 7,
+          "sitio_codigo": "SIT-0031",
+          "cantidad": 1,
+          "responsable": "Sergio Lozano / Juan Fernandez"
+        },
+        {
+          "orden": 8,
+          "sitio_codigo": "SIT-0001",
+          "cantidad": 4,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 9,
+          "sitio_codigo": "SIT-0032",
+          "cantidad": 1,
+          "responsable": "Grazziano"
+        },
+        {
+          "orden": 10,
+          "sitio_codigo": "SIT-0033",
+          "cantidad": 1,
+          "responsable": "Nimbus"
+        },
+        {
+          "orden": 11,
+          "sitio_codigo": "SIT-0034",
+          "cantidad": 1,
+          "responsable": "Ureña Construcciones"
+        },
+        {
+          "orden": 12,
+          "sitio_codigo": "SIT-0035",
+          "cantidad": 1,
+          "responsable": "Varela"
+        },
+        {
+          "orden": 13,
+          "sitio_codigo": "SIT-0036",
+          "cantidad": 1,
+          "responsable": "Rom"
+        },
+        {
+          "orden": 14,
+          "sitio_codigo": "SIT-0037",
+          "cantidad": 1,
+          "responsable": "Carolina Zegaib"
+        }
+      ]
+    },
+    {
+      "dia_semana": 4,
+      "nombre": "Jueves",
+      "color": "#f4a261",
+      "km_estimado": 24.1,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0038",
+          "cantidad": 1,
+          "responsable": "Mut"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0039",
+          "cantidad": 1,
+          "responsable": "La Profecia"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0040",
+          "cantidad": 1,
+          "responsable": "Mathieu Guillot"
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0041",
+          "cantidad": 1,
+          "responsable": "Mut"
+        },
+        {
+          "orden": 5,
+          "sitio_codigo": "SIT-0042",
+          "cantidad": 1,
+          "responsable": "Pablo Perez"
+        },
+        {
+          "orden": 6,
+          "sitio_codigo": "SIT-0043",
+          "cantidad": 1,
+          "responsable": "Diego Gatica"
+        },
+        {
+          "orden": 7,
+          "sitio_codigo": "SIT-0044",
+          "cantidad": 1,
+          "responsable": "Vila"
+        },
+        {
+          "orden": 8,
+          "sitio_codigo": "SIT-0045",
+          "cantidad": 1,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 9,
+          "sitio_codigo": "SIT-0046",
+          "cantidad": 1,
+          "responsable": "Jorge Fuentes"
+        },
+        {
+          "orden": 10,
+          "sitio_codigo": "SIT-0047",
+          "cantidad": 1,
+          "responsable": "Zeballos Laura"
+        },
+        {
+          "orden": 11,
+          "sitio_codigo": "SIT-0048",
+          "cantidad": 1,
+          "responsable": "Gonzalo Zalazar"
+        },
+        {
+          "orden": 12,
+          "sitio_codigo": "SIT-0049",
+          "cantidad": 1,
+          "responsable": "Rocio Zungri"
+        }
+      ]
+    },
+    {
+      "dia_semana": 5,
+      "nombre": "Viernes",
+      "color": "#9b5de5",
+      "km_estimado": 38.9,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0050",
+          "cantidad": 1,
+          "responsable": "Minetech Mut"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0016",
+          "cantidad": 5,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0051",
+          "cantidad": 2,
+          "responsable": "Terusi"
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0052",
+          "cantidad": 1,
+          "responsable": "Lozano (Martin)"
+        },
+        {
+          "orden": 5,
+          "sitio_codigo": "SIT-0019",
+          "cantidad": 1,
+          "responsable": "Sergio Lozano"
+        },
+        {
+          "orden": 6,
+          "sitio_codigo": "SIT-0053",
+          "cantidad": 1,
+          "responsable": "Varela"
+        },
+        {
+          "orden": 7,
+          "sitio_codigo": "SIT-0054",
+          "cantidad": 1,
+          "responsable": "Sanz"
+        },
+        {
+          "orden": 8,
+          "sitio_codigo": "SIT-0013",
+          "cantidad": 1,
+          "responsable": "Terusi UCC"
+        },
+        {
+          "orden": 9,
+          "sitio_codigo": "SIT-0055",
+          "cantidad": 1,
+          "responsable": "Federico Fernadez"
+        },
+        {
+          "orden": 10,
+          "sitio_codigo": "SIT-0056",
+          "cantidad": 2,
+          "responsable": "Pranamar"
+        },
+        {
+          "orden": 11,
+          "sitio_codigo": "SIT-0014",
+          "cantidad": 1,
+          "responsable": "Claudio Marin"
+        }
+      ]
+    },
+    {
+      "dia_semana": 6,
+      "nombre": "Sábado",
+      "color": "#00b4d8",
+      "km_estimado": 15.1,
+      "paradas": [
+        {
+          "orden": 1,
+          "sitio_codigo": "SIT-0057",
+          "cantidad": 1,
+          "responsable": "Sanchez"
+        },
+        {
+          "orden": 2,
+          "sitio_codigo": "SIT-0058",
+          "cantidad": 1,
+          "responsable": "Pablo"
+        },
+        {
+          "orden": 3,
+          "sitio_codigo": "SIT-0059",
+          "cantidad": 1,
+          "responsable": "Juan Vega"
+        },
+        {
+          "orden": 4,
+          "sitio_codigo": "SIT-0060",
+          "cantidad": 1,
+          "responsable": "Arce"
+        }
+      ]
+    }
+  ],
+  "clientes_provisorios": [
+    "Adaro Claudio",
+    "Alfredo Zunino",
+    "Arce",
+    "Carolina Zegaib",
+    "Claudio Marin",
+    "Dario Naveda",
+    "Diego Gatica",
+    "Federico Fernadez",
+    "Gonzalo Alcoba",
+    "Gonzalo Zalazar",
+    "Grazziano",
+    "Grynszpan Daniel",
+    "Jofre",
+    "Jorge Fuentes",
+    "Juan Cruz Ramos",
+    "Juan Manuel Macchi",
+    "Juan Vega",
+    "Julio Hernandez",
+    "La Profecia",
+    "Leopoldo Mendez",
+    "Lozano (Martin)",
+    "Marcos Goland",
+    "Mathieu Guillot",
+    "Minetech Mut",
+    "Mut",
+    "Nimbus",
+    "Oliga",
+    "Pablo",
+    "Pablo Perez",
+    "Pedro Varas",
+    "Pranamar",
+    "Rocio Zungri",
+    "Rom",
+    "Romera Jorge",
+    "Romina Plana",
+    "Rotar SAS",
+    "Sanchez",
+    "Sanz",
+    "Sergio Lozano",
+    "Sergio Lozano / Juan Fernandez",
+    "Tassi/Cuadra",
+    "Terusi",
+    "Terusi Costanera",
+    "Terusi UCC",
+    "Toro",
+    "Ureña Construcciones",
+    "Varela",
+    "Vila",
+    "Zeballos Laura"
+  ],
+  "resumen": {
+    "paradas_totales": 65,
+    "sitios_unicos": 60,
+    "sitios_sospechosos": 5,
+    "clusters": 3,
+    "clientes_provisorios": 49,
+    "banios_semana": 78,
+    "km_semana": 202.6
+  }
+}

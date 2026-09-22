@@ -58,6 +58,18 @@ jobs:
           done
           exit $fallo
 
+      - name: Invariantes del dataset real
+        # Estas cifras salen de una auditoria a mano del dataset del prototipo.
+        # Si cambian sin que nadie lo decida, la normalizacion se rompio.
+        run: |
+          node tools/extraer_dataset.mjs > /dev/null
+          node tools/verificar_dataset.mjs
+          if ! git diff --quiet db/seed/dataset.json; then
+            echo "::error::dataset.json no coincide con lo que genera el extractor. Corre: node tools/extraer_dataset.mjs && node tools/gen_seed_sql.mjs"
+            git diff --stat db/seed/dataset.json
+            exit 1
+          fi
+
       - name: Chequeo de tipos de Astro
         run: npm run check
 
