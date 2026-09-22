@@ -198,7 +198,50 @@ teléfono. Lo que se pierde es la segunda fuente de evidencia y los km por
 odómetro. Emitir un token nuevo, actualizar `camca_priv/config.php` y correr
 `gps_poll.php` a mano para confirmar.
 
-### 3.4 Volver atrás un deploy
+### 3.4 Restaurar un backup
+
+**Este procedimiento está probado de punta a punta.** Un backup que nunca se
+restauró no es un backup: es un archivo grande.
+
+```bash
+# 1. Bajar el .enc del repositorio privado de backups.
+# 2. Descifrar EN LA LAPTOP de quien custodia la clave privada.
+#    El servidor NO puede hacer esto: solo tiene la pública.
+php tools/descifrar_backup.php camca-AAAA-MM-DD.enc privada.pem paquete.tar
+#    Verifica el HMAC antes de escribir nada. Si el archivo fue alterado,
+#    sale con código 2 y NO produce salida.
+
+# 3. Abrir y cargar.
+tar -xf paquete.tar
+gunzip base.sql.gz
+mysql --default-character-set=utf8mb4 -u USUARIO -p BASE_NUEVA < base.sql
+
+# 4. Comparar. Tienen que coincidir con producción.
+mysql -u USUARIO -p BASE_NUEVA -e "
+  SELECT 'sitio', COUNT(*) FROM sitio UNION ALL
+  SELECT 'parada_ejecucion', COUNT(*) FROM parada_ejecucion UNION ALL
+  SELECT 'evidencia', COUNT(*) FROM evidencia UNION ALL
+  SELECT 'auditoria', COUNT(*) FROM auditoria;"
+
+# 5. Las evidencias del paquete van a camca_priv/evidencias/
+tar -xf evidencias.tar -C /home/uXXXXXXXX/camca_priv/evidencias/
+```
+
+**Generar el par de claves** (una sola vez, en la máquina de quien custodia la
+privada, **nunca en el servidor**):
+
+```bash
+openssl genrsa -out privada.pem 4096
+openssl rsa -in privada.pem -pubout -out publica.pem
+# Solo publica.pem se sube a camca_priv/. La privada NUNCA toca el servidor.
+```
+
+> **Trampa en Windows:** `openssl_pkey_new` falla con
+> `configuration file routines::no such file` si no encuentra `openssl.cnf`.
+> Se resuelve exportando `OPENSSL_CONF` con la ruta al archivo. En Linux
+> viene configurado.
+
+### 3.5 Volver atrás un deploy
 
 Cada deploy guarda `dist/` como artifact por 14 días. Descargar
 `dist-<sha anterior>` de la pestaña Actions y subirlo por FTP.
