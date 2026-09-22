@@ -1,11 +1,23 @@
 name: Deploy a Hostinger
 
-# Se ejecuta en cada push a la rama principal
+# Se ejecuta en cada push a la rama principal.
 on:
   push:
     branches: [main]
-  # Permite lanzarlo manualmente desde la pestaña Actions de GitHub
   workflow_dispatch:
+    inputs:
+      forzar:
+        description: "Desplegar el backend aunque sea horario operativo (06-21 ART)"
+        type: boolean
+        default: false
+
+concurrency:
+  # Dos deploys simultaneos sobre el mismo FTP dejan el servidor a medias.
+  group: deploy-produccion
+  cancel-in-progress: false
+
+env:
+  SITIO: https://camcasoluciones.com.ar
 
 jobs:
   build-and-deploy:
@@ -13,6 +25,8 @@ jobs:
     steps:
       - name: Clonar el repositorio
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # hace falta para diffear contra el build desplegado
 
       - name: Instalar Node.js
         uses: actions/setup-node@v4
@@ -23,17 +37,232 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      - name: Buildear el sitio (genera dist/)
+      # ------------------------------------------------------------------
+      # Que cambio respecto de lo que ESTA EN PRODUCCION.
+      #
+      # No se compara contra HEAD^: un cambio de texto en una pagina puede
+      # llegar despues de un commit de backend que quedo sin desplegar, y
+      # entonces el scope diria "esto no toca el backend" mientras arrastra
+      # el backend entero sin ninguna de sus protecciones.
+      # ------------------------------------------------------------------
+      - name: Calcular el alcance contra el build desplegado
+        id: alcance
+        run: |
+          set -u
+          desplegado=$(curl -fsS --max-time 20 "$SITIO/api/v1/health" 2>/dev/null \
+            | sed -n 's/.*"build":"\([^"]*\)".*/\1/p' || true)
+          echo "Build en produccion: '${desplegado:-desconocido}'"
+
+          if [ -n "${desplegado:-}" ] && git cat-file -e "${desplegado}^{commit}" 2>/dev/null; then
+            cambios=$(git diff --name-only "$desplegado" HEAD)
+            echo "Comparando contra $desplegado"
+          else
+            # Primer deploy, o el sha de produccion ya no existe en el repo.
+            # Se asume que todo cambio para no saltearse ninguna proteccion.
+            cambios=$(git ls-files)
+            echo "Sin build de referencia: se trata todo como cambiado."
+          fi
+
+          if echo "$cambios" | grep -qE '^(api-src/|db/migraciones/|scripts/postbuild\.mjs)'; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            echo "Este deploy TOCA el backend."
+          else
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+            echo "Este deploy es solo del sitio estatico."
+          fi
+
+      # ------------------------------------------------------------------
+      # Ventana de deploy. Las cuadrillas trabajan de 06 a 21 ART y el sync
+      # FTP puede dejar /api/ a medias durante un minuto. Un cambio de texto
+      # institucional puede salir cuando sea; el backend, no.
+      # ------------------------------------------------------------------
+      - name: Ventana de deploy del backend
+        if: steps.alcance.outputs.backend == 'true' && github.event.inputs.forzar != 'true'
+        run: |
+          hora=$(TZ=America/Argentina/San_Juan date +%H)
+          echo "Hora en San Juan: ${hora}:00"
+          if [ "$hora" -ge 6 ] && [ "$hora" -lt 21 ]; then
+            echo "::error::Son las ${hora}:00 en San Juan y este push toca el backend."
+            echo "::error::Hay cuadrillas en la calle. Reintenta despues de las 21, o lanza el workflow a mano con forzar=true."
+            exit 1
+          fi
+          echo "Fuera de horario operativo: se puede desplegar."
+
+      - name: Buildear el sitio
         run: npm run build
 
-      - name: Subir dist/ a Hostinger por FTP
+      # ------------------------------------------------------------------
+      # El FTP SINCRONIZA: borra en destino lo que no viaja en dist/. Si el
+      # build no produjo la API completa, subir esto deja a las cuadrillas sin
+      # backend. Se verifica ANTES de tocar el servidor.
+      # ------------------------------------------------------------------
+      - name: Verificar que dist/api viaja completo
+        run: |
+          faltan=0
+          for f in index.php rutas.php VERSION lib/bootstrap.php lib/Config.php lib/Db.php lib/Router.php .htaccess; do
+            if [ ! -f "dist/api/$f" ]; then echo "::error::falta dist/api/$f"; faltan=1; fi
+          done
+          n=$(find dist/api/handlers -name '*.php' 2>/dev/null | wc -l)
+          [ "$n" -ge 2 ] || { echo "::error::dist/api/handlers tiene $n handlers"; faltan=1; }
+          m=$(find dist/api/migraciones -name '*.sql' 2>/dev/null | wc -l)
+          [ "$m" -ge 1 ] || { echo "::error::no viajan migraciones"; faltan=1; }
+          [ -f dist/api/migraciones/MANIFEST.json ] || { echo "::error::falta MANIFEST.json de migraciones"; faltan=1; }
+          exit $faltan
+
+      - name: Guardar dist/ para poder volver atras
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ github.sha }}
+          path: dist/
+          retention-days: 14
+
+      # ------------------------------------------------------------------
+      # Centinela de mantenimiento. Mientras exista, la API responde 503 con
+      # Retry-After en vez de 500 por codigo a medio subir, y los crons se
+      # saltean la corrida. Se sube SIEMPRE, aunque el deploy sea solo del
+      # sitio: cuesta dos segundos y elimina una clase entera de errores.
+      # ------------------------------------------------------------------
+      - name: Preparar el centinela
+        # El contenido tiene que CAMBIAR en cada corrida. FTP-Deploy-Action
+        # decide que subir comparando contra su state file: como el centinela
+        # se borra al final de cada deploy, un contenido fijo haria que a
+        # partir del segundo deploy la accion lo considere "ya subido" y no lo
+        # vuelva a poner nunca. Sin centinela, un sync en curso devuelve 500.
+        run: |
+          mkdir -p .centinela
+          {
+            echo "Deploy en curso."
+            echo "commit: ${{ github.sha }}"
+            echo "run:    ${{ github.run_id }}-${{ github.run_attempt }}"
+            echo "desde:  $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            echo
+            echo "Mientras este archivo exista en /api/, el front controller responde 503"
+            echo "con Retry-After en vez de 500 por codigo a medio subir, y los crons se"
+            echo "saltean la corrida. El pipeline lo borra al terminar, siempre."
+            echo "Si quedo huerfano, borralo a mano por FTP: la API sigue en 503 hasta entonces."
+          } > .centinela/MANTENIMIENTO
+          cat .centinela/MANTENIMIENTO
+
+      - name: Activar el centinela de mantenimiento
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
           server: ${{ secrets.FTP_SERVER }}
           username: ${{ secrets.FTP_USERNAME }}
           password: ${{ secrets.FTP_PASSWORD }}
-          # Carpeta local que se sube (el build de Astro)
+          local-dir: ./.centinela/
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}api/
+          dangerous-clean-slate: false
+          state-name: .ftp-centinela.json
+        continue-on-error: true
+
+      - name: Subir el sitio estatico
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
           local-dir: ./dist/
-          # Carpeta en Hostinger donde vive el sitio.
-          # En la mayoría de los planes es /public_html/
           server-dir: ${{ secrets.FTP_SERVER_DIR }}
+          state-name: .ftp-sitio.json
+          # La API se sube en su propio paso, con su propio estado. Si viajaran
+          # juntas, un fallo a mitad del sitio podria arrastrarse la API.
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/node_modules/**
+            api/**
+            .centinela/**
+
+      - name: Subir la API
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ./dist/api/
+          server-dir: ${{ secrets.FTP_SERVER_DIR }}api/
+          state-name: .ftp-api.json
+          exclude: |
+            **/.git*
+            **/.git*/**
+            **/MANTENIMIENTO
+
+      # ------------------------------------------------------------------
+      # El centinela se borra SIEMPRE, incluso si algo fallo antes: dejarlo
+      # puesto deja el sitio en 503 indefinidamente. Es la peor forma de
+      # fallar y se evita con if: always().
+      # ------------------------------------------------------------------
+      - name: Quitar el centinela de mantenimiento
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import ftplib, os, ssl
+          host = os.environ["FTP_SERVER"]; user = os.environ["FTP_USER"]; pwd = os.environ["FTP_PASS"]
+          ruta = os.environ["FTP_DIR"].rstrip("/") + "/api/MANTENIMIENTO"
+          try:
+              ftp = ftplib.FTP_TLS(host, timeout=30); ftp.login(user, pwd); ftp.prot_p()
+          except Exception:
+              ftp = ftplib.FTP(host, timeout=30); ftp.login(user, pwd)
+          try:
+              ftp.delete(ruta); print("Centinela borrado.")
+          except Exception as e:
+              print("No hizo falta borrar el centinela:", e)
+          finally:
+              try: ftp.quit()
+              except Exception: pass
+          PY
+        env:
+          FTP_SERVER: ${{ secrets.FTP_SERVER }}
+          FTP_USER: ${{ secrets.FTP_USERNAME }}
+          FTP_PASS: ${{ secrets.FTP_PASSWORD }}
+          FTP_DIR: ${{ secrets.FTP_SERVER_DIR }}
+
+      # ------------------------------------------------------------------
+      # Healthcheck. El deploy no termino hasta que produccion confirma que
+      # esta sirviendo ESTE build. Un job verde con el sitio roto es peor que
+      # un job rojo.
+      # ------------------------------------------------------------------
+      - name: Confirmar que produccion quedo sana
+        run: |
+          esperado=$(git rev-parse --short HEAD)
+          echo "Esperando build $esperado ..."
+          for i in $(seq 1 16); do
+            cuerpo=$(curl -fsS --max-time 15 "$SITIO/api/v1/health" 2>/dev/null || true)
+            build=$(echo "$cuerpo" | sed -n 's/.*"build":"\([^"]*\)".*/\1/p')
+            if [ "$build" = "$esperado" ]; then
+              echo "Produccion sirve $build."
+              echo "$cuerpo"
+              exit 0
+            fi
+            echo "  intento $i: build='${build:-sin respuesta}'"
+            sleep 30
+          done
+          echo "::error::Produccion no confirmo el build $esperado despues de 8 minutos."
+          echo "::error::Para volver atras: descarga el artifact dist-<sha anterior> y subilo por FTP."
+          exit 1
+
+      - name: El sitio publico sigue en pie
+        run: |
+          for ruta in / /servicios /contacto /industrias/mineria; do
+            codigo=$(curl -s -o /dev/null -w '%{http_code}' --max-time 15 "$SITIO$ruta")
+            echo "  $ruta -> $codigo"
+            [ "$codigo" = "200" ] || { echo "::error::$ruta devolvio $codigo"; exit 1; }
+          done
+
+      - name: Recordatorio de las cabeceras de seguridad
+        # El .htaccess raiz NO se despliega (lo administra hPanel y pisarlo
+        # puede hacer que el servidor sirva el codigo PHP en texto plano).
+        # Se pega a mano una vez, asi que conviene avisar si se perdio: es el
+        # mismo modo de falla silenciosa que tuvo netlify.toml durante meses.
+        continue-on-error: true
+        run: |
+          faltan=""
+          for h in x-frame-options x-content-type-options referrer-policy permissions-policy; do
+            curl -sI --max-time 15 "$SITIO/" | grep -qi "^$h:" || faltan="$faltan $h"
+          done
+          if [ -n "$faltan" ]; then
+            echo "::warning::Faltan cabeceras en el .htaccess raiz:$faltan"
+            echo "::warning::Ver docs/deploy/htaccess-raiz-camca.txt"
+          else
+            echo "Las cuatro cabeceras estan presentes."
+          fi

@@ -1,0 +1,245 @@
+# Runbook — Plataforma CAMCA, Fase 0
+
+Manual operativo del backend y la app de campo. Todo lo de acá se corre una sola
+vez para poner en marcha, o cuando algo se rompe.
+
+> **Regla que ordena todo lo demás:** el deploy sube `dist/` por FTP con
+> **sincronización**, es decir **borra en destino lo que no viaja en `dist/`**.
+> Por eso todo lo que la aplicación escribe en runtime y todo secreto vive
+> **fuera de `public_html`**, en `camca_priv/`. Si algo que la app necesita
+> escribir termina bajo `public_html`, el próximo deploy se lo lleva.
+
+---
+
+## 1. Preflight — antes de escribir una línea
+
+Nada de esto está verificado todavía. Cada renglón tiene que quedar con un
+**valor concreto**; ninguno puede decir "típicamente".
+
+### 1.1 En hPanel
+
+| Qué | Dónde | Por qué importa |
+|---|---|---|
+| PHP habilitado y versión | Sitio web → Configuración PHP | Todo el backend. Se necesita 8.1+ |
+| Extensiones: `pdo_mysql`, `curl`, `openssl`, `mbstring`, `fileinfo`, `zlib` | igual | `curl` es Wialon; `openssl` es el backup cifrado |
+| `disable_functions` | probe (abajo) | Si `shell_exec` está deshabilitado, no hay `mysqldump`: el backup va en PHP puro |
+| `open_basedir` | probe | Si PHP está encerrado en `public_html`, **no se puede usar `camca_priv/`** y hay que activar el plan B |
+| MySQL creado + usuario | Bases de datos → MySQL | La base de la plataforma |
+| Versión del motor | phpMyAdmin → `SELECT VERSION()` | MariaDB y MySQL difieren en `IF NOT EXISTS` sobre columnas |
+| Cron: intervalo mínimo y cuántos | Avanzado → Trabajos cron | Se necesitan 4. Si el mínimo es 15 min, cambia la latencia de las migraciones |
+| Zona horaria del cron | prueba (abajo) | 02:30 ART = 05:30 UTC. Mal programado, el backup corre antes de que exista la evidencia del día |
+| Inodos y disco | panel de uso | ~38.000 archivos/año sólo de evidencias con 6 choferes |
+| SSH disponible | Avanzado → Terminal SSH | Con SSH las migraciones pueden ser síncronas; sin SSH quedan a cargo del cron |
+| Subdominio de staging | Subdominios | Si no se puede, se trabaja con `npm run preview` local + la ventana de deploy |
+
+### 1.2 El probe
+
+Subir **temporalmente** a `public_html/` un archivo con nombre aleatorio (no
+`info.php`, que los bots buscan) y borrarlo apenas se lea:
+
+```php
+<?php // _probe_<algo-random>.php  — BORRAR DESPUES DE LEER
+header('Content-Type: text/plain');
+echo 'PHP: ' . PHP_VERSION . "\n";
+echo 'SAPI: ' . PHP_SAPI . "\n";
+foreach (['pdo_mysql','curl','openssl','mbstring','fileinfo','zlib','gd','sodium'] as $e) {
+    echo "ext $e: " . (extension_loaded($e) ? 'si' : 'NO') . "\n";
+}
+echo 'disable_functions: ' . (ini_get('disable_functions') ?: '(ninguna)') . "\n";
+echo 'open_basedir: ' . (ini_get('open_basedir') ?: '(sin restriccion)') . "\n";
+echo 'max_execution_time: ' . ini_get('max_execution_time') . "\n";
+echo 'memory_limit: ' . ini_get('memory_limit') . "\n";
+echo 'post_max_size: ' . ini_get('post_max_size') . "\n";
+echo 'upload_max_filesize: ' . ini_get('upload_max_filesize') . "\n";
+echo 'argon2id: ' . (defined('PASSWORD_ARGON2ID') ? 'si' : 'NO (se usa bcrypt)') . "\n";
+// Lo mas importante: se puede escribir FUERA de public_html?
+$priv = dirname($_SERVER['DOCUMENT_ROOT']) . '/camca_priv';
+echo "ruta camca_priv: $priv\n";
+echo 'escritura fuera de public_html: ' . (@file_put_contents($priv . '/.probe', 'x') !== false ? 'SI' : 'NO -> activar plan B') . "\n";
+@unlink($priv . '/.probe');
+unlink(__FILE__);   // se autodestruye
+```
+
+**Si `open_basedir` encierra a PHP en `public_html`:** plan B — `camca_priv/`
+pasa a `public_html/_priv/` con un `.htaccess` de `Require all denied`, se
+agrega `_priv/**` al `exclude` del workflow **y se deja asentado por escrito**
+que un error del pipeline puede exponerlo. No es equivalente, es un mal menor.
+
+### 1.3 Lo que no depende de nosotros
+
+- **Token de Wialon**: ¿se puede emitir uno de sólo lectura, sin vencimiento?
+  Y **cuántas unidades con GPS hay realmente**. Hoy la red de seguridad cubre
+  una sola patente (`AH102HY`); si hay seis choferes y una sola unidad con GPS,
+  cinco no tienen respaldo si se les rompe el teléfono.
+- **¿Las unidades reportan el parámetro `odo`?** Sin odómetro, los km son
+  estimados por haversine, que infla ~9 % por ruido. Hay que decirlo así.
+- **Inventario de teléfonos**: Android o iPhone. iOS no tiene Background Sync,
+  Safari borra IndexedDB a los 7 días sin interacción, y la PWA instalada usa un
+  bucket de almacenamiento **distinto** del de la pestaña. Esto puede convertir
+  un detalle en un rediseño.
+- **Casilla del dominio con SPF y DKIM**, probada contra Gmail. Sin esto el
+  formulario queda arreglado pero el aviso cae en spam.
+- **Quién custodia la clave privada del backup.** Dos copias en manos distintas
+  y una impresa. Un backup cifrado sin clave es ruido aleatorio.
+- **Dominio canónico**: `camcasoluciones.com.ar`. Si un chofer entra por `www`,
+  instala la PWA en **otro origen** y su cola queda en otra IndexedDB.
+- **Razón social que va impresa**: CAMCA S.A.S. (la del presupuesto) o FRAM SRL
+  (la del dataset). La interfaz usa marca CAMCA.
+
+---
+
+## 2. Puesta en marcha
+
+### 2.1 Base de datos
+
+hPanel → Bases de datos MySQL → crear base y usuario. Anotar los cuatro valores.
+
+### 2.2 `camca_priv/` fuera de `public_html`
+
+Por FTP, al mismo nivel que `public_html`:
+
+```
+/home/uXXXXXXXX/
+├── public_html/        <- lo que sube el deploy
+└── camca_priv/         <- NUNCA lo toca el deploy
+    ├── config.php      <- copiar de docs/deploy/config.ejemplo.php
+    ├── evidencias/
+    ├── logs/
+    ├── estado/
+    └── backups/
+```
+
+Copiar `docs/deploy/config.ejemplo.php` a `camca_priv/config.php` y completarlo.
+Generar los secretos con:
+
+```bash
+php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"   # pepper_pin
+```
+
+### 2.3 Cabeceras de seguridad en el `.htaccess` raíz
+
+**Se pegan a mano.** Ver `docs/deploy/htaccess-raiz-camca.txt`, que explica por
+qué no se despliegan y qué verificar después. Resumen: hPanel escribe en ese
+archivo el selector de versión de PHP; pisarlo puede hacer que el servidor
+devuelva **el código PHP en texto plano**, con las credenciales adentro.
+
+`scripts/guard.mjs` rompe el build si aparece `public/.htaccess`.
+
+### 2.4 Primer deploy
+
+Push a `main`. El workflow build-ea, verifica que `dist/api` viaje completo,
+sube el centinela, sincroniza y confirma contra `/api/v1/health`.
+
+### 2.5 Migraciones
+
+Las aplica el cron, no el pipeline: en Hostinger shared MySQL escucha en
+`localhost` y la IP del runner de GitHub es efímera.
+
+```
+*/5 * * * *  /usr/bin/php /home/uXXXXXXXX/public_html/api/cli/migrar.php
+```
+
+La primera corrida crea las 25 tablas y siembra el dataset. Verificar:
+
+```bash
+curl -s -H "X-Camca-Health: <health_token>" https://camcasoluciones.com.ar/api/v1/health
+```
+
+Tiene que decir `"schema_version": 9` y `"ok": true`.
+
+### 2.6 El resto de los crons
+
+```
+*/5  * * * *  php .../api/cli/migrar.php
+*/15 * * * *  php .../api/cli/reintentar_mail.php
+30   3 * * *  php .../api/cli/planificar_dia.php     # 00:30 ART
+*/2  * * * *  php .../api/cli/gps_poll.php
+30   5 * * *  php .../api/cli/backup.php             # 02:30 ART
+```
+
+> Los horarios de cron en hPanel suelen interpretarse en **UTC**. ART es UTC−3:
+> 02:30 ART = **05:30 UTC**. Verificarlo con un cron de prueba que escriba
+> `date` a un log antes de confiar en el backup.
+
+### 2.7 Primer administrador
+
+```bash
+php .../api/cli/crear_admin.php
+```
+
+Pide el PIN por stdin. **Nunca** hay un PIN por defecto en un `.sql`
+versionado: eso es una credencial publicada.
+
+---
+
+## 3. Operación
+
+### 3.1 Alta de un teléfono
+
+1. Supervisor entra a `/app/` → Dispositivos → genera un código.
+2. El código es alfanumérico corto y **dictable por teléfono o VHF**: reponer
+   un celular roto no puede depender de que dos personas tengan señal y
+   pantalla al mismo tiempo a las 6 de la mañana en Tamberías.
+3. El chofer lo tipea en el teléfono nuevo y define su PIN.
+
+**Contingencia sin señal:** dejar cada viernes un sobre cerrado con códigos
+pre-emitidos de 30 días en la base. Es un procedimiento humano, no un
+mecanismo: si nadie prepara los sobres, el lunes no hay plataforma.
+
+### 3.2 Teléfono perdido o robado
+
+Supervisor → Dispositivos → Revocar. Eso invalida el secreto del dispositivo y
+todas sus sesiones. La evidencia que ya había sincronizado no se toca.
+
+### 3.3 Token de Wialon vencido (códigos 7 y 8)
+
+La app de campo **no se entera y no le importa**: corre contra el GPS del propio
+teléfono. Lo que se pierde es la segunda fuente de evidencia y los km por
+odómetro. Emitir un token nuevo, actualizar `camca_priv/config.php` y correr
+`gps_poll.php` a mano para confirmar.
+
+### 3.4 Volver atrás un deploy
+
+Cada deploy guarda `dist/` como artifact por 14 días. Descargar
+`dist-<sha anterior>` de la pestaña Actions y subirlo por FTP.
+
+---
+
+## 4. Cuando algo se rompe
+
+| Síntoma | Causa probable | Qué hacer |
+|---|---|---|
+| Todo `/api/` da 503 | Centinela huérfano | Borrar `public_html/api/MANTENIMIENTO` por FTP |
+| `/api/` da 500 y en el log hay `CONFIG_AUSENTE` | `camca_priv/config.php` no se encuentra o no se lee | Verificar ruta y permisos; mirar `open_basedir` |
+| `health` dice `MIGRACION_FALLIDA` | Una migración quedó a medias | Ver `camca_priv/MIGRACION_FALLIDA`, arreglar a mano, borrar el archivo y la fila con `terminada_utc IS NULL` |
+| El cron de migraciones no avanza | Centinela puesto, o lock tomado | `_cli.php` se saltea la corrida a propósito durante un deploy |
+| El sitio sirve **código PHP en texto plano** | Se pisó el `.htaccess` raíz | **Urgente**: restaurar el `.htaccess` desde la copia y **rotar todas las credenciales** de `config.php` |
+| Las consultas del formulario no llegan | SMTP o SPF/DKIM | **No se perdieron**: están en `consulta_web`. Mirar `estado` y `ultimo_error` |
+| Un chofer no puede entrar sin señal | Verificador local de PIN ausente | Sólo pasa si nunca entró online en ese teléfono. Enrolar en la base antes de salir |
+
+### Trampa conocida: acentos y el cliente `mysql` de Windows
+
+Aplicar un `.sql` a mano con el cliente `mysql` sin
+`--default-character-set=utf8mb4` **corrompe los acentos**. Pasó durante las
+pruebas: insertó un `Ure?a Construcciones` duplicado junto al correcto. El
+runner (PDO con utf8mb4) no tiene el problema.
+
+```bash
+mysql --default-character-set=utf8mb4 -u USER -p BASE < archivo.sql
+```
+
+---
+
+## 5. Lo que hay que saber antes de prometer nada
+
+- **Si el teléfono se rompe con eventos sin subir, esos eventos se pierden.**
+  Está mitigado (sincronización agresiva del carril liviano y el rastro de
+  flota del lado servidor), pero el riesgo residual existe y hay que decirlo
+  **por escrito antes de la puesta en marcha**, no después del primer teléfono
+  perdido.
+- **El acompañamiento de la primera semana no está dentro de las 110 horas de
+  la Fase 0**, ni la guardia posterior. El presupuesto cubre desarrollo.
+- **Marco legal**: la posición de un camión con un chofer adentro es dato
+  personal (Ley 25.326). Hace falta inscripción ante la AAIP, política escrita
+  y notificación a los choferes. Es obligación del cliente y no bloquea el
+  desarrollo, pero puede cambiar la retención.
