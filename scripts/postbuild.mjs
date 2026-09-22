@@ -66,7 +66,16 @@ const precache = [
   ...listar(join(dist, 'app')),
   ...listar(join(dist, '_astro')),
   ...listar(join(dist, 'fonts')),
-].filter((u) => !u.endsWith('/sw.js') && !u.endsWith('/build.json') && !u.startsWith('/app/tiles/'));
+].filter((u) => {
+  // El service worker no se precachea a si mismo, build.json se lee siempre
+  // fresco, y los dotfiles (.htaccess) son configuracion del servidor: el
+  // navegador no tiene que pedirlos nunca, y pedirlos ensucia el precache con
+  // un 403 que cuenta como fallo.
+  if (u.endsWith('/sw.js') || u.endsWith('/build.json')) return false;
+  if (u.startsWith('/app/tiles/')) return false;
+  if (u.split('/').some((seg) => seg.startsWith('.'))) return false;
+  return true;
+});
 
 const pesoBytes = precache.reduce((a, u) => {
   try { return a + statSync(join(dist, u.slice(1))).size; } catch { return a; }
