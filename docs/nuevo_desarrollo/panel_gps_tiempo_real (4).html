@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Seguimiento en Vivo — AH102HY — FRAM SRL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<style>
+  :root{
+    --ink:#1b2430; --panel:#f7f5f0; --panel-line:#e2ddd2; --accent:#c65d2e;
+    --muted:#6b7280; --green:#2a9d8f; --green-bg:#e6f5f2; --white:#fff; --red:#e63946;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; min-height:100%; font-family:'Segoe UI', Helvetica, Arial, sans-serif; background:var(--panel); }
+  #app{ display:flex; flex-direction:column; min-height:100vh; }
+
+  /* Connect screen */
+  #connect-screen{ max-width:420px; margin:60px auto; background:#fff; border-radius:14px; padding:28px 24px; box-shadow:0 4px 20px rgba(0,0,0,.08); }
+  #connect-screen h1{ font-size:18px; color:var(--ink); margin:0 0 4px 0; }
+  #connect-screen .sub{ font-size:12.5px; color:var(--muted); margin:0 0 20px 0; }
+  #connect-screen label{ font-size:12px; font-weight:700; color:var(--ink); display:block; margin-bottom:6px; }
+  #connect-screen input{ width:100%; padding:10px 12px; border-radius:8px; border:1px solid var(--panel-line); font-size:13px; margin-bottom:14px; font-family:inherit; }
+  #connect-screen button{ width:100%; background:var(--ink); color:#fff; border:none; border-radius:10px; padding:13px; font-size:14px; font-weight:700; cursor:pointer; }
+  #connect-screen button:disabled{ opacity:.6; cursor:default; }
+  #connect-error{ color:var(--red); font-size:12.5px; margin-top:10px; display:none; }
+  #connect-note{ font-size:11px; color:var(--muted); margin-top:16px; line-height:1.5; }
+
+  /* Top bar */
+  #topbar{ background:var(--ink); color:#fff; padding:14px 16px 0 16px; }
+  #topbar .row1{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  #topbar h1{ font-size:15px; margin:0; font-weight:700; }
+  #topbar .eyebrow{ font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#8de0c8; font-weight:700; margin:0 0 2px 0; }
+  #live-status{ font-size:11px; display:flex; align-items:center; gap:5px; color:#cfd5dc; }
+  #live-dot{ width:8px; height:8px; border-radius:50%; background:#4ade80; animation:pulse 2s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.3;} }
+
+  #day-tabs{ display:flex; gap:6px; overflow-x:auto; padding-bottom:10px; -webkit-overflow-scrolling:touch; }
+  .day-tab{ flex-shrink:0; padding:8px 14px; border-radius:20px; font-size:13px; font-weight:700; cursor:pointer; background:rgba(255,255,255,.08); color:#cfd5dc; border:2px solid transparent; }
+  .day-tab.active{ background:#fff; color:var(--ink); }
+
+  #progress-wrap{ background:#fff; padding:12px 16px; border-bottom:1px solid var(--panel-line); }
+  #progress-stats{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  #progress-stats .big{ font-size:20px; font-weight:800; color:var(--ink); }
+  #progress-stats .small{ font-size:11.5px; color:var(--muted); }
+  #progress-bar-bg{ height:8px; background:var(--panel-line); border-radius:99px; overflow:hidden; }
+  #progress-bar-fill{ height:100%; background:var(--green); width:0%; transition:width .3s ease; border-radius:99px; }
+  #km-line{ margin-top:8px; font-size:11px; color:var(--muted); display:flex; justify-content:space-between; }
+
+  #map{ height:34vh; min-height:220px; width:100%; border-bottom:1px solid var(--panel-line); }
+
+  #list{ flex:1; padding:12px 14px 40px 14px; }
+  .stop-card{ background:#fff; border-radius:12px; padding:12px 14px; margin-bottom:10px; border:1px solid var(--panel-line); display:flex; gap:12px; align-items:flex-start; }
+  .stop-card.done{ background:var(--green-bg); border-color:#bfe5dd; }
+  .stop-num{ flex-shrink:0; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; margin-top:2px; }
+  .stop-body{ flex:1; min-width:0; }
+  .stop-name{ font-size:14.5px; font-weight:700; color:var(--ink); margin:0 0 2px 0; }
+  .stop-addr{ font-size:12.5px; color:#555; margin:0 0 4px 0; }
+  .stop-meta{ font-size:11.5px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+  .stop-meta a{ color:var(--accent); text-decoration:none; font-weight:700; }
+  .auto-tag{ font-size:10px; font-weight:800; padding:2px 7px; border-radius:99px; background:var(--green); color:#fff; }
+  .stop-reason{ margin-top:8px; }
+  .stop-reason input{ width:100%; font-size:12.5px; padding:8px 10px; border-radius:8px; border:1px solid var(--panel-line); background:#fffaf5; color:var(--ink); font-family:inherit; }
+  .stop-check{ flex-shrink:0; margin-top:2px; }
+  .stop-check input{ width:26px; height:26px; accent-color:var(--green); cursor:pointer; }
+  .stop-card.done .stop-name{ text-decoration:line-through; opacity:.7; }
+
+  #finish-banner{ display:none; margin:6px 14px 10px 14px; background:var(--green); color:#fff; border-radius:12px; padding:16px; text-align:center; font-weight:700; }
+  #finish-banner.show{ display:block; }
+
+  #wsp-wrap{ margin:0 14px 20px 14px; }
+  #wsp-btn{ width:100%; background:#25D366; color:#fff; border:none; border-radius:12px; padding:14px 16px; font-size:14.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer; }
+
+  #session-note{ text-align:center; font-size:10.5px; color:var(--muted); padding:0 20px 24px 20px; }
+
+  .leaflet-popup-content-wrapper{ border-radius:10px; }
+  .leaflet-popup-content{ font-size:12.5px; margin:10px 12px; }
+  .popup-title{ font-size:13.5px; font-weight:700; color:var(--ink); margin:0 0 3px 0; }
+
+  @media (max-width: 720px){
+    #app{ flex-direction:column; }
+    #map{ height:30vh; }
+  }
+</style>
+</head>
+<body>
+
+<div id="connect-screen">
+  <p class="eyebrow" style="color:#c65d2e;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;margin:0 0 4px 0;">FRAM SRL</p>
+  <h1>Seguimiento en vivo — AH102HY</h1>
+  <p class="sub">Conectá con tu token de acceso a la API de Waypoint para ver la posición real de la camioneta.</p>
+  <label>URL de tu proxy (Cloudflare Worker)</label>
+  <input type="text" id="input-host" placeholder="https://tu-proxy.tu-usuario.workers.dev">
+  <label>Token de acceso (72 caracteres)</label>
+  <input type="password" id="input-token" placeholder="Pegá tu token acá">
+  <button id="connect-btn">Conectar</button>
+  <div id="connect-error"></div>
+  <p id="connect-note">El token no se guarda en ningún lado — vive solo en esta pestaña mientras la tengas abierta. Si la cerrás, lo tenés que pegar de nuevo.</p>
+</div>
+
+<div id="app" style="display:none">
+  <div id="topbar">
+    <div class="row1">
+      <div>
+        <p class="eyebrow">FRAM SRL · Seguimiento GPS</p>
+        <h1>AH102HY — Recorrido en vivo</h1>
+      </div>
+      <div id="live-status"><span id="live-dot"></span><span id="live-text">conectando...</span></div>
+    </div>
+    <div id="day-tabs"></div>
+  </div>
+
+  <div id="progress-wrap">
+    <div id="progress-stats">
+      <div><span class="big" id="done-count">0</span><span class="small">/ <span id="total-count">0</span> paradas cumplidas</span></div>
+      <div class="small" id="banos-count">0 baños atendidos</div>
+    </div>
+    <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
+    <div id="km-line"><span id="km-note"></span><span id="last-update"></span></div>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="finish-banner">✅ ¡Recorrido del día completo!</div>
+  <div id="list"></div>
+
+  <div id="wsp-wrap">
+    <button id="wsp-btn">📲 Enviar informe por WhatsApp</button>
+  </div>
+
+  <div id="session-note">Las paradas se marcan solas cuando la camioneta pasa cerca (dentro de ~150 m). También podés marcarlas a mano si hace falta.</div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script>
+const routes = {"Lunes": {"color": "#e63946", "stops": [{"order": 1, "name": "Centro Odontológico", "direccion": "Calle Agustín Gómez", "responde": "Terusi", "cant": 4, "lat": -31.5513301, "lon": -68.5110205}, {"order": 2, "name": "Barrio Profesional", "direccion": "Rivadavia", "responde": "Romera Jorge", "cant": 1, "lat": -31.5464695, "lon": -68.5292323}, {"order": 3, "name": "Barrio Jardín Policial", "direccion": "MPC", "responde": "", "cant": 1, "lat": -31.54539, "lon": -68.56323}, {"order": 4, "name": "Barrio Buena Esperanza", "direccion": "Lote 47", "responde": "Pedro Varas", "cant": 1, "lat": -31.5562805, "lon": -68.5851166}, {"order": 5, "name": "B. San Juan de los Olivos", "direccion": "Lote 164", "responde": "Julio Hernandez", "cant": 1, "lat": -31.55288, "lon": -68.59159}, {"order": 6, "name": "B. San Juan de los Olivos", "direccion": "Lote 17", "responde": "Juan Manuel Macchi", "cant": 1, "lat": -31.55288, "lon": -68.59159}, {"order": 7, "name": "San Juan de los Olivos", "direccion": "Lote 118, Rivadavia", "responde": "Tassi/Cuadra", "cant": 1, "lat": -31.5536675, "lon": -68.594454}, {"order": 8, "name": "SJ. Olivos", "direccion": "Rep. del Líbano y Rastreador Calivar", "responde": "Leopoldo Mendez", "cant": 1, "lat": -31.54964, "lon": -68.59402}, {"order": 9, "name": "Zonda", "direccion": "Lavado", "responde": "", "cant": 1, "lat": -31.54461, "lon": -68.71286}, {"order": 10, "name": "Villa Tacu", "direccion": "Calle Sancassani", "responde": "Rom", "cant": 1, "lat": -31.527, "lon": -68.71272}, {"order": 11, "name": "Rastreador Calivar Nte.", "direccion": "", "responde": "", "cant": 1, "lat": -31.52715, "lon": -68.5951}, {"order": 12, "name": "CAMCA", "direccion": "Rivadavia", "responde": "Rotar SAS", "cant": 1, "lat": -31.5280245, "lon": -68.5916377}, {"order": 13, "name": "UCC", "direccion": "Ignacio de la Rozas y Calivar", "responde": "Terusi", "cant": 1, "lat": -31.53998, "lon": -68.58612}], "km": 52.8}, "Martes": {"color": "#2a9d8f", "stops": [{"order": 1, "name": "Maradona Nte", "direccion": "", "responde": "Claudio Marin", "cant": 1, "lat": -31.50245, "lon": -68.5471}, {"order": 2, "name": "Zunino", "direccion": "Sta Fe (entre Salta y España)", "responde": "Alfredo Zunino", "cant": 1, "lat": -31.5398153, "lon": -68.5361196}, {"order": 3, "name": "EPET N°4", "direccion": "España (entre Córdoba y Gral Paz)", "responde": "Terusi", "cant": 2, "lat": -31.5374197, "lon": -68.5303947}, {"order": 4, "name": "Capital", "direccion": "Mendoza y Brasil", "responde": "Grynszpan Daniel", "cant": 1, "lat": -31.54386, "lon": -68.52556}, {"order": 5, "name": "Barrio Huarpes", "direccion": "Calle 6 entre Celani y Frías Sur", "responde": "Marcos Goland", "cant": 1, "lat": -31.59575, "lon": -68.56079}, {"order": 6, "name": "Reciclados Plásticos", "direccion": "Parque Industrial de Pocito, Maurin entre 6 y 7", "responde": "Sergio Lozano", "cant": 1, "lat": -31.61076, "lon": -68.53402}, {"order": 7, "name": "B° Las Lomas", "direccion": "Calle 5 y Ruta 40", "responde": "Toro", "cant": 1, "lat": -31.59702, "lon": -68.52063}, {"order": 8, "name": "Calle Remedios de Escalada y Delgado", "direccion": "Calle Remedios de Escalada y Delgado", "responde": "Juan Cruz Ramos", "cant": 1, "lat": -31.56514, "lon": -68.50022}, {"order": 9, "name": "Cerca del Club UVT", "direccion": "Calle Abraham Tapia", "responde": "Romina Plana", "cant": 1, "lat": -31.56153, "lon": -68.51272}, {"order": 10, "name": "Barrio Tierras del Este", "direccion": "Rawson, M A Casa 3", "responde": "Adaro Claudio", "cant": 1, "lat": -31.55408, "lon": -68.50694}, {"order": 11, "name": "Fábrica", "direccion": "Sta Lucía, Lib y Colón", "responde": "La Profecia", "cant": 1, "lat": -31.5335, "lon": -68.4985}], "km": 36.5}, "Miércoles": {"color": "#457b9d", "stops": [{"order": 1, "name": "Costanera y Bonduel", "direccion": "Chimbas", "responde": "Terusi Costanera", "cant": 1, "lat": -31.487981, "lon": -68.56776}, {"order": 2, "name": "Parador del Ciclista", "direccion": "Marquesado", "responde": "Dario Naveda", "cant": 1, "lat": -31.5234278, "lon": -68.6173137}, {"order": 3, "name": "Terrazas del Oeste", "direccion": "Marquesado", "responde": "Gonzalo Alcoba", "cant": 1, "lat": -31.52417, "lon": -68.60581}, {"order": 4, "name": "Av. Lib. San Martín (O) 3901, al lado de West Padel", "direccion": "Av. Lib. San Martín (O) 3901, al lado de West Padel", "responde": "Jofre", "cant": 1, "lat": -31.52845, "lon": -68.57924}, {"order": 5, "name": "Loteo La Plaza", "direccion": "Pasteur y Pasaje Posleman", "responde": "Alfredo Zunino", "cant": 1, "lat": -31.52321, "lon": -68.57359}, {"order": 6, "name": "Libertador", "direccion": "Libertador", "responde": "Oliga", "cant": 1, "lat": -31.52871, "lon": -68.56367}, {"order": 7, "name": "Calle Girasoles y José Martí", "direccion": "Calle Girasoles y José Martí", "responde": "Sergio Lozano / Juan Fernandez", "cant": 1, "lat": -31.54865, "lon": -68.54596}, {"order": 8, "name": "Centro Odontológico", "direccion": "Calle Agustín Gómez", "responde": "Terusi", "cant": 4, "lat": -31.5513301, "lon": -68.5110205}, {"order": 9, "name": "Detrás Toyota", "direccion": "Detrás Toyota", "responde": "Grazziano", "cant": 1, "lat": -31.54837, "lon": -68.50954}, {"order": 10, "name": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle", "direccion": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle", "responde": "Nimbus", "cant": 1, "lat": -31.5417302, "lon": -68.5091968}, {"order": 11, "name": "Centro", "direccion": "Laprida y Tucumán", "responde": "Ureña Construcciones", "cant": 1, "lat": -31.53529, "lon": -68.5231058}, {"order": 12, "name": "Rioja y Chile", "direccion": "Rioja y Chile", "responde": "Varela", "cant": 1, "lat": -31.52643, "lon": -68.52287}, {"order": 13, "name": "Maipú al lado del club Huarpes", "direccion": "Maipú al lado del club Huarpes", "responde": "Rom", "cant": 1, "lat": -31.52909, "lon": -68.542}, {"order": 14, "name": "25 de Mayo y Zavalla", "direccion": "25 de Mayo y Zavalla", "responde": "Carolina Zegaib", "cant": 1, "lat": -31.5275148, "lon": -68.54918}], "km": 35.2}, "Jueves": {"color": "#f4a261", "stops": [{"order": 1, "name": "Atrás de Todo Obra", "direccion": "Calle Corrientes s/n", "responde": "Mut", "cant": 1, "lat": -31.51301, "lon": -68.51318}, {"order": 2, "name": "La Profecia", "direccion": "Libertador 2337 Este", "responde": "La Profecia", "cant": 1, "lat": -31.5339147, "lon": -68.4931551}, {"order": 3, "name": "Esquina Sauce", "direccion": "", "responde": "Mathieu Guillot", "cant": 1, "lat": -31.54317, "lon": -68.48797}, {"order": 4, "name": "Mut", "direccion": "Cerca Yaguar", "responde": "Mut", "cant": 1, "lat": -31.55133, "lon": -68.49475}, {"order": 5, "name": "Callejón Honduras frente a Joy Park", "direccion": "Callejón Honduras frente a Joy Park", "responde": "Pablo Perez", "cant": 1, "lat": -31.56039, "lon": -68.48239}, {"order": 6, "name": "Barrio Aimara", "direccion": "Lote 45", "responde": "Diego Gatica", "cant": 1, "lat": -31.56002, "lon": -68.46282}, {"order": 7, "name": "Frente Industrias Melo", "direccion": "Ruta 20", "responde": "Vila", "cant": 1, "lat": -31.56002, "lon": -68.46282}, {"order": 8, "name": "Planetario", "direccion": "SUM La Legua", "responde": "Terusi", "cant": 1, "lat": -31.54807, "lon": -68.4782}, {"order": 9, "name": "Barrio Pedernal", "direccion": "Balcarce 525 Sur Lote 6", "responde": "Jorge Fuentes", "cant": 1, "lat": -31.53769, "lon": -68.46992}, {"order": 10, "name": "Natania XXIV", "direccion": "M C Casa 11", "responde": "Zeballos Laura", "cant": 1, "lat": -31.53456, "lon": -68.47678}, {"order": 11, "name": "La Ernestina", "direccion": "Lote 42", "responde": "Gonzalo Zalazar", "cant": 1, "lat": -31.5275768, "lon": -68.4795418}, {"order": 12, "name": "La Ernestina", "direccion": "Lote 51", "responde": "Rocio Zungri", "cant": 1, "lat": -31.5275768, "lon": -68.4795418}], "km": 24.1}, "Viernes": {"color": "#9b5de5", "stops": [{"order": 1, "name": "Minetech", "direccion": "Benavídez y Ruta 40", "responde": "Minetech Mut", "cant": 1, "lat": -31.5070171, "lon": -68.5180288}, {"order": 2, "name": "EPET N°4", "direccion": "España (entre Córdoba y Gral Paz)", "responde": "Terusi", "cant": 5, "lat": -31.5374197, "lon": -68.5303947}, {"order": 3, "name": "Centro Odontológico", "direccion": "Agustín Gómez 468 Oeste", "responde": "Terusi", "cant": 2, "lat": -31.55328, "lon": -68.53031}, {"order": 4, "name": "Frente a San Francisco Hogar", "direccion": "Boulevard y Mendoza, Rawson", "responde": "Lozano (Martin)", "cant": 1, "lat": -31.5840877, "lon": -68.537493}, {"order": 5, "name": "Reciclados Plásticos", "direccion": "Parque Industrial Pocito, Maurin entre 6 y 7", "responde": "Sergio Lozano", "cant": 1, "lat": -31.61076, "lon": -68.53402}, {"order": 6, "name": "Barrio Privado Prados del Sur", "direccion": "Mendoza y Calle 8", "responde": "Varela", "cant": 1, "lat": -31.62283, "lon": -68.55186}, {"order": 7, "name": "Frente a Escuela Jorge Washington", "direccion": "Lemos y 6 (esquina)", "responde": "Sanz", "cant": 1, "lat": -31.59737, "lon": -68.55589}, {"order": 8, "name": "SUM UCC", "direccion": "Universidad Católica de Cuyo", "responde": "Terusi UCC", "cant": 1, "lat": -31.53998, "lon": -68.58612}, {"order": 9, "name": "Barrio Mudap", "direccion": "Proyectada IX Mzna K Lote 8", "responde": "Federico Fernadez", "cant": 1, "lat": -31.51209, "lon": -68.59091}, {"order": 10, "name": "Parque Industrial de Chimbas", "direccion": "Lote 54", "responde": "Pranamar", "cant": 2, "lat": -31.50192, "lon": -68.58276}, {"order": 11, "name": "Maradona Nte", "direccion": "", "responde": "Claudio Marin", "cant": 1, "lat": -31.50245, "lon": -68.5471}], "km": 38.9}, "Sábado": {"color": "#00b4d8", "stops": [{"order": 1, "name": "Verduleria Santa Cruz", "direccion": "Centenario y Ruta", "responde": "Sanchez", "cant": 1, "lat": -31.4788227, "lon": -68.520225}, {"order": 2, "name": "Kiosco", "direccion": "Al lado empresa, Centenario", "responde": "Pablo", "cant": 1, "lat": -31.4787697, "lon": -68.5207646}, {"order": 3, "name": "Loteo Nazareno", "direccion": "Lote A, Calle Proyectada 1", "responde": "Juan Vega", "cant": 1, "lat": -31.50331, "lon": -68.54813}, {"order": 4, "name": "Benavídez entre Angualasto y San Juan Nte", "direccion": "Benavídez entre Angualasto y San Juan Nte", "responde": "Arce", "cant": 1, "lat": -31.49851, "lon": -68.47828}], "km": 15.1}};
+const base = {"name": "Base Operativa FRAM SRL", "direccion": "Calle Centenario 1138 Este, Chimbas", "lat": -31.4776582, "lon": -68.5171013};
+const dayOrderList = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+const UNIT_MASK = "AH102HY";
+const PROXIMITY_METERS = 150;
+const POLL_MS = 20000;
+
+const spanishDayMap = {0:"Domingo",1:"Lunes",2:"Martes",3:"Miércoles",4:"Jueves",5:"Viernes",6:"Sábado"};
+const todayName = spanishDayMap[new Date().getDay()];
+let currentDay = routes[todayName] ? todayName : dayOrderList.find(d => routes[d]);
+
+let sid = null;
+let proxyUrl = null;
+let unitId = null;
+let pollTimer = null;
+
+const state = {};   // state[day][order] = true/false (visited)
+const auto = {};    // auto[day][order] = true if detected via GPS
+const reasons = {};
+dayOrderList.forEach(d => { state[d] = {}; auto[d] = {}; reasons[d] = {}; });
+
+let livePos = null; // {lat, lon, speed, ts}
+
+function haversine(lat1, lon1, lat2, lon2){
+  const R = 6371000;
+  const toRad = x => x * Math.PI / 180;
+  const dLat = toRad(lat2-lat1), dLon = toRad(lon2-lon1);
+  const a = Math.sin(dLat/2)**2 + Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+
+async function wialonCall(svc, params){
+  const qs = new URLSearchParams();
+  qs.set('svc', svc);
+  qs.set('params', JSON.stringify(params));
+  if (sid) qs.set('sid', sid);
+  const res = await fetch(`${proxyUrl}?${qs.toString()}`, { method: 'GET' });
+  const data = await res.json();
+  if (data.error && data.error !== 0) {
+    throw new Error('Error Wialon ' + data.error);
+  }
+  return data;
+}
+
+function updateLiveFromItem(item){
+  if (item.pos) {
+    livePos = { lat: item.pos.y, lon: item.pos.x, speed: item.pos.s, ts: item.pos.t };
+  }
+}
+
+async function connect(){
+  const btn = document.getElementById('connect-btn');
+  const errDiv = document.getElementById('connect-error');
+  errDiv.style.display = 'none';
+  proxyUrl = document.getElementById('input-host').value.trim();
+  const token = document.getElementById('input-token').value.trim();
+  if (!proxyUrl) { errDiv.textContent = 'Pegá la URL de tu proxy primero.'; errDiv.style.display = 'block'; return; }
+  if (!token) { errDiv.textContent = 'Pegá el token primero.'; errDiv.style.display = 'block'; return; }
+  btn.disabled = true; btn.textContent = 'Conectando...';
+  try {
+    const loginRes = await wialonCall('token/login', { token: token, operateAs: '' });
+    sid = loginRes.eid;
+
+    const searchRes = await wialonCall('core/search_items', {
+      spec: { itemsType: 'avl_unit', propName: 'sys_name', propValueMask: '*' + UNIT_MASK + '*', sortType: 'sys_name' },
+      force: 1, flags: 1025, from: 0, to: 0
+    });
+    const items = searchRes.items || [];
+    if (!items.length) {
+      throw new Error('No se encontró ninguna unidad que coincida con "' + UNIT_MASK + '". Verificá el dominio en Waypoint.');
+    }
+    unitId = items[0].id;
+    updateLiveFromItem(items[0]);
+
+    document.getElementById('connect-screen').style.display = 'none';
+    document.getElementById('app').style.display = 'flex';
+    initMap();
+    renderAll();
+    startPolling();
+  } catch (e) {
+    errDiv.textContent = 'No se pudo conectar: ' + e.message;
+    errDiv.style.display = 'block';
+    btn.disabled = false; btn.textContent = 'Conectar';
+  }
+}
+
+async function pollPosition(){
+  try {
+    const res = await wialonCall('core/search_item', { id: unitId, flags: 1025 });
+    const item = res.item;
+    if (item) {
+      updateLiveFromItem(item);
+      checkProximity();
+      updateVehicleMarker();
+      document.getElementById('live-text').textContent = 'en línea';
+      const dt = new Date(livePos.ts * 1000);
+      document.getElementById('last-update').textContent = 'Última posición: ' + dt.toLocaleTimeString('es-AR');
+    }
+  } catch (e) {
+    document.getElementById('live-text').textContent = 'sin conexión';
+    console.error(e);
+  }
+}
+
+function startPolling(){
+  if (pollTimer) clearInterval(pollTimer);
+  pollTimer = setInterval(pollPosition, POLL_MS);
+  pollPosition();
+}
+
+function checkProximity(){
+  if (!livePos) return;
+  const r = routes[currentDay];
+  let changed = false;
+  r.stops.forEach(s => {
+    if (!state[currentDay][s.order]) {
+      const d = haversine(livePos.lat, livePos.lon, s.lat, s.lon);
+      if (d <= PROXIMITY_METERS) {
+        state[currentDay][s.order] = true;
+        auto[currentDay][s.order] = true;
+        changed = true;
+      }
+    }
+  });
+  if (changed) renderAll();
+}
+
+// ---------- MAP ----------
+const map0 = { instance: null, mapLayer: null, vehicleMarker: null };
+
+function initMap(){
+  map0.instance = L.map('map', { zoomControl:false }).setView([-31.53,-68.55], 11);
+  L.control.zoom({ position:'bottomright' }).addTo(map0.instance);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map0.instance);
+}
+
+const baseIcon = L.divIcon({
+  className:'',
+  html:`<div style="width:28px;height:28px;border-radius:8px;background:#1b2430;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4);border:2px solid #fff;font-size:15px;">🏠</div>`,
+  iconSize:[28,28], iconAnchor:[14,14]
+});
+const vehicleIcon = L.divIcon({
+  className:'',
+  html:`<div style="width:30px;height:30px;border-radius:50%;background:#c65d2e;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,.5);border:3px solid #fff;font-size:15px;">🚚</div>`,
+  iconSize:[30,30], iconAnchor:[15,15]
+});
+
+function stopIcon(order, color, done){
+  const bg = done ? '#2a9d8f' : '#fff';
+  const fg = done ? '#fff' : color;
+  const border = done ? '#2a9d8f' : color;
+  const content = done ? '✓' : order;
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:26px;height:26px;border-radius:50%;background:${bg};color:${fg};border:2px solid ${border};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.3);">${content}</div>`,
+    iconSize:[26,26], iconAnchor:[13,13]
+  });
+}
+
+function renderMap(day){
+  if (map0.mapLayer) map0.instance.removeLayer(map0.mapLayer);
+  map0.mapLayer = L.layerGroup().addTo(map0.instance);
+  const r = routes[day];
+
+  L.marker([base.lat, base.lon], { icon: baseIcon, zIndexOffset:1000 })
+    .addTo(map0.mapLayer)
+    .bindPopup(`<p class="popup-title">${base.name}</p>${base.direccion}`);
+
+  const latlngs = [[base.lat, base.lon], ...r.stops.map(s => [s.lat, s.lon]), [base.lat, base.lon]];
+  L.polyline(latlngs, { color: r.color, weight:3, opacity:.6, dashArray:'6 6' }).addTo(map0.mapLayer);
+
+  r.stops.forEach(s => {
+    const done = !!state[day][s.order];
+    const marker = L.marker([s.lat, s.lon], { icon: stopIcon(s.order, r.color, done) });
+    marker.bindPopup(`<p class="popup-title">${s.order}. ${s.name}</p>${s.direccion || ''}`);
+    marker.addTo(map0.mapLayer);
+  });
+
+  const bounds = [[base.lat, base.lon], ...r.stops.map(s => [s.lat, s.lon])];
+  if (livePos) bounds.push([livePos.lat, livePos.lon]);
+  map0.instance.fitBounds(bounds, {padding:[30,30]});
+
+  updateVehicleMarker();
+}
+
+function updateVehicleMarker(){
+  if (!map0.mapLayer || !livePos) return;
+  if (map0.vehicleMarker) map0.mapLayer.removeLayer(map0.vehicleMarker);
+  map0.vehicleMarker = L.marker([livePos.lat, livePos.lon], { icon: vehicleIcon, zIndexOffset: 2000 });
+  const speedTxt = (livePos.speed != null) ? `${livePos.speed} km/h` : 'sin datos';
+  map0.vehicleMarker.bindPopup(`<p class="popup-title">🚚 AH102HY</p>Velocidad: ${speedTxt}`);
+  map0.vehicleMarker.addTo(map0.mapLayer);
+}
+
+// ---------- UI ----------
+function renderTabs(){
+  const tabsDiv = document.getElementById('day-tabs');
+  tabsDiv.innerHTML = '';
+  dayOrderList.forEach(day => {
+    if (!routes[day]) return;
+    const tab = document.createElement('div');
+    tab.className = 'day-tab' + (day === currentDay ? ' active' : '');
+    tab.textContent = day + (day === todayName ? ' (hoy)' : '');
+    tab.addEventListener('click', () => { currentDay = day; renderAll(); });
+    tabsDiv.appendChild(tab);
+  });
+}
+
+function renderList(){
+  const listDiv = document.getElementById('list');
+  listDiv.innerHTML = '';
+  const r = routes[currentDay];
+  r.stops.forEach(s => {
+    const done = !!state[currentDay][s.order];
+    const isAuto = !!auto[currentDay][s.order];
+    const card = document.createElement('div');
+    card.className = 'stop-card' + (done ? ' done' : '');
+    const link = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
+    const reasonVal = reasons[currentDay][s.order] || '';
+    card.innerHTML = `
+      <div class="stop-num" style="background:${r.color}">${s.order}</div>
+      <div class="stop-body">
+        <p class="stop-name">${s.name}</p>
+        ${s.direccion ? `<p class="stop-addr">${s.direccion}</p>` : ''}
+        <div class="stop-meta">
+          ${s.responde ? `<span>👤 ${s.responde}</span>` : ''}
+          <span>🚽 ${s.cant} baño${s.cant==1?'':'s'}</span>
+          <a href="${link}" target="_blank" rel="noopener">📍 Ver en Maps</a>
+          ${done && isAuto ? `<span class="auto-tag">GPS</span>` : ''}
+        </div>
+        <div class="stop-reason" style="display:${done ? 'none' : 'block'}">
+          <input type="text" placeholder="Motivo si no se realizó (opcional)" value="${reasonVal.replace(/"/g,'&quot;')}" data-reason-order="${s.order}">
+        </div>
+      </div>
+      <div class="stop-check">
+        <input type="checkbox" ${done ? 'checked' : ''} data-order="${s.order}">
+      </div>
+    `;
+    const cb = card.querySelector('input[type=checkbox]');
+    cb.addEventListener('change', (e) => {
+      state[currentDay][s.order] = e.target.checked;
+      auto[currentDay][s.order] = false; // manual override
+      if (e.target.checked) reasons[currentDay][s.order] = '';
+      renderAll();
+    });
+    const reasonInput = card.querySelector('input[type=text]');
+    reasonInput.addEventListener('input', (e) => {
+      reasons[currentDay][s.order] = e.target.value;
+    });
+    listDiv.appendChild(card);
+  });
+}
+
+function renderProgress(){
+  const r = routes[currentDay];
+  const total = r.stops.length;
+  const doneCount = r.stops.filter(s => state[currentDay][s.order]).length;
+  const banosTotal = r.stops.reduce((a,s) => a + (s.cant||1), 0);
+  const banosDone = r.stops.filter(s => state[currentDay][s.order]).reduce((a,s) => a + (s.cant||1), 0);
+
+  document.getElementById('done-count').textContent = doneCount;
+  document.getElementById('total-count').textContent = total;
+  document.getElementById('banos-count').textContent = `${banosDone} / ${banosTotal} baños atendidos`;
+  document.getElementById('progress-bar-fill').style.width = (total ? (doneCount/total*100) : 0) + '%';
+  document.getElementById('km-note').textContent = `Recorrido estimado: ${r.km} km`;
+
+  const banner = document.getElementById('finish-banner');
+  if (total > 0 && doneCount === total) banner.classList.add('show');
+  else banner.classList.remove('show');
+}
+
+function renderAll(){
+  renderTabs();
+  renderList();
+  renderProgress();
+  renderMap(currentDay);
+}
+
+function buildReportText(day){
+  const r = routes[day];
+  const total = r.stops.length;
+  const doneStops = r.stops.filter(s => state[day][s.order]);
+  const pendingStops = r.stops.filter(s => !state[day][s.order]);
+  const banosTotal = r.stops.reduce((a,s) => a + (s.cant||1), 0);
+  const banosDone = doneStops.reduce((a,s) => a + (s.cant||1), 0);
+  const now = new Date();
+  const fecha = now.toLocaleDateString('es-AR');
+  const hora = now.toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit'});
+
+  let txt = `*INFORME DE RECORRIDO — FRAM SRL*
+`;
+  txt += `🚚 AH102HY · 📅 ${day} ${fecha} · ⏰ ${hora}
+`;
+  txt += `Base: Centenario 1138 Este, Chimbas
+
+`;
+  txt += `✅ Paradas cumplidas: ${doneStops.length}/${total}
+`;
+  txt += `🚽 Baños atendidos: ${banosDone}/${banosTotal}
+`;
+  txt += `🛣️ Recorrido estimado: ${r.km} km
+
+`;
+
+  if (doneStops.length){
+    txt += `*Cumplido:*
+`;
+    doneStops.forEach(s => {
+      const tag = auto[day][s.order] ? ' (GPS)' : ' (manual)';
+      txt += `${s.order}. ${s.name}${s.direccion ? ' - ' + s.direccion : ''}${tag}
+`;
+    });
+    txt += `
+`;
+  }
+  if (pendingStops.length){
+    txt += `*Pendiente:*
+`;
+    pendingStops.forEach(s => {
+      const motivo = (reasons[day][s.order] || '').trim();
+      txt += `${s.order}. ${s.name}${s.direccion ? ' - ' + s.direccion : ''}`;
+      txt += motivo ? ` — Motivo: ${motivo}
+` : ` — Motivo: sin especificar
+`;
+    });
+  } else {
+    txt += `🎉 Recorrido completo, sin pendientes.
+`;
+  }
+  return txt;
+}
+
+document.getElementById('wsp-btn').addEventListener('click', () => {
+  const text = buildReportText(currentDay);
+  const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank');
+});
+
+document.getElementById('connect-btn').addEventListener('click', connect);
+document.getElementById('input-token').addEventListener('keydown', (e) => { if (e.key === 'Enter') connect(); });
+</script>
+</body>
+</html>

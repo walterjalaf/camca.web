@@ -1,0 +1,96 @@
+#!/usr/bin/env node
+// ============================================================
+// Guardián de build. Corre ANTES de `astro build` y rompe la
+// compilación si alguna de las reglas duras del plan se violó.
+// Cada regla acá nació de una falla bloqueante concreta: no son
+// preferencias de estilo, son cosas que rompen producción.
+// ============================================================
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+
+const raiz = process.cwd();
+const fallas = [];
+const err = (regla, msg) => fallas.push({ regla, msg });
+
+/** Lista recursiva de archivos bajo `dir` (vacía si no existe). */
+function archivos(dir, filtro = () => true) {
+  if (!existsSync(dir)) return [];
+  const salida = [];
+  for (const entrada of readdirSync(dir)) {
+    const p = join(dir, entrada);
+    if (statSync(p).isDirectory()) salida.push(...archivos(p, filtro));
+    else if (filtro(p)) salida.push(p);
+  }
+  return salida;
+}
+
+// ---- R-htaccess: nunca desplegar un .htaccess a la raíz del docroot ----
+// hPanel escribe ahí el selector de versión de PHP y el forzado de HTTPS.
+// Pisarlo puede hacer que el servidor devuelva el CÓDIGO PHP en texto plano.
+if (existsSync(join(raiz, 'public/.htaccess'))) {
+  err(
+    'htaccess-raiz',
+    'Existe public/.htaccess. Astro lo copiaría a dist/ y el deploy FTP pisaría el .htaccess\n' +
+      '    que hPanel administra (selector de PHP + HTTPS). Los headers del sitio se pegan A MANO\n' +
+      '    una sola vez entre los marcadores CAMCA BEGIN/END — ver docs/deploy/htaccess-raiz-camca.txt.\n' +
+      '    Los .htaccess propios van scoped: api-src/.htaccess y public/app/.htaccess.'
+  );
+}
+
+// ---- R7: los scripts de cli/ son alcanzables por HTTP si no llevan guarda de SAPI ----
+const GUARDA_SAPI = "php_sapi_name() !== 'cli'";
+for (const f of archivos(join(raiz, 'api-src/cli'), (p) => p.endsWith('.php'))) {
+  const cabeza = readFileSync(f, 'utf8').split('\n').slice(0, 12).join('\n');
+  if (!cabeza.includes(GUARDA_SAPI)) {
+    err('cli-sapi', `${relative(raiz, f)} no tiene la guarda de SAPI en las primeras líneas.\n` +
+      `    Sin ella es ejecutable por HTTP desde /api/cli/<archivo>.php.`);
+  }
+}
+
+// ---- R3: una migración truncada a medio FTP se detecta por el marcador final ----
+for (const f of archivos(join(raiz, 'db/migraciones'), (p) => p.endsWith('.sql'))) {
+  const txt = readFileSync(f, 'utf8').trimEnd();
+  if (!txt.endsWith('-- FIN')) {
+    err('migracion-fin', `${relative(raiz, f)} no termina con el marcador "-- FIN".\n` +
+      `    Ese marcador es lo único que distingue un .sql completo de uno truncado a mitad de subida.`);
+  }
+}
+
+// ---- Integridad de api-src: si falta una pieza, el deploy borraría la API en producción ----
+if (existsSync(join(raiz, 'api-src'))) {
+  for (const req of ['index.php', 'rutas.php', 'lib/bootstrap.php', 'lib/Config.php', 'lib/Db.php']) {
+    if (!existsSync(join(raiz, 'api-src', req))) {
+      err('api-incompleta', `Falta api-src/${req}. El sync FTP borra en destino lo que no viaja en dist/.`);
+    }
+  }
+}
+
+// ---- Custodia del token de Wialon: nunca en el árbol que se publica ----
+const SOSPECHOSO = /\b[0-9a-f]{64,72}\b/i;
+for (const f of [
+  ...archivos(join(raiz, 'src'), (p) => /\.(astro|ts|js|css)$/.test(p)),
+  ...archivos(join(raiz, 'public'), (p) => /\.(js|json|webmanifest)$/.test(p) && !p.includes('vendor')),
+  ...archivos(join(raiz, 'api-src'), (p) => p.endsWith('.php')),
+]) {
+  const txt = readFileSync(f, 'utf8');
+  if (SOSPECHOSO.test(txt)) {
+    err('secreto-filtrado', `${relative(raiz, f)} contiene una cadena hexadecimal de 64+ caracteres.\n` +
+      `    Si es el token de Wialon, da acceso a TODA la flota y no puede viajar en el bundle.`);
+  }
+}
+
+// ---- R1: la cola de salida no puede depender del módulo de sesión ----
+// Si cola.js importa sesion.js, un 401 puede terminar tocando la cola. La cola es sagrada.
+const cola = join(raiz, 'public/app/js/cola.js');
+if (existsSync(cola) && /from\s+['"]\.\/sesion\.js['"]/.test(readFileSync(cola, 'utf8'))) {
+  err('cola-sagrada', 'public/app/js/cola.js importa sesion.js. La cola tiene que ser independiente\n' +
+    '    de la sesión: si el PIN vence o el refresh falla, no se toca ni un evento (R1).');
+}
+
+// ---- Resultado ----
+if (fallas.length) {
+  console.error(`\n✖ guard.mjs — ${fallas.length} regla(s) violada(s), el build no sale:\n`);
+  for (const { regla, msg } of fallas) console.error(`  [${regla}] ${msg}\n`);
+  process.exit(1);
+}
+console.log('✔ guard.mjs — reglas duras OK');

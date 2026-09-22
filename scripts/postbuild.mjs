@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// ============================================================
+// Postbuild. Corre DESPUES de `astro build`.
+//
+//  1. Copia api-src/ -> dist/api/  (Astro no lo toca: vive fuera de public/
+//     a proposito, para que `astro dev` no lo sirva nunca).
+//  2. Copia db/migraciones -> dist/api/migraciones con MANIFEST.json de
+//     sha256. El runner se niega a aplicar un .sql cuyo hash no coincida:
+//     eso es lo que detecta un archivo truncado a medio FTP.
+//  3. Escribe dist/api/VERSION con el sha del commit.
+//  4. Arma el manifiesto de precache del service worker leyendo el build
+//     REAL (recorriendo dist/), no scrapeando el HTML con una regex.
+//  5. ASERCION DURA: si falta cualquier pieza de la API, sale con codigo 1.
+//     Sin esto, un build incompleto llega al FTP, que SINCRONIZA y borra en
+//     destino lo que no viaja — es decir, deja a las cuadrillas sin API.
+// ============================================================
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { execSync } from 'node:child_process';
+import { join, relative, sep } from 'node:path';
+
+const raiz = process.cwd();
+const dist = join(raiz, 'dist');
+const distApi = join(dist, 'api');
+
+if (!existsSync(dist)) { console.error('✖ postbuild: no existe dist/. ¿Corrió astro build?'); process.exit(1); }
+
+// ---- 1. API ----
+cpSync(join(raiz, 'api-src'), distApi, { recursive: true });
+
+// ---- 2. Migraciones con manifiesto de integridad ----
+const origenMig = join(raiz, 'db', 'migraciones');
+const destinoMig = join(distApi, 'migraciones');
+const manifiesto = {};
+if (existsSync(origenMig)) {
+  mkdirSync(destinoMig, { recursive: true });
+  for (const f of readdirSync(origenMig).filter((n) => n.endsWith('.sql')).sort()) {
+    const contenido = readFileSync(join(origenMig, f));
+    if (!contenido.toString('utf8').trimEnd().endsWith('-- FIN')) {
+      console.error(`✖ postbuild: ${f} no termina con "-- FIN" (podría estar truncado).`);
+      process.exit(1);
+    }
+    writeFileSync(join(destinoMig, f), contenido);
+    manifiesto[f] = createHash('sha256').update(contenido).digest('hex');
+  }
+  writeFileSync(join(destinoMig, 'MANIFEST.json'), JSON.stringify(manifiesto, null, 2));
+}
+
+// ---- 3. Version desplegada ----
+let version = 'dev';
+try { version = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim(); } catch {}
+writeFileSync(join(distApi, 'VERSION'), version + '\n');
+
+// ---- 4. Manifiesto de precache del service worker ----
+function listar(dir, base = dir) {
+  if (!existsSync(dir)) return [];
+  const salida = [];
+  for (const e of readdirSync(dir)) {
+    const p = join(dir, e);
+    if (statSync(p).isDirectory()) salida.push(...listar(p, base));
+    else salida.push('/' + relative(dist, p).split(sep).join('/'));
+  }
+  return salida;
+}
+const precache = [
+  ...listar(join(dist, 'app')),
+  ...listar(join(dist, '_astro')),
+  ...listar(join(dist, 'fonts')),
+].filter((u) => !u.endsWith('/sw.js') && !u.endsWith('/build.json') && !u.startsWith('/app/tiles/'));
+
+const pesoBytes = precache.reduce((a, u) => {
+  try { return a + statSync(join(dist, u.slice(1))).size; } catch { return a; }
+}, 0);
+
+// dist/app/ puede no existir todavia (la PWA llega en el paso 10).
+mkdirSync(join(dist, 'app'), { recursive: true });
+writeFileSync(join(dist, 'app', 'build.json'), JSON.stringify({ version, precache, bytes: pesoBytes }, null, 2));
+
+// Presupuesto del shell: si crece sin control, el chofer no lo baja en la base.
+const MAX_MB = 4;
+if (pesoBytes > MAX_MB * 1024 * 1024) {
+  console.error(`✖ postbuild: el shell pesa ${(pesoBytes / 1048576).toFixed(1)} MB (tope ${MAX_MB} MB).`);
+  process.exit(1);
+}
+
+// ---- 5. Asercion de integridad ----
+const obligatorios = ['index.php', 'rutas.php', 'VERSION', 'lib/bootstrap.php', 'lib/Config.php', 'lib/Db.php', 'lib/Router.php'];
+const faltan = obligatorios.filter((f) => !existsSync(join(distApi, f)));
+if (faltan.length) {
+  console.error('✖ postbuild: dist/api incompleto, falta: ' + faltan.join(', '));
+  console.error('  El deploy FTP SINCRONIZA: subir esto borraría la API en producción.');
+  process.exit(1);
+}
+const nHandlers = existsSync(join(distApi, 'handlers')) ? readdirSync(join(distApi, 'handlers')).filter((f) => f.endsWith('.php')).length : 0;
+if (nHandlers === 0) { console.error('✖ postbuild: dist/api/handlers no tiene ningún handler.'); process.exit(1); }
+
+console.log(`✔ postbuild — api(${nHandlers} handlers) · migraciones(${Object.keys(manifiesto).length}) · precache(${precache.length} archivos, ${(pesoBytes / 1024).toFixed(0)} kB) · build ${version}`);

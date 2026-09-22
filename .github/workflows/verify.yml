@@ -1,0 +1,84 @@
+name: Verificacion
+
+# Corre en cada push y en cada PR. El deploy NO depende de este workflow,
+# pero un build roto se ve aca antes de llegar a produccion.
+on:
+  push:
+    branches: [main, plataforma-fase0]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Reglas duras (guard)
+        run: node scripts/guard.mjs
+
+      - name: Prueba negativa del guard
+        # Un .htaccess en la raiz del docroot pisaria el que administra hPanel
+        # (selector de PHP + HTTPS) y puede hacer que el servidor devuelva el
+        # codigo PHP en texto plano. El guard TIENE que frenar eso.
+        run: |
+          touch public/.htaccess
+          if node scripts/guard.mjs; then
+            echo "::error::El guard no detecto public/.htaccess"
+            rm -f public/.htaccess
+            exit 1
+          fi
+          rm -f public/.htaccess
+          echo "El guard freno el build como corresponde."
+
+      - name: Sintaxis PHP
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq php8.3-cli
+          fallo=0
+          while IFS= read -r f; do
+            php -l "$f" > /dev/null || { echo "::error file=$f::error de sintaxis"; fallo=1; }
+          done < <(find api-src -name '*.php')
+          exit $fallo
+
+      - name: Guarda de SAPI en los scripts de cron
+        # Sin esta guarda, api/cli/*.php es ejecutable por HTTP.
+        run: |
+          fallo=0
+          for f in api-src/cli/*.php; do
+            [ -e "$f" ] || continue
+            head -12 "$f" | grep -q "php_sapi_name() !== 'cli'" || { echo "::error file=$f::falta la guarda de SAPI"; fallo=1; }
+          done
+          exit $fallo
+
+      - name: Chequeo de tipos de Astro
+        run: npm run check
+
+      - name: Build completo
+        run: npm run build
+
+      - name: El sitio institucional no cambio de forma inesperada
+        run: |
+          urls=$(grep -o '<loc>' dist/sitemap-0.xml | wc -l)
+          echo "URLs en el sitemap: $urls"
+          [ "$urls" -eq 10 ] || { echo "::error::El sitemap paso de 10 a $urls URLs"; exit 1; }
+          if grep -q 'camcasoluciones.com.ar/app' dist/sitemap-0.xml; then
+            echo "::error::La plataforma se filtro al sitemap publico"; exit 1
+          fi
+
+      - name: La API viaja completa en dist/
+        # El deploy FTP SINCRONIZA: si dist/api queda incompleto, el sync
+        # borra en produccion lo que falta y deja a las cuadrillas sin API.
+        run: |
+          for f in index.php rutas.php VERSION lib/bootstrap.php lib/Db.php lib/Router.php; do
+            test -f "dist/api/$f" || { echo "::error::falta dist/api/$f"; exit 1; }
+          done
+          test -d dist/api/handlers || { echo "::error::falta dist/api/handlers"; exit 1; }
+          echo "dist/api completo."

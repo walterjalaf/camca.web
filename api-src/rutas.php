@@ -1,0 +1,44 @@
+<?php
+declare(strict_types=1);
+if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
+
+/**
+ * Tabla de rutas de la API v1.
+ *
+ * limite: ['ambito' => [maximo, segundos]].
+ *   usuario/dispositivo  → el bucket correcto para rutas operativas (R4)
+ *   ip                   → backstop con umbral ALTO: con CGNAT, seis choferes
+ *                          de San Juan son una sola IP y un umbral bajo los
+ *                          bloquearía a todos a las 6 de la mañana.
+ */
+return [
+    // --- Públicas ---
+    'GET /health'      => ['handler' => 'health',   'roles' => [Policy::PUBLICO]],
+    'POST /contacto'   => ['handler' => 'contacto', 'roles' => [Policy::PUBLICO],
+                           'csrf' => false, 'limite' => ['ip' => [20, 3600]]],
+
+    // --- Identidad ---
+    'POST /auth/pin'       => ['handler' => 'auth_pin', 'roles' => [Policy::PUBLICO], 'csrf' => false,
+                               'limite' => ['ip' => [200, 3600]]],
+    'POST /auth/salir'     => ['handler' => 'auth_sesion', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
+    'POST /dispositivo/reclamar' => ['handler' => 'dispositivo', 'roles' => [Policy::PUBLICO], 'csrf' => false,
+                               'limite' => ['ip' => [60, 3600]]],
+    'POST /dispositivo/codigo'   => ['handler' => 'dispositivo', 'roles' => [Policy::SUPERVISOR]],
+
+    // --- Operación de campo ---
+    'GET /dia'          => ['handler' => 'bootstrap_dia', 'roles' => [Policy::CHOFER],
+                            'limite' => ['usuario' => [120, 3600]]],
+    'POST /sync/lote'   => ['handler' => 'sync_batch',   'roles' => [Policy::CHOFER],
+                            'limite' => ['dispositivo' => [600, 3600]]],
+    'POST /sync/adjunto'=> ['handler' => 'sync_adjunto', 'roles' => [Policy::CHOFER],
+                            'limite' => ['dispositivo' => [3000, 3600]]],
+    'GET /sync/estado'  => ['handler' => 'sync_status',  'roles' => [Policy::CHOFER]],
+    'POST /jornada/cerrar' => ['handler' => 'jornada',   'roles' => [Policy::CHOFER]],
+
+    // --- Evidencias (viven fuera de public_html; las sirve PHP con sesión) ---
+    'GET /evidencia/{uuid}' => ['handler' => 'evidencia', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
+
+    // --- Supervisión ---
+    'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
+    'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],
+];

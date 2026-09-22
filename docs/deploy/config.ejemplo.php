@@ -1,0 +1,62 @@
+<?php
+// ============================================================
+// CAMCA · Configuración con secretos.
+//
+// ESTE ARCHIVO NO VA AL REPO NI AL DEPLOY.
+// Se copia A MANO por FTP una sola vez a:
+//     /home/uXXXXXXXX/camca_priv/config.php
+// es decir FUERA de public_html.
+//
+// Por qué fuera: SamKirkland/FTP-Deploy-Action SINCRONIZA y borra
+// en destino lo que no está en dist/. Todo lo que la aplicación
+// escribe en runtime (evidencias, logs, backups) y todo secreto
+// tiene que estar fuera de su alcance, o un deploy se lo lleva.
+// ============================================================
+return [
+  'entorno' => 'produccion',          // produccion | staging
+
+  'db' => [
+    'host'   => 'localhost',
+    'nombre' => 'uXXXXXXXX_camca',
+    'usuario'=> 'uXXXXXXXX_camca',
+    'clave'  => 'CAMBIAR',
+  ],
+
+  // Pepper del PIN. Vive fuera de la base a propósito: un dump
+  // robado no alcanza para atacar los PIN de 6 dígitos por fuerza bruta.
+  'pepper_pin' => 'CAMBIAR_64_BYTES_ALEATORIOS',
+
+  // Token de Wialon. Da acceso a TODA la flota: nunca en el navegador,
+  // nunca en el repo, nunca en dist/.
+  'wialon' => [
+    'host'  => 'https://hst-api.wialon.us',
+    'token' => 'CAMBIAR',
+  ],
+
+  // Rutas absolutas de runtime (todas bajo camca_priv/).
+  'rutas' => [
+    'evidencias' => '/home/uXXXXXXXX/camca_priv/evidencias',
+    'logs'       => '/home/uXXXXXXXX/camca_priv/logs',
+    'backups'    => '/home/uXXXXXXXX/camca_priv/backups',
+    'estado'     => '/home/uXXXXXXXX/camca_priv/estado',
+  ],
+
+  'mail' => [
+    'host'    => 'smtp.hostinger.com',
+    'puerto'  => 465,
+    'seguro'  => 'ssl',
+    'usuario' => 'no-reply@camcasoluciones.com.ar',
+    'clave'   => 'CAMBIAR',
+    'desde'   => 'no-reply@camcasoluciones.com.ar',
+    'destino' => 'camcadistribuciones@gmail.com',
+  ],
+
+  // Clave PÚBLICA RSA-4096 de CAMCA. El servidor CIFRA y no puede descifrar:
+  // si alguien se lleva el hosting entero, no se lleva los backups.
+  // La privada se custodia fuera — dos copias en manos distintas y una impresa.
+  'backup' => [
+    'clave_publica_pem' => '/home/uXXXXXXXX/camca_priv/backup_publica.pem',
+    'repo'              => 'CAMCA/camca-backups',
+    'token_github'      => 'CAMBIAR',   // PAT fine-grained, contents:write, UN solo repo
+  ],
+];

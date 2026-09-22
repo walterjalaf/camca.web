@@ -1,0 +1,799 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Panel del Chofer — FRAM SRL</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css" />
+<style>
+  :root{
+    --ink:#1b2430; --panel:#f7f5f0; --panel-line:#e2ddd2; --accent:#c65d2e;
+    --muted:#6b7280; --green:#2a9d8f; --green-bg:#e6f5f2; --white:#fff;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { margin:0; padding:0; min-height:100%; font-family:'Segoe UI', Helvetica, Arial, sans-serif; background:var(--panel); }
+  #app{ display:flex; flex-direction:column; min-height:100vh; }
+
+  /* Top bar */
+  #topbar{ background:var(--ink); color:#fff; padding:14px 16px 0 16px; }
+  #topbar .row1{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  #topbar h1{ font-size:16px; margin:0; font-weight:700; }
+  #topbar .eyebrow{ font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:#8de0c8; font-weight:700; margin:0 0 2px 0; }
+  #reset-btn{ background:rgba(255,255,255,.12); border:none; color:#fff; font-size:11.5px; padding:6px 10px; border-radius:7px; cursor:pointer; }
+  #reset-btn:active{ background:rgba(255,255,255,.25); }
+
+  #day-tabs{ display:flex; gap:6px; overflow-x:auto; padding-bottom:10px; -webkit-overflow-scrolling:touch; }
+  .day-tab{ flex-shrink:0; padding:8px 14px; border-radius:20px; font-size:13px; font-weight:700; cursor:pointer; background:rgba(255,255,255,.08); color:#cfd5dc; border:2px solid transparent; }
+  .day-tab.active{ background:#fff; color:var(--ink); }
+
+  /* Progress */
+  #progress-wrap{ background:#fff; padding:12px 16px; border-bottom:1px solid var(--panel-line); }
+  #progress-stats{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom:8px; }
+  #progress-stats .big{ font-size:20px; font-weight:800; color:var(--ink); }
+  #progress-stats .small{ font-size:11.5px; color:var(--muted); }
+  #progress-bar-bg{ height:8px; background:var(--panel-line); border-radius:99px; overflow:hidden; }
+  #progress-bar-fill{ height:100%; background:var(--green); width:0%; transition:width .3s ease; border-radius:99px; }
+  #km-note{ margin-top:8px; font-size:11px; color:var(--muted); }
+
+  /* Map */
+  #map{ height:34vh; min-height:220px; width:100%; border-bottom:1px solid var(--panel-line); }
+
+  /* List */
+  #list{ flex:1; padding:12px 14px 40px 14px; }
+  .stop-card{ background:#fff; border-radius:12px; padding:12px 14px; margin-bottom:10px; border:1px solid var(--panel-line); display:flex; gap:12px; align-items:flex-start; transition:background .15s ease, opacity .15s ease; }
+  .stop-card.done{ background:var(--green-bg); border-color:#bfe5dd; }
+  .stop-num{ flex-shrink:0; width:28px; height:28px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; margin-top:2px; }
+  .stop-body{ flex:1; min-width:0; }
+  .stop-name{ font-size:14.5px; font-weight:700; color:var(--ink); margin:0 0 2px 0; }
+  .stop-addr{ font-size:12.5px; color:#555; margin:0 0 4px 0; }
+  .stop-meta{ font-size:11.5px; color:var(--muted); display:flex; gap:10px; flex-wrap:wrap; }
+  .stop-meta a{ color:var(--accent); text-decoration:none; font-weight:700; }
+  .stop-reason{ margin-top:8px; }
+  .stop-reason input{
+    width:100%; font-size:12.5px; padding:8px 10px; border-radius:8px; border:1px solid var(--panel-line);
+    background:#fffaf5; color:var(--ink); font-family:inherit;
+  }
+  .stop-reason input::placeholder{ color:#a9a09a; }
+  .stop-reason input:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+  .stop-check{ flex-shrink:0; margin-top:2px; }
+  .stop-check input{ width:26px; height:26px; accent-color:var(--green); cursor:pointer; }
+  .stop-card.done .stop-name{ text-decoration:line-through; opacity:.7; }
+
+  #finish-banner{ display:none; margin:6px 14px 10px 14px; background:var(--green); color:#fff; border-radius:12px; padding:16px; text-align:center; font-weight:700; }
+  #finish-banner.show{ display:block; }
+
+  #wsp-wrap{ margin:0 14px 20px 14px; }
+  #wsp-btn{
+    width:100%; background:#25D366; color:#fff; border:none; border-radius:12px; padding:14px 16px;
+    font-size:14.5px; font-weight:800; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;
+  }
+  #wsp-btn:active{ background:#1ebe57; }
+
+  #session-note{ text-align:center; font-size:10.5px; color:var(--muted); padding:0 20px 24px 20px; }
+
+  .leaflet-popup-content-wrapper{ border-radius:10px; }
+  .leaflet-popup-content{ font-size:12.5px; margin:10px 12px; }
+  .popup-title{ font-size:13.5px; font-weight:700; color:var(--ink); margin:0 0 3px 0; }
+
+  /* ===== Capa Wialon ===== */
+  #wln-bar{ display:flex; align-items:center; gap:8px; padding:8px 16px; font-size:11.5px; font-weight:700;
+            background:#131a24; color:#8b98a8; }
+  #wln-dot{ width:8px; height:8px; border-radius:50%; background:#6b7280; flex-shrink:0; }
+  #wln-bar.ok #wln-dot{ background:var(--green); box-shadow:0 0 0 3px rgba(42,157,143,.2); }
+  #wln-bar.wait #wln-dot{ background:#f4a261; animation:wln-pulse 1.2s infinite; }
+  #wln-bar.err #wln-dot{ background:#e63946; }
+  @keyframes wln-pulse{ 50%{ opacity:.25 } }
+  #wln-msg{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #wln-unit{ background:rgba(255,255,255,.1); color:#fff; border:1px solid rgba(255,255,255,.15);
+             border-radius:6px; padding:5px 7px; font-size:11.5px; font-weight:700; font-family:inherit;
+             max-width:40%; display:none; }
+  #wln-unit.show{ display:block; }
+  #wln-action{ background:rgba(255,255,255,.14); color:#fff; border:none; border-radius:6px; padding:5px 9px;
+               font-size:11px; font-weight:700; cursor:pointer; flex-shrink:0; display:none; }
+  #wln-action.show{ display:block; }
+
+  #wln-login{ display:none; position:fixed; inset:0; z-index:9999; background:rgba(27,36,48,.97);
+              align-items:center; justify-content:center; padding:22px; }
+  #wln-login.show{ display:flex; }
+  #wln-login .box{ background:#fff; border-radius:14px; padding:22px; max-width:390px; width:100%; }
+  #wln-login h2{ font-size:16px; margin:0 0 6px 0; color:var(--ink); }
+  #wln-login p{ font-size:12.5px; color:var(--muted); margin:0 0 14px 0; line-height:1.5; }
+  #wln-login input{ width:100%; font-size:12.5px; padding:10px; border-radius:8px; font-family:monospace;
+                    border:1px solid var(--panel-line); background:#fffaf5; color:var(--ink); }
+  #wln-login .btns{ display:flex; gap:8px; margin-top:12px; }
+  #wln-login button{ flex:1; border:none; border-radius:9px; padding:11px; font-size:13px; font-weight:800;
+                     cursor:pointer; font-family:inherit; }
+  #wln-ok{ background:var(--green); color:#fff; }
+  #wln-skip{ background:var(--panel-line); color:var(--ink); }
+
+  .stop-badge{ display:inline-block; background:var(--green); color:#fff; font-size:9.5px; font-weight:800;
+               letter-spacing:.04em; padding:2px 6px; border-radius:99px; margin-left:6px; vertical-align:1px; }
+  .stop-dupe{ font-size:10.5px; color:#8a6116; background:#fdf3e0; border-radius:6px; padding:4px 8px;
+              margin-top:6px; display:inline-block; }
+  #km-note b{ color:var(--green); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <div class="row1">
+      <div>
+        <p class="eyebrow">FRAM SRL · Reg 15</p>
+        <h1>Panel del Chofer</h1>
+      </div>
+      <button id="reset-btn">Reiniciar día</button>
+    </div>
+    <div id="day-tabs"></div>
+  </div>
+
+  <div id="wln-bar">
+    <span id="wln-dot"></span>
+    <span id="wln-msg">GPS sin conectar</span>
+    <select id="wln-unit"></select>
+    <button id="wln-action"></button>
+  </div>
+
+  <div id="progress-wrap">
+    <div id="progress-stats">
+      <div><span class="big" id="done-count">0</span><span class="small">/ <span id="total-count">0</span> paradas cumplidas</span></div>
+      <div class="small" id="banos-count">0 baños atendidos</div>
+    </div>
+    <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
+    <div id="km-note"></div>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="finish-banner">✅ ¡Recorrido del día completo!</div>
+  <div id="list"></div>
+
+  <div id="wsp-wrap">
+    <button id="wsp-btn">📲 Enviar informe por WhatsApp</button>
+  </div>
+
+  <div id="session-note">Si una parada queda pendiente, se puede anotar el motivo antes de enviar el informe. El progreso del día se guarda en este teléfono y se borra solo al día siguiente.</div>
+</div>
+
+<div id="wln-login">
+  <div class="box">
+    <h2>Conectar el GPS</h2>
+    <p>Pegá el token de Wialon para ver el camión en vivo y que las paradas se marquen solas.
+       Se obtiene entrando a Waypoint: el token queda en la barra de direcciones después de
+       <code>access_token=</code>.</p>
+    <input type="text" id="wln-token-input" placeholder="Token de 72 caracteres" autocomplete="off"
+           autocapitalize="off" spellcheck="false">
+    <div class="btns">
+      <button id="wln-skip">Seguir sin GPS</button>
+      <button id="wln-ok">Conectar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="https://hst-api.wialon.us/wsdk/script/wialon.js"></script>
+<script>
+const routes = {"Lunes": {"color": "#e63946", "stops": [{"order": 1, "name": "Centro Odontológico", "direccion": "Calle Agustín Gómez", "responde": "Terusi", "cant": 4, "lat": -31.5513301, "lon": -68.5110205}, {"order": 2, "name": "Barrio Profesional", "direccion": "Rivadavia", "responde": "Romera Jorge", "cant": 1, "lat": -31.5464695, "lon": -68.5292323}, {"order": 3, "name": "Barrio Jardín Policial", "direccion": "MPC", "responde": "", "cant": 1, "lat": -31.54539, "lon": -68.56323}, {"order": 4, "name": "Barrio Buena Esperanza", "direccion": "Lote 47", "responde": "Pedro Varas", "cant": 1, "lat": -31.5562805, "lon": -68.5851166}, {"order": 5, "name": "B. San Juan de los Olivos", "direccion": "Lote 164", "responde": "Julio Hernandez", "cant": 1, "lat": -31.55288, "lon": -68.59159}, {"order": 6, "name": "B. San Juan de los Olivos", "direccion": "Lote 17", "responde": "Juan Manuel Macchi", "cant": 1, "lat": -31.55288, "lon": -68.59159}, {"order": 7, "name": "San Juan de los Olivos", "direccion": "Lote 118, Rivadavia", "responde": "Tassi/Cuadra", "cant": 1, "lat": -31.5536675, "lon": -68.594454}, {"order": 8, "name": "SJ. Olivos", "direccion": "Rep. del Líbano y Rastreador Calivar", "responde": "Leopoldo Mendez", "cant": 1, "lat": -31.54964, "lon": -68.59402}, {"order": 9, "name": "Zonda", "direccion": "Lavado", "responde": "", "cant": 1, "lat": -31.54461, "lon": -68.71286}, {"order": 10, "name": "Villa Tacu", "direccion": "Calle Sancassani", "responde": "Rom", "cant": 1, "lat": -31.527, "lon": -68.71272}, {"order": 11, "name": "Rastreador Calivar Nte.", "direccion": "", "responde": "", "cant": 1, "lat": -31.52715, "lon": -68.5951}, {"order": 12, "name": "CAMCA", "direccion": "Rivadavia", "responde": "Rotar SAS", "cant": 1, "lat": -31.5280245, "lon": -68.5916377}, {"order": 13, "name": "UCC", "direccion": "Ignacio de la Rozas y Calivar", "responde": "Terusi", "cant": 1, "lat": -31.53998, "lon": -68.58612}], "km": 52.8}, "Martes": {"color": "#2a9d8f", "stops": [{"order": 1, "name": "Maradona Nte", "direccion": "", "responde": "Claudio Marin", "cant": 1, "lat": -31.50245, "lon": -68.5471}, {"order": 2, "name": "Zunino", "direccion": "Sta Fe (entre Salta y España)", "responde": "Alfredo Zunino", "cant": 1, "lat": -31.5398153, "lon": -68.5361196}, {"order": 3, "name": "EPET N°4", "direccion": "España (entre Córdoba y Gral Paz)", "responde": "Terusi", "cant": 2, "lat": -31.5374197, "lon": -68.5303947}, {"order": 4, "name": "Capital", "direccion": "Mendoza y Brasil", "responde": "Grynszpan Daniel", "cant": 1, "lat": -31.54386, "lon": -68.52556}, {"order": 5, "name": "Barrio Huarpes", "direccion": "Calle 6 entre Celani y Frías Sur", "responde": "Marcos Goland", "cant": 1, "lat": -31.59575, "lon": -68.56079}, {"order": 6, "name": "Reciclados Plásticos", "direccion": "Parque Industrial de Pocito, Maurin entre 6 y 7", "responde": "Sergio Lozano", "cant": 1, "lat": -31.61076, "lon": -68.53402}, {"order": 7, "name": "B° Las Lomas", "direccion": "Calle 5 y Ruta 40", "responde": "Toro", "cant": 1, "lat": -31.59702, "lon": -68.52063}, {"order": 8, "name": "Calle Remedios de Escalada y Delgado", "direccion": "Calle Remedios de Escalada y Delgado", "responde": "Juan Cruz Ramos", "cant": 1, "lat": -31.56514, "lon": -68.50022}, {"order": 9, "name": "Cerca del Club UVT", "direccion": "Calle Abraham Tapia", "responde": "Romina Plana", "cant": 1, "lat": -31.56153, "lon": -68.51272}, {"order": 10, "name": "Barrio Tierras del Este", "direccion": "Rawson, M A Casa 3", "responde": "Adaro Claudio", "cant": 1, "lat": -31.55408, "lon": -68.50694}, {"order": 11, "name": "Fábrica", "direccion": "Sta Lucía, Lib y Colón", "responde": "La Profecia", "cant": 1, "lat": -31.5335, "lon": -68.4985}], "km": 36.5}, "Miércoles": {"color": "#457b9d", "stops": [{"order": 1, "name": "Costanera y Bonduel", "direccion": "Chimbas", "responde": "Terusi Costanera", "cant": 1, "lat": -31.487981, "lon": -68.56776}, {"order": 2, "name": "Parador del Ciclista", "direccion": "Marquesado", "responde": "Dario Naveda", "cant": 1, "lat": -31.5234278, "lon": -68.6173137}, {"order": 3, "name": "Terrazas del Oeste", "direccion": "Marquesado", "responde": "Gonzalo Alcoba", "cant": 1, "lat": -31.52417, "lon": -68.60581}, {"order": 4, "name": "Av. Lib. San Martín (O) 3901, al lado de West Padel", "direccion": "Av. Lib. San Martín (O) 3901, al lado de West Padel", "responde": "Jofre", "cant": 1, "lat": -31.52845, "lon": -68.57924}, {"order": 5, "name": "Loteo La Plaza", "direccion": "Pasteur y Pasaje Posleman", "responde": "Alfredo Zunino", "cant": 1, "lat": -31.52321, "lon": -68.57359}, {"order": 6, "name": "Libertador", "direccion": "Libertador", "responde": "Oliga", "cant": 1, "lat": -31.52871, "lon": -68.56367}, {"order": 7, "name": "Calle Girasoles y José Martí", "direccion": "Calle Girasoles y José Martí", "responde": "Sergio Lozano / Juan Fernandez", "cant": 1, "lat": -31.54865, "lon": -68.54596}, {"order": 8, "name": "Centro Odontológico", "direccion": "Calle Agustín Gómez", "responde": "Terusi", "cant": 4, "lat": -31.5513301, "lon": -68.5110205}, {"order": 9, "name": "Detrás Toyota", "direccion": "Detrás Toyota", "responde": "Grazziano", "cant": 1, "lat": -31.54837, "lon": -68.50954}, {"order": 10, "name": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle", "direccion": "Calle 9 de Julio entre Pueyrredon y Aristóbulo del Valle", "responde": "Nimbus", "cant": 1, "lat": -31.5417302, "lon": -68.5091968}, {"order": 11, "name": "Centro", "direccion": "Laprida y Tucumán", "responde": "Ureña Construcciones", "cant": 1, "lat": -31.53529, "lon": -68.5231058}, {"order": 12, "name": "Rioja y Chile", "direccion": "Rioja y Chile", "responde": "Varela", "cant": 1, "lat": -31.52643, "lon": -68.52287}, {"order": 13, "name": "Maipú al lado del club Huarpes", "direccion": "Maipú al lado del club Huarpes", "responde": "Rom", "cant": 1, "lat": -31.52909, "lon": -68.542}, {"order": 14, "name": "25 de Mayo y Zavalla", "direccion": "25 de Mayo y Zavalla", "responde": "Carolina Zegaib", "cant": 1, "lat": -31.5275148, "lon": -68.54918}], "km": 35.2}, "Jueves": {"color": "#f4a261", "stops": [{"order": 1, "name": "Atrás de Todo Obra", "direccion": "Calle Corrientes s/n", "responde": "Mut", "cant": 1, "lat": -31.51301, "lon": -68.51318}, {"order": 2, "name": "La Profecia", "direccion": "Libertador 2337 Este", "responde": "La Profecia", "cant": 1, "lat": -31.5339147, "lon": -68.4931551}, {"order": 3, "name": "Esquina Sauce", "direccion": "", "responde": "Mathieu Guillot", "cant": 1, "lat": -31.54317, "lon": -68.48797}, {"order": 4, "name": "Mut", "direccion": "Cerca Yaguar", "responde": "Mut", "cant": 1, "lat": -31.55133, "lon": -68.49475}, {"order": 5, "name": "Callejón Honduras frente a Joy Park", "direccion": "Callejón Honduras frente a Joy Park", "responde": "Pablo Perez", "cant": 1, "lat": -31.56039, "lon": -68.48239}, {"order": 6, "name": "Barrio Aimara", "direccion": "Lote 45", "responde": "Diego Gatica", "cant": 1, "lat": -31.56002, "lon": -68.46282}, {"order": 7, "name": "Frente Industrias Melo", "direccion": "Ruta 20", "responde": "Vila", "cant": 1, "lat": -31.56002, "lon": -68.46282}, {"order": 8, "name": "Planetario", "direccion": "SUM La Legua", "responde": "Terusi", "cant": 1, "lat": -31.54807, "lon": -68.4782}, {"order": 9, "name": "Barrio Pedernal", "direccion": "Balcarce 525 Sur Lote 6", "responde": "Jorge Fuentes", "cant": 1, "lat": -31.53769, "lon": -68.46992}, {"order": 10, "name": "Natania XXIV", "direccion": "M C Casa 11", "responde": "Zeballos Laura", "cant": 1, "lat": -31.53456, "lon": -68.47678}, {"order": 11, "name": "La Ernestina", "direccion": "Lote 42", "responde": "Gonzalo Zalazar", "cant": 1, "lat": -31.5275768, "lon": -68.4795418}, {"order": 12, "name": "La Ernestina", "direccion": "Lote 51", "responde": "Rocio Zungri", "cant": 1, "lat": -31.5275768, "lon": -68.4795418}], "km": 24.1}, "Viernes": {"color": "#9b5de5", "stops": [{"order": 1, "name": "Minetech", "direccion": "Benavídez y Ruta 40", "responde": "Minetech Mut", "cant": 1, "lat": -31.5070171, "lon": -68.5180288}, {"order": 2, "name": "EPET N°4", "direccion": "España (entre Córdoba y Gral Paz)", "responde": "Terusi", "cant": 5, "lat": -31.5374197, "lon": -68.5303947}, {"order": 3, "name": "Centro Odontológico", "direccion": "Agustín Gómez 468 Oeste", "responde": "Terusi", "cant": 2, "lat": -31.55328, "lon": -68.53031}, {"order": 4, "name": "Frente a San Francisco Hogar", "direccion": "Boulevard y Mendoza, Rawson", "responde": "Lozano (Martin)", "cant": 1, "lat": -31.5840877, "lon": -68.537493}, {"order": 5, "name": "Reciclados Plásticos", "direccion": "Parque Industrial Pocito, Maurin entre 6 y 7", "responde": "Sergio Lozano", "cant": 1, "lat": -31.61076, "lon": -68.53402}, {"order": 6, "name": "Barrio Privado Prados del Sur", "direccion": "Mendoza y Calle 8", "responde": "Varela", "cant": 1, "lat": -31.62283, "lon": -68.55186}, {"order": 7, "name": "Frente a Escuela Jorge Washington", "direccion": "Lemos y 6 (esquina)", "responde": "Sanz", "cant": 1, "lat": -31.59737, "lon": -68.55589}, {"order": 8, "name": "SUM UCC", "direccion": "Universidad Católica de Cuyo", "responde": "Terusi UCC", "cant": 1, "lat": -31.53998, "lon": -68.58612}, {"order": 9, "name": "Barrio Mudap", "direccion": "Proyectada IX Mzna K Lote 8", "responde": "Federico Fernadez", "cant": 1, "lat": -31.51209, "lon": -68.59091}, {"order": 10, "name": "Parque Industrial de Chimbas", "direccion": "Lote 54", "responde": "Pranamar", "cant": 2, "lat": -31.50192, "lon": -68.58276}, {"order": 11, "name": "Maradona Nte", "direccion": "", "responde": "Claudio Marin", "cant": 1, "lat": -31.50245, "lon": -68.5471}], "km": 38.9}, "Sábado": {"color": "#00b4d8", "stops": [{"order": 1, "name": "Verduleria Santa Cruz", "direccion": "Centenario y Ruta", "responde": "Sanchez", "cant": 1, "lat": -31.4788227, "lon": -68.520225}, {"order": 2, "name": "Kiosco", "direccion": "Al lado empresa, Centenario", "responde": "Pablo", "cant": 1, "lat": -31.4787697, "lon": -68.5207646}, {"order": 3, "name": "Loteo Nazareno", "direccion": "Lote A, Calle Proyectada 1", "responde": "Juan Vega", "cant": 1, "lat": -31.50331, "lon": -68.54813}, {"order": 4, "name": "Benavídez entre Angualasto y San Juan Nte", "direccion": "Benavídez entre Angualasto y San Juan Nte", "responde": "Arce", "cant": 1, "lat": -31.49851, "lon": -68.47828}], "km": 15.1}};
+const base = {"name": "Base Operativa FRAM SRL", "direccion": "Calle Centenario 1138 Este, Chimbas", "lat": -31.4776582, "lon": -68.5171013};
+const dayOrderList = ["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+
+const spanishDayMap = {0:"Domingo",1:"Lunes",2:"Martes",3:"Miércoles",4:"Jueves",5:"Viernes",6:"Sábado"};
+const todayName = spanishDayMap[new Date().getDay()];
+let currentDay = routes[todayName] ? todayName : dayOrderList.find(d => routes[d]);
+
+// ===== Configuración de la capa GPS =====
+const CFG = {
+  host: 'https://hst-api.wialon.us',  // datacenter US de Wialon Hosting (no .com)
+  unidadPorDefecto: 'AH102HY',        // se usa si el chofer todavía no eligió otra
+  radioParada: 50,       // metros para considerar que llegó a una parada
+  permanenciaSeg: 90,    // seg continuos dentro del radio antes de tildar sola
+  pasoRecorrido: 15,     // metros mínimos entre puntos del recorrido dibujado
+  gpsViejoMin: 15,       // min sin reporte => se muestra la señal como vieja
+  refrescoKmMs: 300000,  // 5 min entre lecturas de kilometraje
+  // Flags de avl_unit, verificados contra la API. El SDK minificado renombra
+  // wialon.item.Unit.dataFlag.*, así que se usan los valores numéricos.
+  flagBase: 1, flagUltMsg: 1024, flagSensores: 4096, flagContadores: 8192
+};
+
+// Estado de la capa GPS. Si wialonOK queda en false el panel opera igual que
+// siempre, en modo manual: nada de lo existente depende del SDK.
+let wialonOK = false;
+let unidad = null;        // { id, nm }
+let kmReales = null;      // km del día leídos del odómetro
+let odoInicioDia = null;  // odómetro (m) del primer mensaje del día
+let truckLayer = null;    // capa propia: mapLayer se destruye en cada render
+let truckMarker = null;
+let trackLayer = null;    // recorrido realmente hecho hoy
+let trackLine = null, trackCasing = null;
+let track = [];           // [[lat,lon], ...] ya decimado
+let listenerPos = null;   // id del listener changePosition de la unidad actual
+let unidadActual = null;  // item del SDK, para poder desuscribir
+let timerKm = null;
+const dwell = {};         // order -> { desde } permanencia dentro del radio
+
+// state[day] = { "1": true, "2": false, ... }
+const state = {};
+const reasons = {};
+const arribos = {};      // hora real de llegada tomada del GPS
+const bloqueadas = {};   // destildadas a mano: el GPS no las vuelve a tildar hoy
+const autoMarcadas = {}; // tildadas por GPS, para distinguirlas en el informe
+dayOrderList.forEach(d => {
+  state[d] = {}; reasons[d] = {}; arribos[d] = {}; bloqueadas[d] = {}; autoMarcadas[d] = {};
+});
+
+// ===== Persistencia local, con clave por fecha =====
+function claveDia(){
+  const n = new Date();
+  return 'fram_' + n.getFullYear() + '-' + String(n.getMonth()+1).padStart(2,'0') + '-' + String(n.getDate()).padStart(2,'0');
+}
+function guardar(){
+  try{ localStorage.setItem(claveDia(), JSON.stringify({state, reasons, arribos, bloqueadas, autoMarcadas})); }
+  catch(e){ /* modo privado o sin espacio: se sigue en memoria */ }
+}
+function cargar(){
+  try{
+    // el progreso es del día: se descarta lo de fechas anteriores
+    for (let i = localStorage.length - 1; i >= 0; i--){
+      const k = localStorage.key(i);
+      if (k && k.indexOf('fram_') === 0 && k !== claveDia()) localStorage.removeItem(k);
+    }
+    const raw = localStorage.getItem(claveDia());
+    if (!raw) return;
+    const d = JSON.parse(raw) || {};
+    dayOrderList.forEach(k => {
+      Object.assign(state[k],        (d.state||{})[k]        || {});
+      Object.assign(reasons[k],      (d.reasons||{})[k]      || {});
+      Object.assign(arribos[k],      (d.arribos||{})[k]      || {});
+      Object.assign(bloqueadas[k],   (d.bloqueadas||{})[k]   || {});
+      Object.assign(autoMarcadas[k], (d.autoMarcadas||{})[k] || {});
+    });
+  }catch(e){ /* datos corruptos: se arranca limpio */ }
+}
+cargar();
+
+const map = L.map('map', { zoomControl:false }).setView([-31.53,-68.55], 11);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+}).addTo(map);
+
+const baseIcon = L.divIcon({
+  className:'',
+  html:`<div style="width:28px;height:28px;border-radius:8px;background:#1b2430;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(0,0,0,.4);border:2px solid #fff;font-size:15px;">🏠</div>`,
+  iconSize:[28,28], iconAnchor:[14,14]
+});
+
+let mapLayer = null;
+let encuadrado = false;   // el fitBounds va solo la primera vez de cada día
+
+function stopIcon(order, color, done){
+  const bg = done ? '#2a9d8f' : '#fff';
+  const fg = done ? '#fff' : color;
+  const border = done ? '#2a9d8f' : color;
+  const content = done ? '✓' : order;
+  return L.divIcon({
+    className:'',
+    html:`<div style="width:26px;height:26px;border-radius:50%;background:${bg};color:${fg};border:2px solid ${border};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:12px;box-shadow:0 1px 3px rgba(0,0,0,.3);">${content}</div>`,
+    iconSize:[26,26], iconAnchor:[13,13]
+  });
+}
+
+function renderMap(day){
+  if (mapLayer) map.removeLayer(mapLayer);
+  mapLayer = L.layerGroup().addTo(map);
+  const r = routes[day];
+  L.marker([base.lat, base.lon], { icon: baseIcon, zIndexOffset:1000 })
+    .addTo(mapLayer)
+    .bindPopup(`<p class="popup-title">${base.name}</p>${base.direccion}`);
+
+  const latlngs = [[base.lat, base.lon], ...r.stops.map(s => [s.lat, s.lon]), [base.lat, base.lon]];
+  L.polyline(latlngs, { color: r.color, weight:3, opacity:.6, dashArray:'6 6' }).addTo(mapLayer);
+
+  r.stops.forEach(s => {
+    const done = !!state[day][s.order];
+    const marker = L.marker([s.lat, s.lon], { icon: stopIcon(s.order, r.color, done) });
+    marker.bindPopup(`<p class="popup-title">${s.order}. ${s.name}</p>${s.direccion || ''}`);
+    marker.addTo(mapLayer);
+  });
+
+  // El camión vive en truckLayer, no acá: mapLayer se destruye en cada render.
+  if (!encuadrado){
+    const bounds = [[base.lat, base.lon], ...r.stops.map(s => [s.lat, s.lon])];
+    map.fitBounds(bounds, {padding:[30,30]});
+    encuadrado = true;
+  }
+}
+
+function renderTabs(){
+  const tabsDiv = document.getElementById('day-tabs');
+  tabsDiv.innerHTML = '';
+  dayOrderList.forEach(day => {
+    if (!routes[day]) return;
+    const tab = document.createElement('div');
+    tab.className = 'day-tab' + (day === currentDay ? ' active' : '');
+    tab.textContent = day + (day === todayName ? ' (hoy)' : '');
+    tab.addEventListener('click', () => { currentDay = day; encuadrado = false; renderAll(); });
+    tabsDiv.appendChild(tab);
+  });
+}
+
+function renderList(){
+  const listDiv = document.getElementById('list');
+  listDiv.innerHTML = '';
+  const r = routes[currentDay];
+  r.stops.forEach(s => {
+    const done = !!state[currentDay][s.order];
+    const card = document.createElement('div');
+    card.className = 'stop-card' + (done ? ' done' : '');
+    const link = `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lon}`;
+    const reasonVal = reasons[currentDay][s.order] || '';
+    const auto = !!autoMarcadas[currentDay][s.order];
+    const hora = arribos[currentDay][s.order] ? horaDe(arribos[currentDay][s.order]) : '';
+    // otra parada en la misma coordenada: el GPS no puede distinguirlas
+    const gemela = r.stops.some(o => o.order !== s.order && o.lat === s.lat && o.lon === s.lon);
+    card.innerHTML = `
+      <div class="stop-num" style="background:${r.color}">${s.order}</div>
+      <div class="stop-body">
+        <p class="stop-name">${s.name}${auto ? '<span class="stop-badge">GPS</span>' : ''}</p>
+        ${s.direccion ? `<p class="stop-addr">${s.direccion}</p>` : ''}
+        <div class="stop-meta">
+          ${s.responde ? `<span>👤 ${s.responde}</span>` : ''}
+          <span>🚽 ${s.cant} baño${s.cant==1?'':'s'}</span>
+          ${hora ? `<span>🕒 ${hora}</span>` : ''}
+          <a href="${link}" target="_blank" rel="noopener">📍 Ver en Maps</a>
+        </div>
+        ${gemela && !done ? `<div class="stop-dupe">⚠️ Hay otra parada en esta misma dirección — confirmá a mano cuál hiciste.</div>` : ''}
+        <div class="stop-reason" style="display:${done ? 'none' : 'block'}">
+          <input type="text" placeholder="Motivo si no se realizó (opcional)" value="${reasonVal.replace(/"/g,'&quot;')}" data-reason-order="${s.order}">
+        </div>
+      </div>
+      <div class="stop-check">
+        <input type="checkbox" ${done ? 'checked' : ''} data-order="${s.order}">
+      </div>
+    `;
+    const cb = card.querySelector('input[type=checkbox]');
+    cb.addEventListener('change', (e) => {
+      state[currentDay][s.order] = e.target.checked;
+      if (e.target.checked){
+        reasons[currentDay][s.order] = '';
+      } else {
+        // Destildado a mano: sin esto el próximo mensaje del GPS la volvería a tildar.
+        bloqueadas[currentDay][s.order] = true;
+        delete arribos[currentDay][s.order];
+        delete autoMarcadas[currentDay][s.order];
+        delete dwell[s.order];
+      }
+      guardar();
+      renderAll();
+    });
+    const reasonInput = card.querySelector('input[type=text]');
+    reasonInput.addEventListener('input', (e) => {
+      reasons[currentDay][s.order] = e.target.value;
+      guardar();
+    });
+    listDiv.appendChild(card);
+  });
+}
+
+function renderProgress(){
+  const r = routes[currentDay];
+  const total = r.stops.length;
+  const doneCount = r.stops.filter(s => state[currentDay][s.order]).length;
+  const banosTotal = r.stops.reduce((a,s) => a + (s.cant||1), 0);
+  const banosDone = r.stops.filter(s => state[currentDay][s.order]).reduce((a,s) => a + (s.cant||1), 0);
+
+  document.getElementById('done-count').textContent = doneCount;
+  document.getElementById('total-count').textContent = total;
+  document.getElementById('banos-count').textContent = `${banosDone} / ${banosTotal} baños atendidos`;
+  document.getElementById('progress-bar-fill').style.width = (total ? (doneCount/total*100) : 0) + '%';
+  const kmEl = document.getElementById('km-note');
+  if (kmReales !== null && currentDay === todayName){
+    kmEl.innerHTML = `Recorrido real: <b>${kmReales.toFixed(1)} km</b> · estimado ${r.km} km`;
+  } else {
+    kmEl.textContent = `Recorrido estimado: ${r.km} km`;
+  }
+
+  const banner = document.getElementById('finish-banner');
+  if (total > 0 && doneCount === total) banner.classList.add('show');
+  else banner.classList.remove('show');
+}
+
+function renderAll(){
+  renderTabs();
+  renderList();
+  renderProgress();
+  renderMap(currentDay);
+}
+
+function buildReportText(day){
+  const r = routes[day];
+  const total = r.stops.length;
+  const doneStops = r.stops.filter(s => state[day][s.order]);
+  const pendingStops = r.stops.filter(s => !state[day][s.order]);
+  const banosTotal = r.stops.reduce((a,s) => a + (s.cant||1), 0);
+  const banosDone = doneStops.reduce((a,s) => a + (s.cant||1), 0);
+  const now = new Date();
+  const fecha = now.toLocaleDateString('es-AR');
+  const hora = horaDe(Math.floor(now.getTime()/1000));
+
+  let txt = `*INFORME DE RECORRIDO — FRAM SRL*
+`;
+  txt += `📅 ${day} ${fecha} · ⏰ ${hora}
+`;
+  txt += `Base: Centenario 1138 Este, Chimbas
+`;
+  if (unidad) txt += `🚚 Unidad: ${unidad.nm}
+`;
+  txt += `
+`;
+  txt += `✅ Paradas cumplidas: ${doneStops.length}/${total}
+`;
+  txt += `🚽 Baños atendidos: ${banosDone}/${banosTotal}
+`;
+  if (kmReales !== null && day === todayName){
+    txt += `🛣️ Recorrido real: ${kmReales.toFixed(1)} km (estimado ${r.km} km)
+`;
+  } else {
+    txt += `🛣️ Recorrido estimado: ${r.km} km
+`;
+  }
+  txt += `
+`;
+
+  if (doneStops.length){
+    txt += `*Cumplido:*
+`;
+    doneStops.forEach(s => {
+      const ts = arribos[day][s.order];
+      txt += `${s.order}. ${s.name}${s.direccion ? ' - ' + s.direccion : ''}`;
+      txt += ts ? ` — ${horaDe(ts)} hs 📍
+` : `
+`;
+    });
+    txt += `
+`;
+  }
+  if (pendingStops.length){
+    txt += `*Pendiente:*
+`;
+    pendingStops.forEach(s => {
+      const motivo = (reasons[day][s.order] || '').trim();
+      txt += `${s.order}. ${s.name}${s.direccion ? ' - ' + s.direccion : ''}`;
+      txt += motivo ? ` — Motivo: ${motivo}
+` : ` — Motivo: sin especificar
+`;
+    });
+  } else {
+    txt += `🎉 Recorrido completo, sin pendientes.
+`;
+  }
+  return txt;
+}
+
+document.getElementById('wsp-btn').addEventListener('click', () => {
+  const text = buildReportText(currentDay);
+  const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
+  window.open(url, '_blank');
+});
+
+document.getElementById('reset-btn').addEventListener('click', () => {
+  if (confirm('¿Reiniciar el progreso de ' + currentDay + '?')) {
+    state[currentDay] = {};
+    reasons[currentDay] = {};
+    arribos[currentDay] = {};
+    bloqueadas[currentDay] = {};
+    autoMarcadas[currentDay] = {};
+    Object.keys(dwell).forEach(k => delete dwell[k]);
+    guardar();
+    renderAll();
+  }
+});
+
+// ==================================================================
+//  Capa GPS — Wialon
+//  Wialon no manda cabeceras CORS, así que un fetch() directo se
+//  bloquea siempre. El SDK oficial lo resuelve con un iframe puente
+//  a /post.html + postMessage: por eso hay que servir el panel por
+//  http(s). Desde file:// el origen es "null" y el puente no funciona.
+// ==================================================================
+
+// hour12:false explícito: sin esto, según el idioma del teléfono, sale "11:53 a. m."
+function horaDe(ts){
+  return new Date(ts * 1000).toLocaleTimeString('es-AR', {hour:'2-digit', minute:'2-digit', hour12:false});
+}
+function setEstado(clase, msg){
+  document.getElementById('wln-bar').className = clase || '';
+  document.getElementById('wln-msg').textContent = msg;
+}
+function setAccion(texto, fn){
+  const b = document.getElementById('wln-action');
+  if (!texto){ b.className = ''; b.onclick = null; return; }
+  b.textContent = texto; b.className = 'show'; b.onclick = fn;
+}
+function distancia(lat1, lon1, lat2, lon2){
+  const R = 6371000, rad = Math.PI/180;
+  const dLat = (lat2-lat1)*rad, dLon = (lon2-lon1)*rad;
+  const a = Math.sin(dLat/2)**2 + Math.cos(lat1*rad)*Math.cos(lat2*rad)*Math.sin(dLon/2)**2;
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+}
+// 00:00 de hoy en hora de Argentina (UTC-3) en epoch. Usar la medianoche
+// local del navegador daría 3 h de diferencia si el equipo está en otra zona.
+function inicioDiaART(){
+  const art = new Date(Date.now() - 3*3600*1000);
+  return Math.floor(Date.UTC(art.getUTCFullYear(), art.getUTCMonth(), art.getUTCDate(), 3, 0, 0) / 1000);
+}
+
+// ---- Token: nunca hardcodeado ----
+function leerToken(){
+  const u = new URL(location.href);
+  const t = u.searchParams.get('access_token');
+  if (t){
+    try{ sessionStorage.setItem('wln_token', t); }catch(e){}
+    // Se saca de la barra de direcciones: da acceso a toda la flota.
+    u.searchParams.delete('access_token');
+    history.replaceState(null, '', u.pathname + (u.search || '') + u.hash);
+    return t;
+  }
+  try{ return sessionStorage.getItem('wln_token'); }catch(e){ return null; }
+}
+function olvidarToken(){
+  try{ sessionStorage.removeItem('wln_token'); }catch(e){}
+}
+
+function modoManual(msg){
+  wialonOK = false;
+  setEstado('err', msg);
+  setAccion('Reintentar', () => { document.getElementById('wln-login').classList.add('show'); });
+}
+
+function conectar(){
+  if (typeof wialon === 'undefined'){
+    modoManual('No se pudo cargar el SDK de Wialon — modo manual');
+    return;
+  }
+  const token = leerToken();
+  if (!token){
+    setEstado('', 'GPS sin conectar');
+    setAccion('Conectar', () => document.getElementById('wln-login').classList.add('show'));
+    document.getElementById('wln-login').classList.add('show');
+    return;
+  }
+  setEstado('wait', 'Conectando con el GPS…');
+  setAccion(null);
+  const sess = wialon.core.Session.getInstance();
+  sess.initSession(CFG.host);
+  sess.loginToken(token, '', (code) => {
+    if (code){
+      // 7 = acceso denegado, 8 = token inválido o vencido
+      olvidarToken();
+      modoManual(code === 8 || code === 7
+        ? 'Token vencido o sin permisos — generá uno nuevo'
+        : 'No se pudo conectar (' + wialon.core.Errors.getErrorText(code) + ')');
+      return;
+    }
+    wialonOK = true;
+    cargarUnidades();
+  });
+}
+
+function cargarUnidades(){
+  const sess = wialon.core.Session.getInstance();
+  const flags = CFG.flagBase | CFG.flagUltMsg | CFG.flagSensores | CFG.flagContadores;
+  sess.updateDataFlags([{type:'type', data:'avl_unit', flags: flags, mode:0}], (code) => {
+    if (code){ modoManual('No se pudieron leer las unidades'); return; }
+    // Cada patente tiene un gemelo de cámara con nombre irregular
+    // ("AF190AB  VIDEO", "AG387MF - VIDEO"): se filtran por palabra, no por separador.
+    const items = (sess.getItems('avl_unit') || [])
+      .filter(u => !/\bvideo\b/i.test(u.getName()))
+      .sort((a,b) => a.getName().localeCompare(b.getName()));
+    if (!items.length){ modoManual('La cuenta no tiene unidades visibles'); return; }
+
+    const sel = document.getElementById('wln-unit');
+    sel.innerHTML = '';
+    items.forEach(u => {
+      const o = document.createElement('option');
+      o.value = u.getId(); o.textContent = u.getName();
+      sel.appendChild(o);
+    });
+    sel.classList.add('show');
+
+    let guardada = null;
+    try{ guardada = localStorage.getItem('fram_unidad'); }catch(e){}
+    // Prioridad: lo que ya eligió el chofer > la unidad por defecto > la primera.
+    const inicial = items.find(u => String(u.getId()) === guardada)
+                 || items.find(u => u.getName() === CFG.unidadPorDefecto)
+                 || items[0];
+    sel.value = inicial.getId();
+    sel.onchange = () => {
+      const u = items.find(x => String(x.getId()) === sel.value);
+      if (u) seguirUnidad(u);
+    };
+    seguirUnidad(inicial);
+  });
+}
+
+function seguirUnidad(u){
+  // Se desuscribe la unidad anterior: el SDK quita listeners por id, no por nombre.
+  if (unidadActual && listenerPos !== null) unidadActual.removeListener(listenerPos);
+  if (timerKm) clearInterval(timerKm);
+
+  unidadActual = u;
+  unidad = { id: u.getId(), nm: u.getName() };
+  try{ localStorage.setItem('fram_unidad', String(u.getId())); }catch(e){}
+  kmReales = null; odoInicioDia = null;
+  limpiarRecorrido();   // el trazo es de la unidad anterior
+  setAccion(null);
+
+  listenerPos = u.addListener('changePosition', (ev) =>
+    onPosicion(ev && ev.getData ? ev.getData() : u.getPosition()));
+  onPosicion(u.getPosition());
+  refrescarKm();
+  timerKm = setInterval(refrescarKm, CFG.refrescoKmMs);
+}
+
+function onPosicion(pos){
+  if (!pos){ setEstado('wait', unidad.nm + ' — sin posición todavía'); return; }
+  const edadMin = Math.round((Date.now()/1000 - pos.t) / 60);
+  const viejo = edadMin > CFG.gpsViejoMin;
+  setEstado(viejo ? 'wait' : 'ok',
+    viejo ? `${unidad.nm} — señal de hace ${edadMin} min`
+          : `${unidad.nm} — ${Math.round(pos.s)} km/h · ${horaDe(pos.t)}`);
+  dibujarCamion(pos, viejo);
+  // El trazo se extiende en vivo: sin esto quedaría congelado hasta el
+  // próximo refresco de km, a 5 minutos de distancia.
+  const ult = track[track.length-1];
+  if (!ult || distancia(ult[0], ult[1], pos.y, pos.x) >= CFG.pasoRecorrido){
+    track.push([pos.y, pos.x]);
+    dibujarRecorrido();
+  }
+  evaluarProximidad(pos);
+}
+
+function dibujarCamion(pos, viejo){
+  if (!truckLayer) truckLayer = L.layerGroup().addTo(map);
+  const color = viejo ? '#6b7280' : '#c65d2e';
+  const icon = L.divIcon({
+    className: '',
+    html: `<div style="width:32px;height:32px;border-radius:50%;background:${color};border:3px solid #fff;
+           box-shadow:0 2px 8px rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;">
+           <div style="transform:rotate(${pos.c||0}deg);font-size:15px;line-height:1;color:#fff;">▲</div></div>`,
+    iconSize:[32,32], iconAnchor:[16,16]
+  });
+  const popup = `<p class="popup-title">🚚 ${unidad.nm}</p>
+    ${Math.round(pos.s)} km/h · ${pos.sc||0} satélites<br>Último reporte: ${horaDe(pos.t)} hs`;
+  if (truckMarker){
+    truckMarker.setLatLng([pos.y, pos.x]).setIcon(icon).setPopupContent(popup);
+  } else {
+    truckMarker = L.marker([pos.y, pos.x], { icon, zIndexOffset:2000 }).bindPopup(popup).addTo(truckLayer);
+  }
+}
+
+// Un día son ~2000 posiciones. Se descartan las que están a menos de
+// CFG.pasoRecorrido del último punto guardado: el trazo queda igual y el
+// mapa no se arrastra en el celular.
+function decimarRecorrido(puntos){
+  const out = [];
+  puntos.forEach(p => {
+    if (!out.length || distancia(out[out.length-1][0], out[out.length-1][1], p[0], p[1]) >= CFG.pasoRecorrido){
+      out.push(p);
+    }
+  });
+  if (puntos.length && out[out.length-1] !== puntos[puntos.length-1]) out.push(puntos[puntos.length-1]);
+  return out;
+}
+
+// Trazo con contorno blanco: sobre el mapa de calles una línea sola se pierde
+// entre las rutas dibujadas.
+function dibujarRecorrido(){
+  if (track.length < 2) return;
+  if (!trackLayer) trackLayer = L.layerGroup().addTo(map);
+  if (trackLine){
+    trackCasing.setLatLngs(track);
+    trackLine.setLatLngs(track);
+  } else {
+    trackCasing = L.polyline(track, { color:'#fff', weight:7, opacity:.9 }).addTo(trackLayer);
+    trackLine   = L.polyline(track, { color:'#1b2430', weight:3.5, opacity:.85 }).addTo(trackLayer);
+  }
+}
+
+function limpiarRecorrido(){
+  track = [];
+  if (trackLayer){ trackLayer.clearLayers(); }
+  trackLine = null; trackCasing = null;
+}
+
+function evaluarProximidad(pos){
+  // Solo tiene sentido auto-marcar la ruta de hoy.
+  if (currentDay !== todayName) return;
+  const r = routes[currentDay];
+  if (!r) return;
+  const ahora = Math.floor(Date.now()/1000);
+
+  const dentro = r.stops.filter(s =>
+    !state[currentDay][s.order] &&
+    !bloqueadas[currentDay][s.order] &&
+    distancia(pos.y, pos.x, s.lat, s.lon) <= CFG.radioParada);
+
+  // Varias paradas comparten coordenada exacta (Olivos 164/17, La Ernestina 42/51).
+  // Con un solo punto GPS son indistinguibles: se toma la de menor orden pendiente.
+  const vistas = {}, candidatas = [];
+  dentro.forEach(s => {
+    const k = s.lat + ',' + s.lon;
+    if (vistas[k]) return;
+    vistas[k] = true; candidatas.push(s);
+  });
+
+  let cambio = false;
+  candidatas.forEach(s => {
+    if (!dwell[s.order]){
+      dwell[s.order] = { desde: ahora };
+    } else if (ahora - dwell[s.order].desde >= CFG.permanenciaSeg){
+      // Permanencia continua cumplida: pasar de largo por la puerta no cuenta.
+      state[currentDay][s.order] = true;
+      arribos[currentDay][s.order] = dwell[s.order].desde;
+      autoMarcadas[currentDay][s.order] = true;
+      delete dwell[s.order];
+      cambio = true;
+    }
+  });
+  // Si salió del radio se descarta la permanencia acumulada.
+  Object.keys(dwell).forEach(o => {
+    if (!candidatas.some(s => String(s.order) === o)) delete dwell[o];
+  });
+
+  if (cambio){ guardar(); renderAll(); }
+}
+
+// ---- Kilometraje real ----
+// Fuente: delta del parámetro odo de los mensajes del día. Medido contra la suma
+// de haversine da 29,5 vs 32,2 km — el haversine infla por ruido de GPS.
+// Un día son ~1900 mensajes por unidad, así que esto corre cada CFG.refrescoKmMs,
+// no en cada actualización de posición.
+function refrescarKm(){
+  if (!wialonOK || !unidad) return;
+  const params = {
+    itemId: unidad.id, timeFrom: inicioDiaART(), timeTo: Math.floor(Date.now()/1000),
+    flags: 0, flagsMask: 0, loadCount: 4294967295
+  };
+  wialon.core.Remote.getInstance().remoteCall('messages/load_interval', params, (code, data) => {
+    if (code || !data || !data.messages || !data.messages.length) return;
+
+    // Mismos mensajes, dos usos: el recorrido dibujado y los km.
+    track = decimarRecorrido(data.messages.filter(m => m.pos).map(m => [m.pos.y, m.pos.x]));
+    dibujarRecorrido();
+
+    const conOdo = data.messages.filter(m => m.p && typeof m.p.odo === 'number');
+    if (conOdo.length > 1){
+      odoInicioDia = conOdo[0].p.odo;
+      kmReales = (conOdo[conOdo.length-1].p.odo - odoInicioDia) / 1000;
+    } else {
+      // Equipo sin odómetro: se cae a la suma de posiciones.
+      const pts = data.messages.filter(m => m.pos);
+      let km = 0;
+      for (let i = 1; i < pts.length; i++){
+        km += distancia(pts[i-1].pos.y, pts[i-1].pos.x, pts[i].pos.y, pts[i].pos.x) / 1000;
+      }
+      kmReales = km;
+    }
+    renderProgress();
+  });
+}
+
+// ---- Pantalla de token ----
+document.getElementById('wln-ok').addEventListener('click', () => {
+  const v = document.getElementById('wln-token-input').value.trim();
+  if (!v) return;
+  try{ sessionStorage.setItem('wln_token', v); }catch(e){}
+  document.getElementById('wln-login').classList.remove('show');
+  conectar();
+});
+document.getElementById('wln-skip').addEventListener('click', () => {
+  document.getElementById('wln-login').classList.remove('show');
+  setEstado('', 'Modo manual — sin GPS');
+  setAccion('Conectar', () => document.getElementById('wln-login').classList.add('show'));
+});
+
+renderAll();
+conectar();
+</script>
+</body>
+</html>

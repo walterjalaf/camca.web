@@ -1,0 +1,66 @@
+=============================================================
+BLOQUE PARA EL .htaccess RAIZ DE HOSTINGER  (/public_html/.htaccess)
+
+ESTO NO SE DESPLIEGA. Se pega A MANO, UNA SOLA VEZ, por el
+administrador de archivos de hPanel o por FTP.
+
+POR QUE A MANO Y NO POR EL PIPELINE
+-----------------------------------
+hPanel escribe en ese mismo archivo el selector de version de PHP y el
+forzado de HTTPS. El deploy sube dist/ por FTP con sincronizacion: si
+dist/ trajera un .htaccess, REEMPLAZARIA el archivo entero y se llevaria
+puestas esas directivas. En el mejor caso todo /api/ devuelve 500; en el
+peor, Apache deja de asociar .php al handler y sirve EL CODIGO FUENTE EN
+TEXTO PLANO — con las credenciales de la base adentro.
+
+Por eso scripts/guard.mjs rompe el build si aparece public/.htaccess.
+
+ANTES DE PEGAR
+--------------
+1. Bajar el /public_html/.htaccess actual por FTP y guardarlo como copia.
+2. Leerlo entero. Si tiene un rewrite catch-all, verificar que no se coma
+   /api/ (nuestro rewrite vive en /api/.htaccess y es mas especifico).
+3. Pegar el bloque de abajo AL FINAL, sin tocar lo que ya estaba.
+
+DESPUES DE PEGAR
+----------------
+Verificar con:
+    curl -sI https://camcasoluciones.com.ar/ | grep -i "x-frame\|referrer\|permissions\|x-content"
+Tienen que aparecer las cuatro. Si no aparecen, mod_headers no esta
+activo o AllowOverride no lo permite: anotarlo en el acta de preflight,
+porque es el MISMO modo de falla silenciosa que tuvo netlify.toml
+durante meses (el sitio nunca tuvo cabeceras de seguridad y nadie lo vio).
+
+=============================================================
+
+# === CAMCA BEGIN — no borrar esta marca ===
+<IfModule mod_headers.c>
+  Header always set X-Frame-Options "SAMEORIGIN"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "strict-origin-when-cross-origin"
+
+  # geolocation=(self) es OBLIGATORIO y es el cambio respecto del
+  # netlify.toml que se elimino: aquel traia geolocation=() y habria
+  # matado navigator.geolocation, es decir la app de campo entera.
+  Header always set Permissions-Policy "geolocation=(self), camera=(self), microphone=(), payment=()"
+
+  # El service worker nunca se cachea: si se cachea, la app queda clavada
+  # en una version vieja y no hay forma de actualizarla a distancia.
+  <FilesMatch "sw\.js$">
+    Header always set Cache-Control "no-cache, no-store, must-revalidate"
+    Header always set Service-Worker-Allowed "/app/"
+  </FilesMatch>
+
+  <FilesMatch "\.(webmanifest|json)$">
+    Header always set Cache-Control "no-cache, must-revalidate"
+  </FilesMatch>
+</IfModule>
+
+# Los assets con hash en el nombre pueden ser inmutables; los modulos de
+# la app NO (sus URLs son estables a proposito, para el service worker).
+<IfModule mod_headers.c>
+  <FilesMatch "^/(_astro|fonts)/">
+    Header always set Cache-Control "public, max-age=31536000, immutable"
+  </FilesMatch>
+</IfModule>
+# === CAMCA END ===

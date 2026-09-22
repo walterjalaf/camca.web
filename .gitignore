@@ -24,3 +24,8 @@ Thumbs.db
 # editor
 .vscode/settings.json
 .idea/
+
+# secretos de la plataforma — nunca al repo ni al FTP
+camca_priv/
+*.htpasswd
+backup_privada.pem
