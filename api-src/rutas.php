@@ -20,6 +20,8 @@ return [
     // --- Identidad ---
     'POST /auth/pin'       => ['handler' => 'auth_pin', 'roles' => [Policy::PUBLICO], 'csrf' => false,
                                'limite' => ['ip' => [200, 3600]]],
+    'POST /auth/clave'     => ['handler' => 'auth_clave', 'roles' => [Policy::PUBLICO], 'csrf' => false,
+                               'limite' => ['ip' => [200, 3600]]],
     'POST /auth/salir'     => ['handler' => 'auth_sesion', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
     'POST /dispositivo/reclamar' => ['handler' => 'dispositivo', 'roles' => [Policy::PUBLICO], 'csrf' => false,
                                'limite' => ['ip' => [60, 3600]]],
