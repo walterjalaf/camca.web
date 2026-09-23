@@ -302,7 +302,10 @@ import AppLayout from '@layouts/AppLayout.astro';
   }
   .dwell[data-activo="1"] { visibility: visible; }
   .dwell-riel { flex: 1; height: 6px; background: var(--dato-pendiente); border-radius: 99px; overflow: hidden; }
-  .dwell-fill { height: 100%; background: var(--app-acento); width: 0%; transition: width var(--dur-dato) linear; }
+  /* scaleX y no width: se actualiza cada segundo mientras el chofer mira, y
+     animar el ancho recalcula el layout de toda la tarjeta en cada paso. */
+  .dwell-fill { display: block; height: 100%; width: 100%; background: var(--app-acento); transform: scaleX(0);
+                transform-origin: left; transition: transform var(--dur-dato) linear; }
   .dwell-seg {
     font-family: var(--font-mono); font-size: 12px; color: var(--app-txt-2);
     font-variant-numeric: tabular-nums; white-space: nowrap;

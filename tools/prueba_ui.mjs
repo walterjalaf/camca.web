@@ -283,7 +283,7 @@ const salto = await page.evaluate(() => {
   const btn = slot.closest('.parada').querySelector('[data-accion]');
   const antes = btn.getBoundingClientRect().top;
   slot.dataset.activo = '1';
-  slot.querySelector('.dwell-fill').style.width = '60%';
+  slot.querySelector('.dwell-fill').style.transform = 'scaleX(0.6)';
   slot.querySelector('.dwell-seg').textContent = 'faltan 42 s acá';
   const despues = btn.getBoundingClientRect().top;
   slot.dataset.activo = '0';

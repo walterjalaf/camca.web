@@ -489,7 +489,7 @@ setInterval(() => {
     // botones no se mueven cuando el contador arranca.
     barra.dataset.activo = pr ? '1' : '0';
     if (!pr) continue;
-    barra.querySelector('.dwell-fill').style.width = pr.porcentaje + '%';
+    barra.querySelector('.dwell-fill').style.transform = 'scaleX(' + Math.min(1, pr.porcentaje / 100) + ')';
     const faltan = Math.max(0, pr.total - pr.segundos);
     barra.querySelector('.dwell-seg').textContent = 'faltan ' + faltan + ' s acá';
   }
