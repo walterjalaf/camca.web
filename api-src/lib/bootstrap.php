@@ -64,6 +64,7 @@ require_once __DIR__ . '/Tarifa.php';
 require_once __DIR__ . '/Facturacion.php';
 require_once __DIR__ . '/Exportacion.php';
 require_once __DIR__ . '/Recursos.php';
+require_once __DIR__ . '/Asignacion.php';
 require_once __DIR__ . '/Mailer.php';
 require_once __DIR__ . '/Remito.php';
 

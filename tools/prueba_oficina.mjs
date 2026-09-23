@@ -545,6 +545,31 @@ await adm.click('button[data-rec="sumar"]');
 await adm.waitForFunction(() => /Sacar/.test(document.querySelector('#recursos .rec-cuadrilla')?.innerText ?? ''), null, { timeout: 8000 });
 ok(true, 'se arma una cuadrilla y se le suma una persona');
 await adm.screenshot({ path: path.join(SALIDA, 'oficina-recursos-1280.png'), fullPage: true });
+
+titulo('6e. Planificación (F3.7)');
+await adm.click('.pestana[data-vista="planificacion"]');
+await adm.waitForSelector('button[data-plan="nueva-asig"]', { timeout: 10000 });
+await adm.click('button[data-plan="nueva-asig"]');
+await adm.selectOption('#pa-ruta', { index: 1 });
+await adm.selectOption('#pa-vehiculo', { index: 1 });
+await adm.click('button[data-plan="guardar-asig"]');
+await adm.waitForSelector('#planificacion .plan-asig', { timeout: 8000 });
+ok(/Cuadrilla Norte/.test(await adm.innerText('#planificacion .plan-dia')), 'hoy: la cuadrilla asignada a la ruta del día');
+ok(/Chofer de Prueba[\s\S]*Licencia de conducir vencida/.test(await adm.innerText('#planificacion')),
+   'y la advertencia: su chofer tiene la licencia vencida');
+await adm.click('button[data-plan="nueva-asig"]');
+await adm.click('button[data-plan="guardar-asig"]');
+await adm.waitForSelector('#plan-error:not([hidden])', { timeout: 5000 });
+ok(/ya está asignada/.test(await adm.textContent('#plan-error')), 'la misma cuadrilla dos veces el mismo día se rechaza en la pantalla',
+   await adm.textContent('#plan-error'));
+await adm.click('button[data-plan="cerrar"]');
+await adm.click('button[data-plan="nueva-campana"]');
+await adm.fill('#pc-nombre', 'Los Azules');
+await adm.locator('.plan-activos input').nth(1).check();
+await adm.click('button[data-plan="guardar-campana"]');
+await adm.waitForFunction(() => /Los Azules/.test(document.getElementById('planificacion')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await adm.locator('#planificacion .plan-asig--campana').count() === 4, 'la campaña de Los Azules ocupa sus cuatro días en la grilla');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-planificacion-1280.png'), fullPage: true });
 await ctxAdm.close();
 
 titulo('7. En un teléfono');

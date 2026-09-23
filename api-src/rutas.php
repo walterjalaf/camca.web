@@ -112,6 +112,13 @@ return [
     'POST /recursos/cuadrilla/miembro'  => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
     'POST /recursos/cuadrilla/quitar'   => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Asignación y campañas (F3.7) ---
+    'GET /asignaciones'          => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
+    'POST /asignacion'           => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
+    'POST /asignacion/cancelar'  => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
+    'POST /campana'              => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
+    'POST /campana/cancelar'     => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

@@ -1436,10 +1436,159 @@ async function accionRecursos(b) {
   }
 }
 
+// ------------------------------------------------------------------
+// Planificación (F3.7): quién sale, con qué camioneta y a dónde, las
+// próximas dos semanas; y las campañas de varios días.
+// ------------------------------------------------------------------
+let planDatos = null;
+const sumarDias = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const DIAS_SEMANA = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const diaLargo = (iso) => DIAS_SEMANA[new Date(iso + 'T12:00:00Z').getUTCDay()] + ' ' + fechaCorta(iso).slice(0, 5);
+
+async function cargarPlanificacion() {
+  $('planificacion').innerHTML = '<p class="app-nota">Cargando…</p>';
+  const desde = fechaArt();
+  try {
+    planDatos = await api.pedir('/asignaciones?desde=' + desde + '&hasta=' + sumarDias(desde, 13));
+    marcarConexion(true, 'conectado');
+    pintarPlanificacion();
+  } catch (e) {
+    error('planificacion', e);
+  }
+}
+
+function pintarPlanificacion() {
+  const d = planDatos;
+  // Una línea por problema, con los días juntos: la misma licencia vencida
+  // repetida cinco veces, una por día, esconde el resto de la lista.
+  const grupos = new Map();
+  for (const a of d.advertencias) {
+    const k = a.quien + '|' + a.detalle;
+    if (!grupos.has(k)) grupos.set(k, { ...a, dias: [] });
+    grupos.get(k).dias.push(a.fecha);
+  }
+  const adv = grupos.size
+    ? '<div class="aviso aviso--decision plan-avisos"><div><b>' + fmt.plural(grupos.size, 'problema de papeles', 'problemas de papeles') +
+      ' en lo planificado</b><ul class="cli-lista">' + [...grupos.values()].map((g) => '<li><span class="plan-quien">' + esc(g.quien) + '</span> (' +
+        esc(g.cuadrilla) + '): ' + esc(g.detalle) + ' <span class="cli-falta">' + esc(g.dias.map(diaLargo).join(', ')) + '</span></li>').join('') +
+      '</ul></div></div>'
+    : '';
+
+  const porDia = new Map();
+  for (const a of d.asignaciones) {
+    if (!porDia.has(a.fecha)) porDia.set(a.fecha, []);
+    porDia.get(a.fecha).push(a);
+  }
+  const dias = [];
+  for (let f = d.desde; f <= d.hasta; f = sumarDias(f, 1)) dias.push(f);
+  const grilla = '<div class="plan-dias">' + dias.map((f) => '<div class="plan-dia"><p class="plan-fecha">' + esc(diaLargo(f)) + '</p>' +
+    ((porDia.get(f) ?? []).map((a) => '<div class="plan-asig' + (a.campana ? ' plan-asig--campana' : '') + '">' +
+        '<b>' + esc(a.cuadrilla) + '</b>' + (a.patente ? ' · <span class="trabajo-doc">' + esc(a.patente) + '</span>' : '') +
+        '<div class="cli-falta">' + esc(a.campana ? 'Campaña «' + a.campana + '»' : (a.ruta ? 'Ruta ' + a.ruta : 'Sin ruta')) + '</div>' +
+        '<div class="cli-falta">' + esc(a.personas ?? '') + '</div>' +
+        (a.campana ? '' : '<button class="app-btn rec-mini" type="button" data-plan="cancelar" data-id="' + a.id + '">Cancelar</button>') +
+      '</div>').join('') || '<p class="app-nota">Nada planificado.</p>') + '</div>').join('') + '</div>';
+
+  const campanas = d.campanas.length
+    ? '<ul class="cli-lista">' + d.campanas.map((c) => '<li><b>' + esc(c.nombre) + '</b> · ' + fechaCorta(c.desde) + ' → ' + fechaCorta(c.hasta) +
+        ' · ' + esc(c.cuadrilla) + (c.patente ? ' · ' + esc(c.patente) : '') + (c.activos ? ' · ' + esc(c.activos) : '') +
+        ' <button class="app-btn rec-mini" type="button" data-plan="cancelar-campana" data-id="' + c.id + '">Cancelar campaña</button></li>').join('') + '</ul>'
+    : '<p class="app-nota">No hay campañas en estas dos semanas.</p>';
+
+  $('planificacion').innerHTML = adv +
+    '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Próximas dos semanas</p>' +
+      '<div class="cli-acciones"><button class="app-btn" type="button" data-plan="nueva-asig">Asignar un día</button>' +
+      '<button class="app-btn" type="button" data-plan="nueva-campana">Planificar una campaña</button></div></div>' + grilla + '</div>' +
+    '<div class="app-tarjeta"><p class="app-titulo">Campañas</p>' + campanas + '<p class="trabajo-error" id="plan-error-lista" role="alert" hidden></p></div>';
+}
+
+function panelPlan(html) {
+  $('plan-panel').innerHTML = html ? '<div class="app-tarjeta tarjeta-filtro">' + html + '<p class="trabajo-error" id="plan-error" role="alert" hidden></p></div>' : '';
+  if (html) { $('plan-panel').scrollIntoView({ block: 'start' }); $('plan-panel').querySelector('input, select')?.focus({ preventScroll: true }); }
+}
+
+function rutasDelDia() {
+  const f = $('pa-fecha').value;
+  $('pa-ruta').innerHTML = opcion('', 'Sin ruta (otra tarea)', '') +
+    planDatos.jornadas.filter((j) => j.fecha === f).map((j) => opcion(j.id, j.ruta, '')).join('');
+}
+
+async function accionPlan(b) {
+  const a = b.dataset.plan;
+  const d = planDatos;
+  const cuadrillas = d.cuadrillas.map((c) => opcion(c.id, c.nombre + ' (' + fmt.plural(Number(c.miembros), 'persona', 'personas') + ')', '')).join('');
+  const vehiculos = opcion('', 'Sin camioneta', '') + d.vehiculos.map((v) => opcion(v.id, v.patente, '')).join('');
+  if (a === 'cerrar') { panelPlan(''); return; }
+  if (a === 'nueva-asig') {
+    panelPlan('<p class="app-titulo">Asignar un día</p><form class="cli-form">' +
+      '<div class="app-campo"><label for="pa-fecha">Día</label><input id="pa-fecha" type="date" value="' + fechaArt() + '" /></div>' +
+      '<div class="app-campo"><label for="pa-cuadrilla">Cuadrilla</label><select id="pa-cuadrilla">' + cuadrillas + '</select></div>' +
+      '<div class="app-campo"><label for="pa-vehiculo">Camioneta</label><select id="pa-vehiculo">' + vehiculos + '</select></div>' +
+      '<div class="app-campo"><label for="pa-ruta">Ruta</label><select id="pa-ruta"></select></div></form>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-plan="guardar-asig">Asignar</button>' +
+      '<button class="app-btn" type="button" data-plan="cerrar">Cancelar</button></div>');
+    rutasDelDia();
+    $('pa-fecha').addEventListener('change', rutasDelDia);
+    return;
+  }
+  if (a === 'nueva-campana') {
+    panelPlan('<p class="app-titulo">Planificar una campaña</p><p class="app-nota">Se crea un día por cada fecha del período, todos o ninguno. Si algo choca, se dice qué y qué día.</p>' +
+      '<form class="cli-form">' +
+      '<div class="app-campo"><label for="pc-nombre">Nombre</label><input id="pc-nombre" maxlength="120" placeholder="Los Azules" /></div>' +
+      '<div class="app-campo"><label for="pc-cliente">Cliente <span class="conf-opcional">(opcional)</span></label><select id="pc-cliente">' +
+        opcion('', '—', '') + d.clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="pc-desde">Desde</label><input id="pc-desde" type="date" value="' + sumarDias(fechaArt(), 1) + '" /></div>' +
+      '<div class="app-campo"><label for="pc-hasta">Hasta</label><input id="pc-hasta" type="date" value="' + sumarDias(fechaArt(), 4) + '" /></div>' +
+      '<div class="app-campo"><label for="pc-cuadrilla">Cuadrilla</label><select id="pc-cuadrilla">' + cuadrillas + '</select></div>' +
+      '<div class="app-campo"><label for="pc-vehiculo">Camioneta</label><select id="pc-vehiculo">' + vehiculos + '</select></div></form>' +
+      (d.activos.length ? '<fieldset class="plan-activos"><legend>Equipos que se llevan</legend>' + d.activos.map((x) =>
+        '<label><input type="checkbox" value="' + x.id + '" /> ' + esc(x.identificador) + '</label>').join('') + '</fieldset>' : '') +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-plan="guardar-campana">Planificar</button>' +
+      '<button class="app-btn" type="button" data-plan="cerrar">Cancelar</button></div>');
+    return;
+  }
+  if (a === 'cancelar' || a === 'cancelar-campana') {
+    const lugar = b.parentElement;
+    if (lugar.querySelector('.plan-motivo')) return;
+    lugar.insertAdjacentHTML('beforeend', '<div class="plan-motivo filtro-fecha"><div class="app-campo"><label for="pm-' + b.dataset.id + '">Motivo</label>' +
+      '<input id="pm-' + b.dataset.id + '" maxlength="255" /></div><button class="app-btn app-btn--peligro rec-mini" type="button" data-plan="confirmar-' + a +
+      '" data-id="' + b.dataset.id + '">Confirmar</button></div>');
+    $('pm-' + b.dataset.id).focus();
+    return;
+  }
+
+  b.disabled = true;
+  const enPanel = a.startsWith('guardar');
+  try {
+    if (a === 'guardar-asig') {
+      const cuerpo = { fecha: $('pa-fecha').value, cuadrilla_id: Number($('pa-cuadrilla').value) };
+      if ($('pa-vehiculo').value) cuerpo.vehiculo_id = Number($('pa-vehiculo').value);
+      if ($('pa-ruta').value) cuerpo.jornada_id = Number($('pa-ruta').value);
+      await api.pedir('/asignacion', { metodo: 'POST', cuerpo });
+    } else if (a === 'guardar-campana') {
+      const cuerpo = { nombre: $('pc-nombre').value.trim(), desde: $('pc-desde').value, hasta: $('pc-hasta').value,
+        cuadrilla_id: Number($('pc-cuadrilla').value), activos: [...document.querySelectorAll('.plan-activos input:checked')].map((x) => Number(x.value)) };
+      if ($('pc-cliente').value) cuerpo.cliente_id = Number($('pc-cliente').value);
+      if ($('pc-vehiculo').value) cuerpo.vehiculo_id = Number($('pc-vehiculo').value);
+      await api.pedir('/campana', { metodo: 'POST', cuerpo });
+    } else if (a === 'confirmar-cancelar' || a === 'confirmar-cancelar-campana') {
+      await api.pedir(a === 'confirmar-cancelar' ? '/asignacion/cancelar' : '/campana/cancelar',
+        { metodo: 'POST', cuerpo: { id: Number(b.dataset.id), motivo: $('pm-' + b.dataset.id).value.trim() } });
+    }
+    if (enPanel) panelPlan('');
+    await cargarPlanificacion();
+  } catch (e) {
+    b.disabled = false;
+    const p = $(enPanel ? 'plan-error' : 'plan-error-lista');
+    if (p) { p.textContent = e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.'); p.hidden = false; }
+  }
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
+  planificacion: cargarPlanificacion,
 };
 const yaCargado = new Set();
 
@@ -1516,6 +1665,12 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  for (const id of ['planificacion', 'plan-panel']) {
+    $(id).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-plan]');
+      if (b) accionPlan(b);
+    });
+  }
   for (const id of ['recursos', 'rec-panel']) {
     $(id).addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-rec]');

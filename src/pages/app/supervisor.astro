@@ -29,6 +29,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       <button type="button" class="pestana" data-vista="trabajos" aria-pressed="false">Documentos</button>
       <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
       <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
+      <button type="button" class="pestana" data-vista="planificacion" aria-pressed="false">Planificación</button>
     </div>
     <div class="pestanas-grupo pestanas-grupo--ocasional" role="group" aria-label="De vez en cuando">
       <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
@@ -148,6 +149,12 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="facturacion"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Planificación (F3.7): asignaciones por día y campañas de varios días. -->
+  <section data-panel="planificacion" hidden>
+    <div id="plan-panel"></div>
+    <div id="planificacion"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Recursos (F3.6): personal, vehículos, equipos y cuadrillas, con los
        vencimientos arriba. -->
   <section data-panel="recursos" hidden>
@@ -261,6 +268,18 @@ import AppLayout from '@layouts/AppLayout.astro';
   .rec-cuadrillas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .rec-cuadrilla { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 12px; }
   .rec-nueva { margin-top: 16px; }
+  .plan-dias { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  .plan-dia { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 10px; background: var(--app-sup-1); }
+  .plan-fecha { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; }
+  .plan-asig { border-top: 1px solid var(--app-borde); padding: 8px 0 4px; font-size: 14.5px; }
+  .plan-asig--campana { background: var(--app-marca-sup); margin: 0 -10px; padding: 8px 10px 4px; }
+  .plan-motivo { margin-top: 8px; }
+  .plan-avisos { margin-bottom: 16px; }
+  .plan-quien { font-weight: 700; }
+  .plan-activos { border: 1px solid var(--app-borde); border-radius: var(--app-radio); margin: 12px 0 0; padding: 10px 12px;
+                  display: flex; flex-wrap: wrap; gap: 8px 16px; }
+  .plan-activos legend { font-weight: 600; font-size: 14px; color: var(--app-texto-suave); padding: 0 4px; }
+  .plan-activos label { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; min-height: 32px; }
   .cli-lista { margin: 8px 0 0; padding-left: 18px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
