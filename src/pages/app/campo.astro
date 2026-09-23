@@ -1,63 +1,167 @@
 ---
 /**
- * /app/campo/ — La hoja de ruta del dia.
+ * /app/campo/ — La hoja de ruta.
  *
- * Es la pantalla que el chofer mira toda la jornada. Prioridades, en orden:
- *  1. Que se entienda de un vistazo cuanto falta.
- *  2. Que cerrar una parada sean pocos toques.
- *  3. Que NUNCA mienta sobre si el trabajo esta a salvo o todavia vive solo
- *     adentro del telefono.
+ * Diseñada para pantalla de computadora: dos columnas, con el resumen y el
+ * cierre fijos a la izquierda y las paradas en grilla a la derecha. Por
+ * debajo de 900 px colapsa a una sola columna, así una jornada se puede
+ * seguir cargando desde el teléfono en la camioneta.
  *
  * El modo por defecto es LISTA, no mapa: en Fase 0 no hay mosaicos offline
- * (el bulk download de OpenStreetMap viola su politica de uso y un extracto
- * propio son decenas de MB), asi que un mapa sin senial seria un rectangulo
- * gris. La lista funciona igual arriba del cerro.
+ * (el bulk download de OpenStreetMap viola su política de uso), así que un
+ * mapa sin señal sería un rectángulo gris. La lista funciona igual.
  */
 import AppLayout from '@layouts/AppLayout.astro';
 ---
 
 <AppLayout title="Hoja de ruta">
-  <!-- Progreso del dia -->
-  <section class="app-tarjeta" id="resumen" hidden>
-    <div class="resumen-cabeza">
-      <div>
-        <p class="app-titulo" id="resumen-ruta">—</p>
-        <p class="app-nota" id="resumen-fecha">—</p>
+  <div class="app-columnas">
+    <!-- Columna fija: resumen, avisos y cierre -->
+    <div class="app-columna-fija">
+      <section class="app-tarjeta" id="resumen" hidden>
+        <div class="resumen-cabeza">
+          <div>
+            <p class="app-titulo" id="resumen-ruta">—</p>
+            <p class="app-nota" id="resumen-fecha">—</p>
+          </div>
+          <div class="resumen-cifra">
+            <b id="resumen-hechas">0</b><span id="resumen-total">/0</span>
+          </div>
+        </div>
+        <div class="barra"><div class="barra-fill" id="barra-fill"></div></div>
+        <p class="app-nota" id="resumen-banios" style="margin-top:8px">—</p>
+      </section>
+
+      <!-- Aviso permanente de pendientes. No se puede descartar. -->
+      <div class="app-pendientes" id="pendientes" hidden></div>
+
+      <div class="app-tarjeta" id="aviso-gps" hidden style="border-color:#e6c98d;background:#fdf3e0">
+        <p class="app-nota" id="aviso-gps-texto"></p>
       </div>
-      <div class="resumen-cifra">
-        <b id="resumen-hechas">0</b><span id="resumen-total">/0</span>
-      </div>
+
+      <section class="app-tarjeta" id="cierre" hidden>
+        <p class="app-titulo">Cerrar la jornada</p>
+        <p class="app-nota" id="cierre-detalle"></p>
+        <button class="app-btn app-btn--principal app-btn--ancho" id="btn-cerrar" type="button" style="margin-top:12px">
+          Cerrar y armar el informe
+        </button>
+      </section>
     </div>
-    <div class="barra"><div class="barra-fill" id="barra-fill"></div></div>
-    <p class="app-nota" id="resumen-banios" style="margin-top:8px">—</p>
-  </section>
 
-  <!-- Aviso permanente de pendientes. No se puede descartar. -->
-  <div class="app-pendientes" id="pendientes" hidden></div>
-
-  <!-- Aviso de GPS -->
-  <div class="app-tarjeta" id="aviso-gps" hidden style="border-color:#e6c98d;background:#fdf3e0">
-    <p class="app-nota" id="aviso-gps-texto"></p>
+    <!-- Columna principal: días y paradas -->
+    <div>
+      <div id="dias" class="dias" hidden style="margin-bottom:16px"></div>
+      <section id="paradas" class="paradas-grilla"></section>
+      <section class="app-tarjeta" id="cargando">
+        <p class="app-nota">Cargando la hoja de ruta…</p>
+      </section>
+    </div>
   </div>
 
-  <!-- Selector de dia -->
-  <div id="dias" class="dias" hidden></div>
+  <!-- ============================================================
+       Diálogo de cierre de parada: cantidad, fotos y firma.
+       Reemplaza los prompt() nativos, que no dejan cargar tres datos
+       a la vez ni mostrar lo que ya se cargó.
+       ============================================================ -->
+  <div class="dialogo" id="dialogo" hidden role="dialog" aria-modal="true" aria-labelledby="dlg-titulo">
+    <div class="dialogo-caja">
+      <div class="dialogo-cabeza">
+        <div>
+          <p class="app-titulo" id="dlg-titulo" style="margin:0">—</p>
+          <p class="app-nota" id="dlg-sub">—</p>
+        </div>
+      </div>
 
-  <!-- Paradas -->
-  <section id="paradas"></section>
+      <!-- Dos columnas en pantalla de computadora: así entra todo sin
+           scrollear. Por debajo de 860 px se apila, para el teléfono. -->
+      <div class="dialogo-cols">
+        <!-- Columna izquierda: fotos -->
+        <div>
+          <p class="app-titulo">Fotos <span class="app-nota" id="dlg-fotos-cuenta" style="font-weight:400;text-transform:none;letter-spacing:0">Sin fotos</span></p>
 
-  <!-- Cierre -->
-  <section class="app-tarjeta" id="cierre" hidden>
-    <p class="app-titulo">Cerrar la jornada</p>
-    <p class="app-nota" id="cierre-detalle"></p>
-    <button class="app-btn app-btn--principal" id="btn-cerrar" type="button" style="margin-top:12px">
-      Cerrar y armar el informe
-    </button>
-  </section>
+          <div class="camara-marco">
+            <video id="dlg-video" muted playsinline></video>
+            <div class="camara-vacia" id="dlg-camara-vacia">
+              La cámara está apagada.<br />Abrila, o subí una imagen desde un archivo.
+            </div>
+          </div>
 
-  <section class="app-tarjeta" id="cargando">
-    <p class="app-nota">Cargando la hoja de ruta…</p>
-  </section>
+          <div class="dialogo-acciones" style="margin-top:10px">
+            <button class="app-btn" id="dlg-abrir-camara" type="button">Abrir cámara</button>
+            <button class="app-btn app-btn--principal" id="dlg-disparar" type="button" hidden>Tomar foto</button>
+            <button class="app-btn" id="dlg-cerrar-camara" type="button" hidden>Apagar cámara</button>
+          </div>
+
+          <div class="soltar" id="dlg-soltar" style="margin-top:10px">
+            Arrastrá una imagen acá, pegala con Ctrl+V, o hacé clic para elegir un archivo
+          </div>
+          <input type="file" id="dlg-archivo" accept="image/*" capture="environment" multiple hidden />
+
+          <p class="app-nota" id="dlg-camara-error" role="alert" style="color:var(--app-error);margin-top:8px"></p>
+          <div class="miniaturas" id="dlg-miniaturas"></div>
+        </div>
+
+        <!-- Columna derecha: cantidad y firma -->
+        <div>
+          <div class="app-campo" style="margin-bottom:18px">
+            <label for="dlg-cantidad">¿Cuántos baños atendiste?</label>
+            <input id="dlg-cantidad" type="number" inputmode="numeric" min="0" max="99" step="1" />
+          </div>
+
+          <p class="app-titulo">Firma de quien recibe</p>
+          <div class="app-campo" style="margin-bottom:10px">
+            <label for="dlg-firmante">Nombre de quien firma <span style="font-weight:400;text-transform:none">(opcional)</span></label>
+            <input id="dlg-firmante" type="text" autocomplete="off" />
+          </div>
+          <div class="firma-marco">
+            <canvas id="dlg-firma"></canvas>
+            <div class="firma-linea"></div>
+            <div class="firma-pie">Firmá acá</div>
+          </div>
+          <button class="app-btn" id="dlg-limpiar-firma" type="button" style="margin-top:10px" disabled>Borrar firma</button>
+        </div>
+      </div>
+
+      <p class="app-nota" id="dlg-error" role="alert" style="color:var(--app-error);margin-top:12px"></p>
+
+      <div class="dialogo-acciones">
+        <button class="app-btn" id="dlg-cancelar" type="button">Cancelar</button>
+        <button class="app-btn app-btn--principal" id="dlg-confirmar" type="button">Confirmar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       Diálogo de "no se hizo". El motivo es obligatorio: es el dato que
+       después reclama el cliente cuando pregunta por qué no se pasó.
+       Los motivos frecuentes van como botones porque escribir en una
+       camioneta, con una mano, es lo que hace que nadie ponga el motivo.
+       ============================================================ -->
+  <div class="dialogo" id="dialogo-motivo" hidden role="dialog" aria-modal="true" aria-labelledby="mot-titulo">
+    <div class="dialogo-caja" style="max-width:520px">
+      <div class="dialogo-cabeza">
+        <div>
+          <p class="app-titulo" id="mot-titulo" style="margin:0">No se hizo</p>
+          <p class="app-nota" id="mot-sub">—</p>
+        </div>
+      </div>
+
+      <p class="app-nota" style="margin-bottom:8px">Motivos frecuentes:</p>
+      <div class="motivos-rapidos" id="mot-rapidos"></div>
+
+      <div class="app-campo" style="margin-top:14px">
+        <label for="mot-texto">Motivo</label>
+        <textarea id="mot-texto" rows="3" placeholder="Por ejemplo: portón cerrado, no había nadie"></textarea>
+      </div>
+
+      <p class="app-nota" id="mot-error" role="alert" style="color:var(--app-error);margin-top:8px"></p>
+
+      <div class="dialogo-acciones">
+        <button class="app-btn" id="mot-cancelar" type="button">Cancelar</button>
+        <button class="app-btn app-btn--peligro" id="mot-confirmar" type="button">Marcar como no hecha</button>
+      </div>
+    </div>
+  </div>
 </AppLayout>
 
 <style is:global>
@@ -78,7 +182,6 @@ import AppLayout from '@layouts/AppLayout.astro';
   }
   .dia-tab[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
 
-  /* --- Parada --- */
   .parada {
     background: var(--app-superficie); border: 1px solid var(--app-linea);
     border-radius: var(--app-radio); padding: 12px; margin-bottom: 10px;

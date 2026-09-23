@@ -40,6 +40,13 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+/* El atributo [hidden] tiene que ganar SIEMPRE.
+   La regla del navegador es [hidden]{display:none}, con especificidad de una
+   clase; cualquier regla nuestra que fije display (.app-btn es inline-flex)
+   la pisa y el elemento se ve igual. Paso de verdad: los tres botones de la
+   camara aparecian juntos, y "Tomar foto" se podia apretar sin camara abierta. */
+[hidden] { display: none !important; }
+
 html, body {
   margin: 0;
   padding: 0;
@@ -259,4 +266,221 @@ a { color: var(--app-acento); }
 
 @media (prefers-reduced-motion: reduce) {
   .app-btn:active { transform: none; }
+}
+
+/* ============================================================
+   CAPA DE ESCRITORIO.
+
+   La plataforma se usa en una computadora: la base tiene pantalla, el
+   supervisor trabaja desde la oficina y la presentacion del proyecto se hace
+   en un monitor. Hasta aca todo estaba pensado a 390 px de ancho.
+
+   Se conserva el diseno de campo por debajo de 900 px —una jornada se puede
+   seguir cargando desde el telefono— pero por arriba la interfaz se abre:
+   ancho util, varias columnas y densidad de escritorio.
+
+   Los objetivos tactiles de 48 px NO se achican: en una notebook con pantalla
+   tactil siguen haciendo falta, y en escritorio no molestan.
+   ============================================================ */
+
+@media (min-width: 900px) {
+  :root {
+    --app-gap: 20px;
+    --app-ancho: 1180px;
+  }
+
+  body { font-size: 16px; }
+
+  .app-barra {
+    padding: 12px 28px;
+    gap: 16px;
+  }
+  .app-barra h1 { font-size: 21px; }
+  .app-barra-inner {
+    max-width: var(--app-ancho);
+    margin-inline: auto;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+
+  .app-main {
+    max-width: var(--app-ancho);
+    margin-inline: auto;
+    width: 100%;
+    padding: 24px 28px 48px;
+    gap: 20px;
+  }
+
+  .app-tarjeta { padding: 20px 22px; }
+  .app-titulo { font-size: 17px; }
+
+  /* En escritorio el hover SI existe y ayuda a saber que es clicable. */
+  .app-btn { width: auto; min-width: 180px; transition: background .15s, color .15s; }
+  .app-btn:hover { background: var(--app-acento-fuerte); color: #fff; }
+  .app-btn--principal:hover { background: var(--brand); border-color: var(--brand); }
+  .app-btn--peligro:hover { background: var(--app-error); color: #fff; }
+  .app-btn--ancho { width: 100%; }
+
+  /* Formularios: los campos dejan de ocupar el ancho completo de la pantalla,
+     que en un monitor queda ridiculo. */
+  .app-campo input, .app-campo select { max-width: 420px; }
+  .app-campo textarea { max-width: 640px; }
+  .app-pin { max-width: 260px; }
+
+  /* --- Hoja de ruta en dos columnas --- */
+  .app-columnas {
+    display: grid;
+    grid-template-columns: 320px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+  .app-columna-fija { position: sticky; top: 92px; display: grid; gap: 20px; }
+
+  /* Las paradas en grilla: se ve la jornada entera sin hacer scroll. */
+  .paradas-grilla {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 14px;
+  }
+  .parada { margin-bottom: 0; }
+  .parada-acciones .app-btn { min-width: 0; }
+
+  .dias { flex-wrap: wrap; overflow-x: visible; }
+
+  /* --- Tablas del panel de supervision --- */
+  .tabla-envoltorio { overflow-x: auto; }
+  .tabla {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+  .tabla th {
+    text-align: left;
+    font-family: var(--font-display);
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    color: var(--app-texto-suave);
+    border-bottom: 2px solid var(--app-linea);
+    padding: 10px 12px;
+    white-space: nowrap;
+  }
+  .tabla td {
+    padding: 12px;
+    border-bottom: 1px solid var(--app-linea);
+    vertical-align: top;
+  }
+  .tabla tr:hover td { background: #fbfaf7; }
+  .tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+}
+
+@media (min-width: 1400px) {
+  :root { --app-ancho: 1320px; }
+}
+
+/* En pantallas chicas la grilla es una sola columna: es la vista de campo. */
+@media (max-width: 899px) {
+  .app-columnas { display: block; }
+  .app-columna-fija { display: block; margin-bottom: var(--app-gap); }
+  .tabla { font-size: 14px; }
+  .tabla th, .tabla td { padding: 8px 6px; }
+}
+
+/* ============================================================
+   Captura de evidencia (camara y firma)
+   ============================================================ */
+
+.dialogo {
+  position: fixed; inset: 0; z-index: 100;
+  background: rgba(11, 36, 24, .72);
+  display: grid; place-items: center;
+  padding: 16px;
+}
+.dialogo[hidden] { display: none; }
+.dialogo-caja {
+  background: var(--app-superficie);
+  border-radius: var(--app-radio);
+  width: 100%; max-width: 680px;
+  max-height: 92dvh; overflow-y: auto;
+  padding: 20px;
+}
+.dialogo-cabeza { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+
+/* En pantalla de computadora el diálogo va en dos columnas: fotos a la
+   izquierda, cantidad y firma a la derecha. Apilado obligaba a scrollear
+   para llegar a Confirmar, y eso hace que alguien cierre sin firmar. */
+.dialogo-cols { display: grid; gap: 22px; }
+@media (min-width: 860px) {
+  .dialogo-caja { max-width: 940px; }
+  .dialogo-cols { grid-template-columns: 1fr 1fr; }
+  .dialogo-acciones { justify-content: flex-end; }
+  .dialogo-acciones .app-btn { flex: 0 0 auto; min-width: 150px; }
+}
+.dialogo-acciones { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.dialogo-acciones .app-btn { flex: 1; min-width: 140px; }
+
+/* Cámara */
+.camara-marco {
+  position: relative; background: #0b1410; border-radius: var(--app-radio);
+  overflow: hidden; aspect-ratio: 4/3;
+}
+.camara-marco video { width: 100%; height: 100%; object-fit: cover; }
+.camara-vacia {
+  position: absolute; inset: 0; display: grid; place-items: center;
+  color: rgba(255,255,255,.65); font-size: 15px; text-align: center; padding: 20px;
+}
+
+.miniaturas { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.miniatura { position: relative; width: 96px; height: 96px; border-radius: 8px; overflow: hidden; border: 1px solid var(--app-linea); }
+.miniatura img { width: 100%; height: 100%; object-fit: cover; }
+.miniatura button {
+  position: absolute; top: 3px; right: 3px; width: 26px; height: 26px;
+  border: 0; border-radius: 50%; background: rgba(179,38,30,.92); color: #fff;
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+
+/* Zona para arrastrar archivos: en escritorio es la forma mas comoda. */
+.soltar {
+  border: 2px dashed var(--app-linea); border-radius: var(--app-radio);
+  padding: 18px; text-align: center; color: var(--app-texto-suave); font-size: 15px;
+  cursor: pointer;
+}
+.soltar.encima { border-color: var(--app-acento); background: #eef7f2; color: var(--app-texto); }
+
+/* Firma */
+.firma-marco {
+  position: relative; background: #fff;
+  border: 2px solid var(--app-linea); border-radius: var(--app-radio);
+  height: 220px;
+}
+.firma-marco canvas {
+  width: 100%; height: 100%; display: block;
+  /* touch-action:none es OBLIGATORIO: sin esto, en una pantalla tactil el
+     gesto hace scroll de la pagina en vez de dibujar la firma. */
+  touch-action: none;
+  cursor: crosshair;
+}
+.firma-linea {
+  position: absolute; left: 24px; right: 24px; bottom: 44px;
+  border-bottom: 1px solid var(--app-linea); pointer-events: none;
+}
+.firma-pie {
+  position: absolute; left: 24px; bottom: 18px; pointer-events: none;
+  font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em;
+  text-transform: uppercase; color: var(--app-texto-suave);
+}
+
+/* Motivos frecuentes: escribir en una camioneta con una mano es lo que hace
+   que nadie ponga el motivo. Con botones, siempre queda algo cargado. */
+.motivos-rapidos { display: flex; flex-wrap: wrap; gap: 8px; }
+.motivo-chip {
+  min-height: 40px; padding: 8px 14px; border-radius: 99px;
+  border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto);
+  font-family: inherit; font-size: 14.5px; cursor: pointer;
+}
+.motivo-chip:hover { border-color: var(--app-acento); }
+.motivo-chip[aria-pressed="true"] {
+  background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff;
 }

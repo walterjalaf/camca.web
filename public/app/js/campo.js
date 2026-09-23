@@ -13,6 +13,8 @@ import { leer, guardar, pedirPersistencia } from './db.js';
 import { Gps, horaDe } from './geo.js';
 import { Geocerca } from './geocerca.js';
 import { arrancarSync, sincronizarAhora } from './sync.js';
+import { cerrarParada, montarDialogo } from './evidencia.js';
+import { pedirMotivo, montarMotivo } from './motivo.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -196,6 +198,8 @@ function pintarParadas(j) {
     if (hecha && p.origen === 'telefono') etiquetas.push('<span class="etiqueta">GPS</span>');
     if (hecha && p.origen === 'flota') etiquetas.push('<span class="etiqueta">GPS flota</span>');
     if (hecha && p.origen === 'manual') etiquetas.push('<span class="etiqueta etiqueta--gris">a mano</span>');
+    if (p.fotos) etiquetas.push('<span class="etiqueta etiqueta--gris">' + p.fotos + (p.fotos === 1 ? ' foto' : ' fotos') + '</span>');
+    if (p.firmada) etiquetas.push('<span class="etiqueta">firmada</span>');
     if (p.ambiguo) etiquetas.push('<span class="etiqueta etiqueta--aviso">confirmar</span>');
 
     // La coordenada sospechosa se avisa: sin esto el chofer cree que el GPS
@@ -261,22 +265,35 @@ async function manejar(accion, orden) {
   if (!p) return;
 
   if (accion === 'hecha') {
-    const cantidad = await preguntarCantidad(p);
-    if (cantidad === null) return;
-    await aplicarLocal(p, { estado: 'ejecutada', cantidad_real: cantidad, origen: 'manual', arribo_utc: p.arribo_utc });
+    // El diálogo encola las fotos y la firma por su cuenta: para cuando
+    // vuelve, la evidencia ya está guardada en el teléfono.
+    const r = await cerrarParada(p, { jornada_id: j.id, posicion: gps.ultima });
+    if (r === null) return;
+
+    await aplicarLocal(p, {
+      estado: 'ejecutada',
+      cantidad_real: r.cantidad_real,
+      origen: 'manual',
+      arribo_utc: p.arribo_utc,
+      firmada: r.firmada,
+      fotos: r.fotos,
+    });
     await cola.encolar('parada_cerrada', {
-      cantidad_real: cantidad,
+      cantidad_real: r.cantidad_real,
       origen: 'manual',
       arribo_ms: p.arribo_utc ? Date.parse(p.arribo_utc + 'Z') : Date.now(),
+      firmante: r.firmante,
+      firmada: r.firmada,
+      fotos: r.fotos,
+      adjuntos: r.adjuntos.map((a) => a.uuid),
     }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
   }
 
   if (accion === 'no-hecha') {
-    const motivo = prompt('¿Por qué no se hizo?\n(Ej: portón cerrado, camino cortado, no había nadie)');
+    const motivo = await pedirMotivo(p);
     if (motivo === null) return;
-    if (!motivo.trim()) { alert('Hace falta el motivo para poder cerrar el día.'); return; }
-    await aplicarLocal(p, { estado: 'no_ejecutada', motivo: motivo.trim(), origen: 'manual' });
-    await cola.encolar('parada_no_ejecutada', { motivo: motivo.trim() },
+    await aplicarLocal(p, { estado: 'no_ejecutada', motivo, origen: 'manual' });
+    await cola.encolar('parada_no_ejecutada', { motivo },
       { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
   }
 
@@ -289,17 +306,6 @@ async function manejar(accion, orden) {
 
   pintar();
   sincronizarAhora().catch(() => {});
-}
-
-function preguntarCantidad(p) {
-  const r = prompt('¿Cuántos baños atendiste en ' + p.nombre + '?', String(p.cantidad_plan));
-  if (r === null) return Promise.resolve(null);
-  const n = parseInt(r, 10);
-  if (!Number.isFinite(n) || n < 0 || n > 99) {
-    alert('Poné un número entre 0 y 99.');
-    return Promise.resolve(null);
-  }
-  return Promise.resolve(n);
 }
 
 /** Escribe el cambio en el estado local y lo persiste. Se hace SIEMPRE antes
@@ -422,6 +428,8 @@ $('btn-cerrar')?.addEventListener('click', async () => {
 // ------------------------------------------------------------------
 (async function arrancar() {
   await pedirPersistencia();
+  montarDialogo();
+  montarMotivo();
   await cargar();
   gps.escuchar((pos) => geocerca.procesar(pos));
   gps.arrancar();
