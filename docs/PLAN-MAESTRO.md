@@ -139,10 +139,10 @@ Rama `plataforma-fase4`.
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
-| Fase 2 | 125 | 80 | 11,4 % |
+| Fase 2 | 125 | 95 | 13,6 % |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **292** | **41,7 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **307** | **43,9 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -161,6 +161,7 @@ Rama `plataforma-fase4`.
 | F2.1 | 30 | `d6c6ca3` | `npm run prueba:remito`: los 12 remitos de una jornada real del dataset coinciden con su R28 en 14 campos cada uno, todo por HTTP; corregir la jornada después deja el remito idéntico byte a byte. `npm run prueba:oficina`: verificar y emitir desde el panel en un navegador real |
 | F2.2 | 15 | `59d255b` | `npm run prueba:conformidad`: el cierre con conformidad entra por el lote y la firma después por el carril lento, como en el teléfono; no se verifica sin la firma; el remito sale conformado o rechazado; un SVG con script no llega al papel. `npm run prueba:ui` §8: el diálogo sin servidor y lo que queda en la cola |
 | F2.3 | 35 | `b6abd45` | `npm run prueba:certificacion`: alterar un byte de un remito viejo da exactamente UN problema, nombrado (REM-A-000002, su contenido). Además resiste recalcular todas las huellas, borrar un eslabón, «desanular» y firmar con una clave propia cargada en la base; 17 emisiones concurrentes dejan una sola cadena; un tercero verifica una firma con sólo la clave pública |
+| F2.4 | 15 | `57b493e` | `npm run prueba:verificacion`: el QR del HTML y el del PDF, leídos con jsQR, llevan a la verificación de ese remito; nada personal en la respuesta; código inexistente → 404; recorrer códigos → 429. `npm run prueba:oficina`: otro teléfono sin sesión abre la dirección del QR y su navegador comprueba la firma Ed25519 |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
