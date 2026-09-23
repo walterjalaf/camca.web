@@ -104,6 +104,15 @@ final class Certificacion
      */
     public static function verificarCadena(?string $hasta = null): array
     {
+        // Todo en UNA transacción de lectura: en REPEATABLE READ, las lecturas
+        // de remitos, eslabones y cabeza ven la misma foto. Sin esto, un remito
+        // emitido mientras se verificaba daba un falso «cabeza desfasada» o
+        // «remito ausente» (revisión de la Fase 2).
+        return Db::tx(static fn(): array => self::recorrer($hasta));
+    }
+
+    private static function recorrer(?string $hasta): array
+    {
         $problemas = [];
         $firmados = 0;
         $n = 0;

@@ -42,6 +42,13 @@ final class Http
     public static function ip(): string
     {
         $remota = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
+        // Lo que el comentario de arriba prometía y el código no hacía
+        // (revisión de la Fase 2): sin esto, cualquiera mandaba otra IP en la
+        // cabecera y esquivaba el límite por IP. Las IP del proxy se cargan en
+        // la configuración (red.proxies) cuando el preflight diga cuáles son
+        // (H1); mientras la lista esté vacía, se usa la IP de la conexión.
+        $proxies = (array) Config::get('red.proxies', []);
+        if (!in_array($remota, $proxies, true)) return $remota;
         foreach (['HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR'] as $cab) {
             if (!empty($_SERVER[$cab])) {
                 $primera = trim(explode(',', $_SERVER[$cab])[0]);

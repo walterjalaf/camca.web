@@ -19,6 +19,14 @@ final class Auditoria
      */
     public static function verificarCadena(?string $hasta = null): array
     {
+        // Una sola foto de la base: cada tanda de 2000 filas y la cabeza tienen
+        // que verse al mismo tiempo, o una acción de la oficina en el medio da
+        // un falso «cabeza desfasada» (revisión de la Fase 2).
+        return Db::tx(static fn(): array => self::recorrer($hasta));
+    }
+
+    private static function recorrer(?string $hasta): array
+    {
         $problemas = [];
         $previo = null;
         $n = 0;

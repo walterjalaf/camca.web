@@ -44,6 +44,17 @@ $v->fin();
 
 $u = Policy::usuario();
 
+// Pertenencia (revisión de la Fase 2): una evidencia no se cuelga de la
+// jornada de otro chofer. Sin esto, un chofer podía poner su firma en la
+// parada ajena. 404 y no 403, como jornada.php: no se confirma que exista.
+if ($jornadaId !== null) {
+    $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+    if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+        Log::aviso('adjunto_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
+        throw new ErrorNoEncontrado('No existe esa jornada.');
+    }
+}
+
 // Trozo crudo.
 $trozo = file_get_contents('php://input');
 if ($trozo === false) $trozo = '';

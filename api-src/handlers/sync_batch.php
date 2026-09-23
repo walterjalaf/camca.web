@@ -68,6 +68,21 @@ foreach ($eventos as $ev) {
     $delta = $ahora * 1000 - $ocurridoMs;
     $ocurridoUtc = gmdate('Y-m-d H:i:s', intdiv($ocurridoMs, 1000));
 
+    // PERTENENCIA (revisión de la Fase 2). Sin esto, cualquier chofer con
+    // sesión podía mandar eventos sobre la jornada de OTRO —los ids son
+    // correlativos— y, desde F2.2, escribirle la conformidad del cliente: un
+    // papel que el cliente ve y que después se certifica. Misma regla que
+    // jornada.php: la jornada sin dueño se acepta (el cron la crea sin chofer),
+    // la de otro no. Se rechaza con motivo y el teléfono lo deja en su cola.
+    if ($jornadaId !== null) {
+        $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+        if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+            Log::aviso('sync_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
+            $rechazados[] = ['uuid' => $uuid, 'motivo' => 'la jornada es de otro chofer'];
+            continue;
+        }
+    }
+
     try {
         Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId) {
             Db::q(
@@ -119,10 +134,37 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
     if ($jornadaId === null || $orden === null) return;
 
     $p = Db::una(
-        'SELECT id, estado, bloqueada FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',
+        'SELECT id, estado, bloqueada, flujo FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',
         [':j' => $jornadaId, ':o' => $orden]
     );
     if ($p === null) return;
+
+    // Gana la OFICINA una vez que verificó (revisión de la Fase 2). Lo que la
+    // oficina miró es lo que va al remito: un cierre que llega después —un
+    // reenvío, un teléfono tocado— no puede cambiar la cantidad ni la
+    // conformidad de un trabajo ya verificado. El evento queda guardado en
+    // evento_sync (se ve y se puede auditar) pero no se aplica. Si el chofer
+    // tiene razón, la oficina devuelve el trabajo a «ejecutado» con motivo y
+    // el siguiente cierre entra.
+    if (in_array($p['flujo'], ['verificado', 'certificado', 'facturable', 'facturado', 'anulado'], true)) {
+        Log::aviso('sync_tras_verificacion', ['parada' => (int) $p['id'], 'flujo' => $p['flujo'], 'tipo' => $tipo]);
+        return;
+    }
+
+    // Un evento de una ronda VIEJA no pisa a uno nuevo (revisión de la Fase 2).
+    // Si el primer cierre fue rechazado (un deadlock, por ejemplo) y quedó en
+    // la cola, puede llegar DESPUÉS de la reapertura y del segundo cierre: sin
+    // esto dejaría la cantidad vieja y la conformidad vieja. La ronda del
+    // servidor es cuántas reaperturas ya recibió, sin contar este evento.
+    $rondaServidor = (int) Db::col(
+        "SELECT COUNT(*) FROM evento_sync
+          WHERE jornada_id = :j AND parada_orden = :o AND tipo = 'parada_reabierta' AND uuid <> :u",
+        [':j' => $jornadaId, ':o' => $orden, ':u' => (string) ($evento['uuid'] ?? '')]
+    );
+    if ((int) ($evento['ronda'] ?? 0) < $rondaServidor) {
+        Log::aviso('sync_ronda_vieja', ['parada' => (int) $p['id'], 'ronda' => (int) ($evento['ronda'] ?? 0), 'actual' => $rondaServidor]);
+        return;
+    }
 
     switch ($tipo) {
         case 'parada_cerrada':
@@ -142,7 +184,11 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                     ':c'  => isset($datos['cantidad_real']) ? (int) $datos['cantidad_real'] : null,
                     ':a'  => isset($datos['arribo_ms']) ? gmdate('Y-m-d H:i:s', intdiv((int) $datos['arribo_ms'], 1000)) : null,
                     ':ci' => $ocurridoUtc,
-                    ':o'  => in_array($datos['origen'] ?? 'manual', ['flota', 'telefono', 'manual'], true) ? $datos['origen'] : 'manual',
+                    // Con ?? también en la rama del medio: sin origen, leer
+                    // $datos['origen'] era un aviso que el manejador de errores
+                    // convierte en excepción, y el evento se rechazaba PARA
+                    // SIEMPRE (lo encontró la revisión de la Fase 2).
+                    ':o'  => in_array($datos['origen'] ?? 'manual', ['flota', 'telefono', 'manual'], true) ? ($datos['origen'] ?? 'manual') : 'manual',
                     ':pr' => isset($datos['precision_m']) ? (int) $datos['precision_m'] : null,
                     ':ed' => isset($datos['edad_fix_seg']) ? (int) $datos['edad_fix_seg'] : null,
                     ':am' => !empty($datos['ambiguo']) ? 1 : 0,
@@ -219,6 +265,16 @@ function camca_registrar_conformidad(int $paradaId, int $jornadaId, array $datos
     $c = $datos['conformidad'] ?? null;
     if (!is_array($c) || !in_array($c['resultado'] ?? null, ['conforme', 'rechazado'], true)) return;
     if (!isset($evento['uuid'])) return;
+
+    // Un «conforme» sin firma o sin nombre no es una conformidad: es un
+    // casillero tildado. El teléfono ya lo exige; el servidor también, porque
+    // lo que manda el teléfono se puede fabricar (revisión de la Fase 2). Se
+    // registra el aviso y el cierre queda sin conformidad, que es la verdad.
+    if ($c['resultado'] === 'conforme' && (!is_string($c['firma_uuid'] ?? null) || trim((string) ($c['receptor_nombre'] ?? '')) === '')) {
+        Log::aviso('conformidad_incompleta', ['parada' => $paradaId]);
+        Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $paradaId]);
+        return;
+    }
 
     $texto = static function (mixed $v, int $max): ?string {
         if (!is_string($v)) return null;

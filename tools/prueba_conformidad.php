@@ -131,7 +131,7 @@ $ok(($filaB['remito']['conformidad'] ?? '') === 'rechazado', 'la oficina lo ve e
 $titulo('4. Cerrar, reabrir y volver a cerrar (el bug de 0017)');
 $oC = $orden($pC);
 $e1 = Prueba::evento('parada_cerrada', 720, $oC, ['cantidad_real' => 1, 'origen' => 'manual',
-    'conformidad' => ['resultado' => 'conforme', 'receptor_nombre' => 'Primero']], 0);
+    'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Primero', 'motivo_rechazo' => 'Antes']], 0);
 $e2 = Prueba::evento('parada_reabierta', 720, $oC, [], 0);
 $e3 = Prueba::evento('parada_cerrada', 720, $oC, ['cantidad_real' => 3, 'origen' => 'manual',
     'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Segundo', 'motivo_rechazo' => 'Tarde']], 1);
@@ -181,6 +181,75 @@ $ok(str_contains($html2, 'NO coincide con la huella') && !str_contains($html2, '
     'la firma alterada NO se dibuja, y el remito avisa que no coincide');
 $pdf2 = Prueba::http('GET', '/api/v1/remito/' . $remA . '?formato=pdf', null, $T)['cuerpo'];
 $ok(str_contains($pdf2, 'NO coincide'), 'el PDF también');
+
+// ===========================================================================
+$titulo('7. Lo que encontró la revisión adversarial de la fase');
+[, , , , $pE, $pF, $pG] = $paradas;
+
+// a. Un chofer escribiendo en la jornada de otro.
+Db::q("INSERT INTO usuario (nombre, rol, activo, creado_utc) VALUES ('Otro chofer', 'chofer', 1, UTC_TIMESTAMP())");
+$ajeno = Sesion::crear(Db::insertarId(), 'chofer')['token'];
+$ev = Prueba::evento('parada_cerrada', 720, $orden($pE), ['cantidad_real' => 5,
+    'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Inventado', 'motivo_rechazo' => 'Inventado']]);
+$r = Prueba::http('POST', '/api/v1/sync/lote', ['eventos' => [$ev]], $ajeno);
+$rech = $r['json']['datos']['rechazados'][0]['motivo'] ?? '';
+$ok($rech === 'la jornada es de otro chofer', 'un chofer NO puede cerrar paradas ni cargar conformidades en la jornada de otro', $rech);
+$ok((int) Db::col('SELECT COUNT(*) FROM conformidad WHERE parada_id = :p', [':p' => $pE]) === 0
+    && Db::col('SELECT estado FROM parada_ejecucion WHERE id = :p', [':p' => $pE]) === 'planificada',
+    'y la parada queda como estaba');
+$r = Prueba::adjunto($ajeno, ['uuid' => Prueba::uuid(), 'tipo' => 'firma', 'jornada_id' => 720, 'parada_orden' => $orden($pE)], '<svg/>');
+$ok($r['estado'] === 404, 'ni colgarle una firma', 'HTTP ' . $r['estado']);
+
+// b. Un cierre que llega DESPUÉS de verificar no cambia nada.
+$antes = Db::una('SELECT cantidad_real FROM parada_ejecucion WHERE id = :p', [':p' => $pA]);
+$r = $lote([Prueba::evento('parada_cerrada', 720, $orden($pA), ['cantidad_real' => 9,
+    'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Otro', 'motivo_rechazo' => 'Tarde']], 0, null)]);
+$ok(count($r['json']['datos']['duplicados'] ?? []) + count($r['json']['datos']['aceptados'] ?? []) === 1,
+    'un reenvío sobre un trabajo ya verificado se recibe (queda guardado)');
+$ok((int) Db::col('SELECT cantidad_real FROM parada_ejecucion WHERE id = :p', [':p' => $pA]) === (int) $antes['cantidad_real']
+    && Db::col('SELECT resultado FROM conformidad WHERE parada_id = :p AND vigente = 1', [':p' => $pA]) === 'conforme',
+    'pero no se aplica: ni la cantidad ni la conformidad cambian después de que la oficina verificó');
+$r = $lote([Prueba::evento('parada_reabierta', 720, $orden($pA), [], 1)]);
+$ok(Db::col('SELECT estado FROM parada_ejecucion WHERE id = :p', [':p' => $pA]) === 'ejecutada',
+    'y una reapertura tampoco la deshace');
+
+// c. «Conforme» sin firma no es una conformidad, lo mande quien lo mande.
+$lote([Prueba::evento('parada_cerrada', 720, $orden($pE), ['cantidad_real' => 1,
+    'conformidad' => ['resultado' => 'conforme', 'receptor_nombre' => 'Sin firma']])]);
+$ok((int) Db::col('SELECT COUNT(*) FROM conformidad WHERE parada_id = :p', [':p' => $pE]) === 0
+    && Db::col('SELECT estado FROM parada_ejecucion WHERE id = :p', [':p' => $pE]) === 'ejecutada',
+    'un «conforme» sin firma cierra la parada, pero sin conformidad: es la verdad');
+
+// d. Un evento de una ronda vieja que llega tarde no pisa al nuevo.
+$oF = $orden($pF);
+$lote([Prueba::evento('parada_cerrada', 720, $oF, ['cantidad_real' => 1], 0)]);
+$lote([Prueba::evento('parada_reabierta', 720, $oF, [], 0),
+       Prueba::evento('parada_cerrada', 720, $oF, ['cantidad_real' => 3,
+           'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Nuevo', 'motivo_rechazo' => 'R1']], 1)]);
+// El primer cierre, reenviado con OTRO uuid (como si el primero hubiera fallado y se regenerara).
+$tarde = Prueba::evento('parada_cerrada', 720, $oF, ['cantidad_real' => 7,
+    'conformidad' => ['resultado' => 'rechazado', 'receptor_nombre' => 'Viejo', 'motivo_rechazo' => 'R0']], 0);
+Db::q("DELETE FROM evento_sync WHERE jornada_id = 720 AND parada_orden = :o AND tipo = 'parada_cerrada' AND ronda = 0", [':o' => $oF]);
+$lote([$tarde]);
+$ok((int) Db::col('SELECT cantidad_real FROM parada_ejecucion WHERE id = :p', [':p' => $pF]) === 3
+    && Db::col('SELECT motivo_rechazo FROM conformidad WHERE parada_id = :p AND vigente = 1', [':p' => $pF]) === 'R1',
+    'un cierre de la ronda 0 que llega después de la ronda 1 se guarda pero no pisa nada');
+
+// e. La firma de otra parada no sirve.
+$lote([Prueba::evento('parada_cerrada', 720, $orden($pG), ['cantidad_real' => 1,
+    'conformidad' => ['resultado' => 'conforme', 'receptor_nombre' => 'Copiado', 'firma_uuid' => $firmaUuid]])]);
+Prueba::http('POST', '/api/v1/trabajo/mover', ['parada_id' => $pG, 'hacia' => 'verificado'], $T);
+$r = Prueba::http('POST', '/api/v1/remito', ['parada_id' => $pG], $T);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'FIRMA_AJENA',
+    'una conformidad con la firma de OTRA parada no da un remito', ($r['json']['error']['codigo'] ?? 'HTTP ' . $r['estado']));
+
+// f. La IP de una cabecera no esquiva el límite si no viene de un proxy de confianza.
+$lim = 0;
+for ($i = 0; $i < 30; $i++) {
+    $r = Prueba::http('POST', '/api/v1/contacto', ['nombre' => 'x'], null, ['X-Forwarded-For: 10.0.' . $i . '.1']);
+    if ($r['estado'] === 429) { $lim = $i; break; }
+}
+$ok($lim > 0, 'cambiar X-Forwarded-For en cada pedido no esquiva el límite por IP', $lim ? "429 al pedido $lim" : 'nunca limitó');
 
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 en toda la prueba', (string) Prueba::errores500());
 

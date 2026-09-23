@@ -289,5 +289,32 @@ $ok($v['eslabones'] === 8 + count($lote), 'con un eslabón por remito', (string)
 $a = Auditoria::verificarCadena();
 $ok($a['problemas'] === [], 'la cadena de auditoría también', $a['eslabones'] . ' eslabones');
 
+// ===========================================================================
+$titulo('11. Lo que encontró la revisión adversarial de la fase');
+// «Conforme» sin firma del cliente: una conformidad de antes de que el
+// servidor la exigiera (se carga directo en la base, como estaría).
+$e = $extra[count($extra) - 2];
+$remE = (int) Db::col("SELECT id FROM remito WHERE parada_id = :p AND estado = 'emitido'", [':p' => $e]);
+Prueba::http('POST', '/api/v1/remito?accion=anular', ['remito_id' => $remE, 'motivo' => 'Se rehace con la conformidad'], $T);
+Db::q("INSERT INTO conformidad (parada_id, jornada_id, evento_uuid, resultado, receptor_nombre, firma_uuid, vigente, ocurrido_utc, recibido_utc)
+       SELECT :p, jornada_id, UUID(), 'conforme', 'Sin firma', NULL, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP() FROM parada_ejecucion WHERE id = :p2",
+      [':p' => $e, ':p2' => $e]);
+$r = Prueba::http('POST', '/api/v1/remito', ['parada_id' => $e], $T);
+$ok($r['estado'] === 201 && ($r['json']['datos']['conformidad'] ?? '') === 'conforme', 'el remito sale «conforme», sin firma del cliente');
+$r = Prueba::http('POST', '/api/v1/trabajo/mover', ['parada_id' => $e, 'hacia' => 'certificado'], $T);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'SIN_FIRMA_CLIENTE',
+    'un «conforme» sin la firma de quien recibió no se certifica', ($r['json']['error']['codigo'] ?? 'HTTP ' . $r['estado']));
+
+// Un R28 de antes de un cambio en la parada no se mezcla con lo nuevo.
+// La parada 6 tiene remito y R28. Se anula el remito y la parada cambia
+// (como si se hubiera corregido la cantidad): el R28 vivo quedó viejo.
+$rem5 = (int) Db::col("SELECT id FROM remito WHERE parada_id = :p AND estado = 'emitido'", [':p' => $paradas[5]]);
+Prueba::http('POST', '/api/v1/remito?accion=anular', ['remito_id' => $rem5, 'motivo' => 'Cantidad corregida'], $T);
+Db::q('UPDATE parada_ejecucion SET cantidad_real = cantidad_real + 4 WHERE id = :p', [':p' => $paradas[5]]);
+$r = Prueba::http('POST', '/api/v1/remito', ['parada_id' => $paradas[5]], $T);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'R28_DESACTUALIZADO',
+    'un R28 que ya no dice lo que dice la parada no da un remito: hay que rehacerlo', ($r['json']['error']['codigo'] ?? 'HTTP ' . $r['estado']));
+$ok(Certificacion::verificarCadena()['problemas'] === [], 'y después de todo esto, la cadena sigue entera');
+
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 en toda la prueba', (string) Prueba::errores500());
 Prueba::fin();

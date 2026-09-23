@@ -98,6 +98,11 @@ $ok(Ancla::verificar($delMail)['valida'], 'dos remitos más tarde, el ancla de a
 
 $r = $cli('anclar.php');
 $ok((int) Db::col('SELECT COUNT(*) FROM ancla') === 1, 'correr el cron dos veces el mismo día no genera otra ancla');
+$ayer = gmdate('Y-m-d', time() - 3 * 3600 - 86400);
+$ok(json_decode($ancla['contenido'], true)['fecha'] === $ayer, 'el ancla lleva la fecha del día que cierra (ayer), no la de la madrugada en que corre', $ayer);
+$ok((int) Db::col("SELECT COUNT(*) FROM auditoria WHERE entidad = 'ancla'") === 1, 'y se audita una sola vez');
+$r = $cli('anclar.php', ['2026-01-01']);
+$ok($r['codigo'] !== 0 && (int) Db::col('SELECT COUNT(*) FROM ancla') === 1, 'no se puede sellar las cabezas de hoy con una fecha pasada');
 
 // ===========================================================================
 $titulo('2. El backup cifrado lleva el ancla');

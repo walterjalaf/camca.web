@@ -58,6 +58,9 @@ final class Trabajo
      */
     private const EXIGEN_MOTIVO = ['reprogramado', 'anulado'];
 
+    /** Destinos a los que no se llega con un remito vivo (ver verificarInvariantes). */
+    private const SIN_REMITO_VIVO = ['planificado', 'asignado', 'en_curso', 'ejecutado', 'reprogramado', 'anulado'];
+
     /**
      * Orden del circuito, para saber que es "ir para atras".
      *
@@ -160,6 +163,21 @@ final class Trabajo
                 );
             }
 
+            // Con la fila de la parada ya bloqueada por el UPDATE, se vuelve a
+            // mirar el remito con lectura bloqueante (la de verificarInvariantes
+            // fue sin bloqueo). Emitir y anular un remito bloquean la misma
+            // fila, así que esto ve lo último: nadie emitió un remito mientras
+            // el trabajo retrocedía, ni lo anuló mientras se certificaba.
+            if ($hacia === 'certificado' || in_array($hacia, self::SIN_REMITO_VIVO, true)) {
+                $vivo = Db::col('SELECT numero FROM remito WHERE unico_activo = :v LOCK IN SHARE MODE', [':v' => 'REM-' . $paradaId]);
+                if ($hacia === 'certificado' && ($vivo === null || $vivo === false)) {
+                    throw new ErrorConflicto('El remito de este trabajo se anuló mientras se certificaba.', 'SIN_REMITO');
+                }
+                if ($hacia !== 'certificado' && $vivo !== null && $vivo !== false) {
+                    throw new ErrorConflicto("Se emitió el remito $vivo mientras tanto: primero hay que anularlo.", 'REMITO_VIVO');
+                }
+            }
+
             $hash = Hash::auditar('trabajo', $paradaId, 'flujo:' . $hacia, [
                 'desde'  => $desde,
                 'hacia'  => $hacia,
@@ -199,7 +217,7 @@ final class Trabajo
         // trabajo vuelve atrás o sale del circuito, ese papel queda afirmando
         // algo que la oficina ya no sostiene. Primero se anula el remito (y si
         // está certificado, eso es una nota de crédito, F3.4).
-        if (in_array($hacia, ['planificado', 'asignado', 'en_curso', 'ejecutado', 'reprogramado', 'anulado'], true)) {
+        if (in_array($hacia, self::SIN_REMITO_VIVO, true)) {
             $vivo = Db::col('SELECT numero FROM remito WHERE unico_activo = :v', [':v' => 'REM-' . (int) $p['id']]);
             if ($vivo !== null && $vivo !== false) {
                 throw new ErrorConflicto(
@@ -315,6 +333,15 @@ final class Trabajo
                         : 'no tiene conformidad del cliente') .
                     '. No hay nada que certificar: la certificación afirma algo que el cliente aceptó.',
                     'SIN_CONFORMIDAD'
+                );
+            }
+            // Conforme SIN firma del cliente no se certifica: el servidor ya no
+            // lo acepta del teléfono, pero un remito de antes podría tenerlo.
+            if (($rem['datos']['conformidad']['firma'] ?? null) === null) {
+                throw new ErrorConflicto(
+                    "El remito {$rem['numero']} dice conforme, pero sin la firma de quien recibió. " .
+                    'Una conformidad sin firma no se certifica.',
+                    'SIN_FIRMA_CLIENTE'
                 );
             }
             $v = Certificacion::verificarRemito($rem['id']);

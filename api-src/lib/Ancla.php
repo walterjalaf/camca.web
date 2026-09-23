@@ -24,7 +24,15 @@ final class Ancla
      */
     public static function generar(?string $fecha = null): array
     {
-        $fecha ??= gmdate('Y-m-d', time() - 3 * 3600);
+        // El ancla lleva la fecha del día que CIERRA: corre de madrugada, así
+        // que la del 22 se genera el 23 a las 02:20 (revisión de la Fase 2).
+        // Una fecha distinta de ayer no se acepta: sellar las cabezas de hoy
+        // con una fecha pasada sería mentir sobre qué se ancló cuándo.
+        $ayer = gmdate('Y-m-d', time() - 3 * 3600 - 86400);
+        $fecha ??= $ayer;
+        if ($fecha !== $ayer && Db::col('SELECT id FROM ancla WHERE fecha = :f', [':f' => $fecha]) === null) {
+            throw new ErrorValidacion(['fecha' => "Sólo se ancla el día que cierra ($ayer)."]);
+        }
         $ya = Db::una('SELECT * FROM ancla WHERE fecha = :f', [':f' => $fecha]);
         if ($ya !== null) return self::exportar($ya);
 
@@ -41,6 +49,7 @@ final class Ancla
         ]);
         $firma = Firma::firmar(Firma::DOMINIO_ANCLA . $contenido);
 
+        $propia = false;
         try {
             Db::q(
                 'INSERT INTO ancla (fecha, contenido, cabeza_remito, cabeza_auditoria, firma, firma_alg, clave_id, creado_utc)
@@ -55,6 +64,7 @@ final class Ancla
                     ':k'  => $firma['clave_id'] ?? null,
                 ]
             );
+            $propia = true;
         } catch (PDOException $e) {
             // Dos crons a la vez: gana el primero y el segundo usa el suyo.
             if (!Db::esDuplicado($e)) throw $e;
@@ -62,7 +72,9 @@ final class Ancla
         $fila = Db::una('SELECT * FROM ancla WHERE fecha = :f', [':f' => $fecha]);
         // Se audita DESPUÉS de leer las cabezas: este eslabón ya queda fuera
         // del ancla de hoy, y entra en la de mañana.
-        Hash::auditar('ancla', (int) $fila['id'], 'generada', ['fecha' => $fecha]);
+        // Sólo audita quien la creó: si dos procesos la generan a la vez, el
+        // que perdió el INSERT no deja un segundo «generada».
+        if ($propia) Hash::auditar('ancla', (int) $fila['id'], 'generada', ['fecha' => $fecha]);
         return self::exportar($fila);
     }
 

@@ -27,6 +27,7 @@ Nada de esto está verificado todavía. Cada renglón tiene que quedar con un
 | MySQL creado + usuario | Bases de datos → MySQL | La base de la plataforma |
 | Versión del motor | phpMyAdmin → `SELECT VERSION()` | MariaDB y MySQL difieren en `IF NOT EXISTS` sobre columnas |
 | Cron: intervalo mínimo y cuántos | Avanzado → Trabajos cron | Se necesitan 4. Si el mínimo es 15 min, cambia la latencia de las migraciones |
+| IPs del CDN delante del sitio (hcdn) | probe: `$_SERVER['REMOTE_ADDR']` contra la IP del visitante | Van en `red.proxies` de config.php. Sin ellas, detrás del CDN todos los visitantes comparten una IP para los límites por IP; con ellas mal puestas, cualquiera esquiva esos límites |
 | Zona horaria del cron | prueba (abajo) | 02:30 ART = 05:30 UTC. Mal programado, el backup corre antes de que exista la evidencia del día |
 | Inodos y disco | panel de uso | ~38.000 archivos/año sólo de evidencias con 6 choferes |
 | SSH disponible | Avanzado → Terminal SSH | Con SSH las migraciones pueden ser síncronas; sin SSH quedan a cargo del cron |

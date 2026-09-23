@@ -78,6 +78,14 @@ return [
     'destinatarios' => ['CAMBIAR@camcasoluciones.com.ar'],
   ],
 
+  // IPs del proxy/CDN (hcdn) que está delante del sitio. SÓLO si la conexión
+  // viene de una de estas se le cree a X-Forwarded-For para saber la IP real;
+  // si no, cualquiera la falsifica y esquiva los límites por IP. Vacío = se usa
+  // la IP de la conexión. Se completa con lo que diga el preflight (H1).
+  'red' => [
+    'proxies' => [],
+  ],
+
   // Dirección pública del sitio: es la que va en el QR de cada remito (F2.4).
   'sitio' => [
     'url_publica' => 'https://camcasoluciones.com.ar',

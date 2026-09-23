@@ -83,6 +83,23 @@ final class Remito
             );
         }
 
+        // Un R28 emitido antes de una reapertura dice lo del cierre anterior:
+        // combinado con la conformidad del cierre nuevo daría un remito con
+        // dos rondas distintas adentro. Se compara lo que el R28 congeló con
+        // lo que la parada dice hoy, en los campos que el remito usa.
+        // Con el MISMO esquema con que se emitió el R28, para comparar peras con peras.
+        $hoy = Formulario::derivar($r28['esquema'], Formulario::contexto($paradaId))['valores'];
+        foreach (['resultado', 'cantidad_real', 'cierre'] as $campo) {
+            if (($r28['valores'][$campo] ?? null) !== ($hoy[$campo] ?? null)) {
+                throw new ErrorConflicto(
+                    "El R28 {$r28['numero']} es de antes del último cierre de la parada (" .
+                    "$campo: «" . ($r28['valores'][$campo] ?? '—') . '» contra «' . ($hoy[$campo] ?? '—') . '» hoy). ' .
+                    'Hay que anularlo y emitir el remito de nuevo, que emite el R28 que corresponde.',
+                    'R28_DESACTUALIZADO'
+                );
+            }
+        }
+
         $datos = self::derivar($paradaId, $r28);
 
         $json = Hash::canonical($datos);
@@ -108,6 +125,15 @@ final class Remito
             $res = Db::txReintentable(static function () use ($serie, $paradaId, $ctx, $r28, $json, $sha, $emisor, $usuarioId, $clave, $datos): array {
                 // El número adentro de la transacción: si la inserción falla,
                 // se lleva el número con ella y no queda hueco.
+                // Se vuelve a mirar el circuito CON la fila bloqueada: el
+                // chequeo de arriba es sin bloqueo, y alguien pudo devolver el
+                // trabajo a «ejecutado» entre medio. Mover() bloquea la misma
+                // fila, así que los dos no pueden pasar a la vez.
+                $flujo = Db::col('SELECT flujo FROM parada_ejecucion WHERE id = :p FOR UPDATE', [':p' => $paradaId]);
+                if ($flujo !== 'verificado') {
+                    throw new ErrorConflicto("El trabajo dejó de estar verificado mientras se emitía (ahora: $flujo).", 'SIN_VERIFICAR');
+                }
+
                 $seq = Numerador::siguiente(self::TIPO_NUMERADOR, $serie);
                 $numero = Numerador::formato(self::TIPO_NUMERADOR, $serie, $seq);
 
@@ -291,7 +317,15 @@ final class Remito
 
         $firma = null;
         if ($c['firma_uuid'] !== null) {
-            $ev = Db::una('SELECT uuid, sha256, completa FROM evidencia WHERE uuid = :u', [':u' => $c['firma_uuid']]);
+            $ev = Db::una('SELECT uuid, sha256, completa, tipo, parada_id FROM evidencia WHERE uuid = :u', [':u' => $c['firma_uuid']]);
+            // La firma tiene que ser una FIRMA, y de ESTA parada. Si no, un
+            // chofer podía reusar la firma que un cliente le dio en otro sitio.
+            if ($ev !== null && (int) $ev['completa'] === 1 && ($ev['tipo'] !== 'firma' || (int) $ev['parada_id'] !== $paradaId)) {
+                throw new ErrorConflicto(
+                    'La firma que acompaña la conformidad no es de esta parada. No se emite un remito conformado con una firma ajena.',
+                    'FIRMA_AJENA'
+                );
+            }
             if ($ev === null || (int) $ev['completa'] !== 1) {
                 throw new ErrorConflicto(
                     'La firma del cliente todavía no terminó de llegar desde el teléfono. ' .
@@ -458,6 +492,16 @@ final class Remito
         }
 
         Db::txReintentable(static function () use ($remitoId, $usuarioId, $motivo): void {
+            // Con la parada bloqueada, se vuelve a mirar el circuito: sin esto,
+            // certificar y anular a la vez dejaban un trabajo certificado con
+            // su remito anulado. Mover() bloquea la misma fila.
+            $flujo = Db::col(
+                'SELECT pe.flujo FROM parada_ejecucion pe JOIN remito r ON r.parada_id = pe.id WHERE r.id = :id FOR UPDATE',
+                [':id' => $remitoId]
+            );
+            if (in_array($flujo, ['certificado', 'facturable', 'facturado'], true)) {
+                throw new ErrorConflicto("El trabajo quedó $flujo mientras se anulaba: ya no se anula con un botón.", 'REMITO_CERTIFICADO');
+            }
             $st = Db::q(
                 "UPDATE remito
                     SET estado = 'anulado', anulado_utc = :t, anulado_por = :u,

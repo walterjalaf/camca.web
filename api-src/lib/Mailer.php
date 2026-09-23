@@ -29,6 +29,11 @@ final class Mailer
         // $para: otro destinatario que el de las consultas del sitio (el ancla
         // diaria va a quien custodia, no a la casilla comercial).
         $destino = $para ?? ($cfg['destino'] ?? 'camcadistribuciones@gmail.com');
+        // Va a las cabeceras y al RCPT TO: un salto de línea ahí inyecta
+        // cabeceras. Hoy sale de la configuración; mañana podría no.
+        if (!filter_var($destino, FILTER_VALIDATE_EMAIL)) {
+            throw new RuntimeException('Destinatario de mail inválido.');
+        }
 
         $cabeceras = [
             'Date: ' . date('r'),

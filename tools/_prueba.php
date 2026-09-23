@@ -273,6 +273,9 @@ PHP);
             self::$tuberias, null, $env
         );
         $url = 'http://127.0.0.1:' . $puerto;
+        // Si la prueba muere a mitad (un error fatal), el servidor no puede
+        // quedar vivo: hereda la salida y deja colgado a quien la esté leyendo.
+        register_shutdown_function([self::class, 'apagar']);
         for ($i = 0; $i < 60; $i++) {
             usleep(150000);
             $r = @file_get_contents($url . '/api/v1/health?token=h');
@@ -303,11 +306,11 @@ PHP);
      * Un pedido HTTP de verdad. Devuelve estado, cabeceras, cuerpo crudo y el
      * JSON decodificado si lo es.
      */
-    public static function http(string $metodo, string $ruta, ?array $json = null, ?string $token = null): array
+    public static function http(string $metodo, string $ruta, ?array $json = null, ?string $token = null, array $extra = []): array
     {
         $url = self::servidor() . $ruta;
         $ch = curl_init($url);
-        $cab = ['Accept: application/json'];
+        $cab = array_merge(['Accept: application/json'], $extra);
         if ($token !== null) $cab[] = 'Authorization: Bearer ' . $token;
         if ($json !== null) $cab[] = 'Content-Type: application/json';
         $cabeceras = [];
