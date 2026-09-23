@@ -135,7 +135,7 @@ function pintarJornadas(d) {
         // lista de alertas, abajo: se leía después de haber decidido que la
         // jornada estaba bien.
         (j.evidencias.incompletas > 0
-          ? '<div class="cifra"><b style="color:#7a4d0c">' + j.evidencias.incompletas +
+          ? '<div class="cifra cifra--aviso"><b>' + j.evidencias.incompletas +
             '</b><span>sin subir</span></div>'
           : '') +
       '</div>' +

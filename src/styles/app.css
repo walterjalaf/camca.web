@@ -54,6 +54,11 @@
   --app-txt-2: #4a5852;           /* 7,48 blanco / 6,86 papel            */
   --app-txt-3: #5d6b63;           /* 5,60 / 5,14 — SOLO de 16px en mas   */
   --app-txt-inv: #ffffff;         /* 12,61 sobre --ink                   */
+  /* Estados sobre la barra oscura (--ink) */
+  --app-inv-ok: #8de0c8;
+  --app-inv-aviso: #f0c069;
+  --app-inv-info: #9ec9ff;
+  --app-inv-error: #ff9e95;
 
   /* ---------- Estados: superficie / borde / tinta ----------
      La terna completa mata los 16 hex sueltos repetidos en tres archivos:
@@ -92,6 +97,9 @@
   --dato-no-hecho: #7a6a58;                /* 3,36 contra el riel vacio   */
   --dato-pendiente: #d5cfc2;               /* riel vacio; nunca texto     */
   --dato-pendiente-linea: #9c9280;         /* 3,07 sobre blanco           */
+  /* Segundo tono del rayado de "sin subir" y "con motivo" */
+  --dato-rayado-ok: #a8d6c0;
+  --dato-rayado-no: #d8cdbc;
 
   --dato-decision: var(--app-marca-fuerte);
   --dato-bloqueo: var(--app-error-borde);
@@ -210,7 +218,7 @@ a { color: var(--app-acento); }
 /* ---- Barra superior ---- */
 .app-barra {
   background: var(--app-barra);
-  color: #fff;
+  color: var(--app-txt-inv);
   padding: 10px 14px;
   position: sticky;
   top: 0;
@@ -238,7 +246,7 @@ a { color: var(--app-acento); }
   flex: 1;
   min-width: 0;
 }
-.app-barra .app-logo { flex-shrink: 0; color: #fff; }
+.app-barra .app-logo { flex-shrink: 0; color: var(--app-txt-inv); }
 
 /* ---- Estado de conexion ---- */
 /* Nunca dice "conectado" cuando no lo sabe: mentirle al chofer sobre si su
@@ -247,10 +255,8 @@ a { color: var(--app-acento); }
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 12.5px;
+  font-weight: 600;
   padding: 4px 8px;
   border-radius: 99px;
   background: rgba(255, 255, 255, 0.12);
@@ -262,10 +268,10 @@ a { color: var(--app-acento); }
   background: currentColor;
   flex-shrink: 0;
 }
-.app-estado[data-estado="en-linea"]  { color: #8de0c8; }
-.app-estado[data-estado="sin-red"]   { color: #f0c069; }
-.app-estado[data-estado="enviando"]  { color: #9ec9ff; }
-.app-estado[data-estado="error"]     { color: #ff9e95; }
+.app-estado[data-estado="en-linea"]  { color: var(--app-inv-ok); }
+.app-estado[data-estado="sin-red"]   { color: var(--app-inv-aviso); }
+.app-estado[data-estado="enviando"]  { color: var(--app-inv-info); }
+.app-estado[data-estado="error"]     { color: var(--app-inv-error); }
 
 /* ---- Contenido ---- */
 .app-main { flex: 1; padding: var(--app-gap); display: grid; gap: var(--app-gap); align-content: start; }
@@ -311,14 +317,14 @@ a { color: var(--app-acento); }
   border-radius: var(--app-radio);
   background: var(--app-superficie);
   color: var(--app-acento-fuerte);
-  font-family: var(--font-display);
+  /* Inter, no la display: un boton se lee, no se mira. La display en
+     mayusculas convertia cada accion en un titulo y competia con ellos. */
+  font-family: var(--font-body);
   font-size: 16px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-weight: 600;
   cursor: pointer;
 }
-.app-btn--principal { background: var(--app-acento-fuerte); color: #fff; }
+.app-btn--principal { background: var(--app-acento-fuerte); color: var(--app-txt-inv); }
 .app-btn--peligro   { border-color: var(--app-error); color: var(--app-error); }
 .app-btn:disabled   { opacity: 0.45; cursor: default; }
 /* Feedback tactil real: con guantes el :hover no existe. */
@@ -327,11 +333,8 @@ a { color: var(--app-acento); }
 /* ---- Campos ---- */
 .app-campo { display: grid; gap: 6px; }
 .app-campo label {
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  font-size: 14px;
+  font-weight: 600;
   color: var(--app-texto-suave);
 }
 .app-campo input,
@@ -349,7 +352,7 @@ a { color: var(--app-acento); }
   font-size: 17px;
   font-family: inherit;
   color: var(--app-texto);
-  background: #fff;
+  background: var(--app-sup-1);
   /* Contorno de control, no separador: delimita un objetivo tactil. */
   border: 2px solid var(--app-borde-control);
   border-radius: var(--app-radio);
@@ -375,7 +378,7 @@ a { color: var(--app-acento); }
   width: 26px; height: 26px; flex-shrink: 0;
   border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
-  font-size: 15px; font-weight: 800; color: #fff;
+  font-size: 15px; font-weight: 800; color: var(--app-txt-inv);
 }
 .app-check[data-estado="ok"]       .app-check-icono { background: var(--app-ok); }
 .app-check[data-estado="pendiente"].app-check-icono,
@@ -392,8 +395,7 @@ a { color: var(--app-acento); }
   gap: 10px;
   align-items: flex-start;
   background: var(--app-neutro-sup);
-  border: 1px solid var(--app-borde);
-  border-left: 4px solid var(--dato-nosabe);
+  border: 1px solid var(--dato-nosabe);
   border-radius: var(--app-radio);
   padding: 12px 14px;
   font-size: 15px;
@@ -479,10 +481,8 @@ a { color: var(--app-acento); }
 }
 .tabla th {
   text-align: left;
-  font-family: var(--font-display);
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: .05em;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--app-texto-suave);
   border-bottom: 2px solid var(--app-linea);
   padding: 10px 12px;
@@ -528,14 +528,14 @@ a { color: var(--app-acento); }
    mismo ambar, el mismo borde y el mismo peso. Eso entrena a ignorar el
    ambar, y entonces el dia que aparece el que importa tampoco se lee.
 
-   El nivel esta en el filete de la izquierda, en el icono y en la palabra:
-   tres portadores, ninguno es el color solo. */
+   El nivel esta en el borde y el tinte, en el icono y en la palabra:
+   tres portadores, ninguno es el color solo. Sin filete lateral: un borde
+   grueso de un solo lado es la marca del panel generico. */
 .aviso {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  border: 1px solid var(--app-borde);
-  border-left: 4px solid var(--app-borde-control);
+  border: 1px solid var(--app-borde-control);
   border-radius: var(--app-radio);
   padding: 10px 12px;
   font-size: 14.5px;
@@ -549,22 +549,19 @@ a { color: var(--app-acento); }
    ambar a lo que se resuelve solo es lo que le devuelve autoridad al resto. */
 .aviso--proceso {
   background: var(--app-neutro-sup);
-  border-color: var(--app-borde);
-  border-left-color: var(--dato-nosabe);
+  border-color: var(--dato-nosabe);
   color: var(--app-neutro-txt);
 }
 /* Hace falta que decida una persona: la maquina no puede resolverlo. */
 .aviso--decision {
   background: var(--app-marca-sup);
-  border-color: var(--app-marca-fuerte);
-  border-left-color: var(--dato-decision);
+  border-color: var(--dato-decision);
   color: var(--app-marca-txt);
 }
 /* Impide cerrar el dia. */
 .aviso--bloqueo {
   background: var(--app-error-sup);
-  border-color: var(--app-error-borde);
-  border-left-color: var(--dato-bloqueo);
+  border-color: var(--dato-bloqueo);
   color: var(--app-error-txt);
 }
 
@@ -584,10 +581,10 @@ a { color: var(--app-acento); }
 .etiqueta,
 .sello {
   display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  letter-spacing: .06em;
-  text-transform: uppercase;
+  /* Inter con mayuscula inicial: "A mano", no "A MANO" en mono. El mono queda
+     para lo que es codigo de verdad (numeros de remito, horas). */
+  font-size: 12.5px;
+  font-weight: 600;
   padding: 3px 8px;
   border-radius: 99px;
   border: 1px solid transparent;
@@ -615,7 +612,7 @@ a { color: var(--app-acento); }
    que la corroboracion del celular. Hasta ahora las dos usaban la misma
    clase: pixel por pixel identicas. */
 .etiqueta--fuerte, .sello--fuerte {
-  background: var(--app-ok-solido); color: #fff; border-color: var(--app-ok-solido);
+  background: var(--app-ok-solido); color: var(--app-txt-inv); border-color: var(--app-ok-solido);
 }
 
 /* Terracota = "la maquina no puede resolver esto, decide una persona".
@@ -660,7 +657,7 @@ a { color: var(--app-acento); }
 .barra-seg--confirmada { background: var(--dato-hecho); }
 .barra-seg--sin-subir {
   background: repeating-linear-gradient(135deg,
-    var(--dato-sin-subir) 0 4px, #a8d6c0 4px 8px);
+    var(--dato-sin-subir) 0 4px, var(--dato-rayado-ok) 4px 8px);
 }
 /* El rayado del tramo "con motivo" es OBLIGATORIO, no decorativo:
    --dato-hecho y --dato-no-hecho dan 1,04:1 ENTRE SI. Adyacentes son el
@@ -668,7 +665,7 @@ a { color: var(--app-acento); }
    La textura es el canal que carga el significado cuando el color se cae. */
 .barra-seg--motivo {
   background: repeating-linear-gradient(45deg,
-    var(--dato-no-hecho) 0 4px, #d8cdbc 4px 8px);
+    var(--dato-no-hecho) 0 4px, var(--dato-rayado-no) 4px 8px);
 }
 
 /* La leyenda no es decorativa: es la que hace legible la barra sin color. */
@@ -689,8 +686,8 @@ a { color: var(--app-acento); }
   border: 1px solid rgba(0, 0, 0, .18);
 }
 .leyenda .m-confirmada { background: var(--dato-hecho); }
-.leyenda .m-sin-subir  { background: repeating-linear-gradient(135deg, var(--dato-sin-subir) 0 3px, #a8d6c0 3px 6px); }
-.leyenda .m-motivo     { background: repeating-linear-gradient(45deg, var(--dato-no-hecho) 0 3px, #d8cdbc 3px 6px); }
+.leyenda .m-sin-subir  { background: repeating-linear-gradient(135deg, var(--dato-sin-subir) 0 3px, var(--dato-rayado-ok) 3px 6px); }
+.leyenda .m-motivo     { background: repeating-linear-gradient(45deg, var(--dato-no-hecho) 0 3px, var(--dato-rayado-no) 3px 6px); }
 .leyenda .m-resta      { background: var(--dato-pendiente); border-color: var(--dato-pendiente-linea); }
 
 /* ============================================================
@@ -737,9 +734,9 @@ a { color: var(--app-acento); }
 
   /* En escritorio el hover SI existe y ayuda a saber que es clicable. */
   .app-btn { width: auto; min-width: 180px; transition: background .15s, color .15s; }
-  .app-btn:hover { background: var(--app-acento-fuerte); color: #fff; }
+  .app-btn:hover { background: var(--app-acento-fuerte); color: var(--app-txt-inv); }
   .app-btn--principal:hover { background: var(--brand); border-color: var(--brand); }
-  .app-btn--peligro:hover { background: var(--app-error); color: #fff; }
+  .app-btn--peligro:hover { background: var(--app-error); color: var(--app-txt-inv); }
   .app-btn--ancho { width: 100%; }
 
   /* Formularios: los campos dejan de ocupar el ancho completo de la pantalla,
@@ -769,7 +766,7 @@ a { color: var(--app-acento); }
   .dias { flex-wrap: wrap; overflow-x: visible; }
 
   /* El hover de fila solo existe donde hay mouse. */
-  .tabla tr:hover td { background: #fbfaf7; }
+  .tabla tr:hover td { background: var(--app-sup-2); }
 }
 
 @media (min-width: 1400px) {
@@ -819,7 +816,7 @@ a { color: var(--app-acento); }
 
 /* Cámara */
 .camara-marco {
-  position: relative; background: #0b1410; border-radius: var(--app-radio);
+  position: relative; background: var(--app-sup-lienzo); border-radius: var(--app-radio);
   overflow: hidden; aspect-ratio: 4/3;
 }
 .camara-marco video { width: 100%; height: 100%; object-fit: cover; }
@@ -833,7 +830,7 @@ a { color: var(--app-acento); }
 .miniatura img { width: 100%; height: 100%; object-fit: cover; }
 .miniatura button {
   position: absolute; top: 3px; right: 3px; width: 26px; height: 26px;
-  border: 0; border-radius: 50%; background: rgba(179,38,30,.92); color: #fff;
+  border: 0; border-radius: 50%; background: var(--app-error-solido); color: var(--app-txt-inv);
   font-size: 15px; line-height: 1; cursor: pointer;
 }
 
@@ -843,11 +840,11 @@ a { color: var(--app-acento); }
   padding: 18px; text-align: center; color: var(--app-texto-suave); font-size: 15px;
   cursor: pointer;
 }
-.soltar.encima { border-color: var(--app-acento); background: #eef7f2; color: var(--app-texto); }
+.soltar.encima { border-color: var(--app-acento); background: var(--app-ok-sup); color: var(--app-texto); }
 
 /* Firma */
 .firma-marco {
-  position: relative; background: #fff;
+  position: relative; background: var(--app-sup-1);
   border: 2px solid var(--app-borde-control); border-radius: var(--app-radio);
   height: 220px;
 }
@@ -864,8 +861,7 @@ a { color: var(--app-acento); }
 }
 .firma-pie {
   position: absolute; left: 24px; bottom: 18px; pointer-events: none;
-  font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em;
-  text-transform: uppercase; color: var(--app-texto-suave);
+  font-size: 13px; color: var(--app-texto-suave);
 }
 
 /* Motivos frecuentes: escribir en una camioneta con una mano es lo que hace
@@ -873,10 +869,10 @@ a { color: var(--app-acento); }
 .motivos-rapidos { display: flex; flex-wrap: wrap; gap: 8px; }
 .motivo-chip {
   min-height: 40px; padding: 8px 14px; border-radius: 99px;
-  border: 2px solid var(--app-borde-control); background: #fff; color: var(--app-texto);
+  border: 2px solid var(--app-borde-control); background: var(--app-sup-1); color: var(--app-texto);
   font-family: inherit; font-size: 14.5px; cursor: pointer;
 }
 .motivo-chip:hover { border-color: var(--app-acento); }
 .motivo-chip[aria-pressed="true"] {
-  background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff;
+  background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: var(--app-txt-inv);
 }

@@ -62,20 +62,20 @@ import BaseLayout from '@layouts/BaseLayout.astro';
 
   .verif-resultado { margin-top: var(--space-md); }
   .verif-veredicto {
-    border-left: 6px solid var(--camca-stone); background: #fff; border-radius: var(--radius-md);
-    padding: 18px 20px; box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+    border: 2px solid var(--camca-stone); background: var(--camca-white); border-radius: var(--radius-md);
+    padding: 18px 20px;
   }
   .verif-veredicto h2 { font-family: var(--font-display); font-size: clamp(24px, 4vw, 32px); line-height: 1.1; margin: 0; color: var(--ink); }
-  .verif-veredicto p { margin: 8px 0 0; color: rgba(26, 26, 26, .78); }
-  .verif-veredicto[data-nivel="certificado"] { border-left-color: var(--brand); }
-  .verif-veredicto[data-nivel="certificado"] h2 { color: #1f5c3a; }
+  .verif-veredicto p { margin: 8px 0 0; color: var(--soft); }
+  .verif-veredicto[data-nivel="certificado"] { border-color: var(--brand); }
+  .verif-veredicto[data-nivel="certificado"] h2 { color: var(--estado-ok-txt); }
   .verif-veredicto[data-nivel="anulado"],
   .verif-veredicto[data-nivel="firmado"],
-  .verif-veredicto[data-nivel="sin_firma"] { border-left-color: var(--gold); }
+  .verif-veredicto[data-nivel="sin_firma"] { border-color: var(--gold); background: var(--estado-aviso-sup); }
   .verif-veredicto[data-nivel="no_verifica"],
-  .verif-veredicto[data-nivel="no_existe"] { border-left-color: #8c241c; background: #fbf0ef; }
+  .verif-veredicto[data-nivel="no_existe"] { border-color: var(--estado-mal-txt); background: var(--estado-mal-sup); }
   .verif-veredicto[data-nivel="no_verifica"] h2,
-  .verif-veredicto[data-nivel="no_existe"] h2 { color: #8c241c; }
+  .verif-veredicto[data-nivel="no_existe"] h2 { color: var(--estado-mal-txt); }
 
   .verif-datos { width: 100%; border-collapse: collapse; margin-top: var(--space-sm); background: #fff; border-radius: var(--radius-md); }
   .verif-datos th, .verif-datos td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-dark); vertical-align: top; }
@@ -88,7 +88,7 @@ import BaseLayout from '@layouts/BaseLayout.astro';
   .verif-cripto dt { font-weight: 600; font-size: 13px; color: rgba(26, 26, 26, .65); margin-top: 10px; }
   .verif-cripto dd { margin: 2px 0 0; font: 12.5px/1.45 var(--font-mono); overflow-wrap: anywhere; color: var(--soft); }
   .verif-navegador { margin-top: 10px; font-weight: 600; }
-  .verif-navegador[data-ok="si"] { color: #1f5c3a; }
-  .verif-navegador[data-ok="no"] { color: #8c241c; }
-  .verif-nota { margin-top: var(--space-sm); color: rgba(26, 26, 26, .7); font-size: 15px; }
+  .verif-navegador[data-ok="si"] { color: var(--estado-ok-txt); }
+  .verif-navegador[data-ok="no"] { color: var(--estado-mal-txt); }
+  .verif-nota { margin-top: var(--space-sm); color: var(--texto-suave-claro); font-size: 15px; }
 </style>

@@ -13,6 +13,12 @@
   --paper: #F7F5F0;      /* Fondo claro neutral, cálido */
   --soft: #1A1A1A;       /* Texto largo sobre claro */
   --gold: #C97D4A;       /* Acento terracota — color de la cordillera de Calingasta */
+  /* Veredictos de estado (verificador público): tinta y superficie */
+  --estado-ok-txt: #1f5c3a;
+  --estado-mal-txt: #8c241c;
+  --estado-mal-sup: #fbf0ef;
+  --estado-aviso-sup: #fdf3e0;
+  --texto-suave-claro: rgba(26, 26, 26, .7);
 
   /* líneas (sobre oscuro / sobre claro) */
   --line: rgba(255, 255, 255, 0.12);

@@ -248,30 +248,30 @@ import AppLayout from '@layouts/AppLayout.astro';
      frecuentes. Con una mano y guantes, un radio de 16 px no se acierta. */
   .conf-opciones { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
   .conf-campo { margin-bottom: 10px; }
-  .conf-opcional { font-weight: 400; text-transform: none; }
+  .conf-opcional { font-weight: 400; }
   .conf-borrar { margin-top: 10px; }
 
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .dia-tab {
     flex-shrink: 0; min-height: 44px; padding: 10px 16px; border-radius: 99px;
-    border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto-suave);
-    font-family: var(--font-display); font-weight: 700; font-size: 14px; text-transform: uppercase;
+    border: 2px solid var(--app-linea); background: var(--app-sup-1); color: var(--app-texto-suave);
+    font-family: var(--font-body); font-weight: 600; font-size: 15px;
     cursor: pointer;
   }
-  .dia-tab[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
+  .dia-tab[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: var(--app-txt-inv); }
 
   .parada {
     background: var(--app-superficie); border: 1px solid var(--app-linea);
     border-radius: var(--app-radio); padding: 12px; margin-bottom: 10px;
     display: grid; grid-template-columns: 36px 1fr; gap: 10px; align-items: start;
   }
-  .parada[data-estado="ejecutada"]    { background: #eef7f2; border-color: #bfe0d0; }
-  .parada[data-estado="no_ejecutada"] { background: #fbf0ef; border-color: #e9c9c5; }
+  .parada[data-estado="ejecutada"]    { background: var(--app-ok-sup); border-color: var(--app-ok-borde); }
+  .parada[data-estado="no_ejecutada"] { background: var(--app-error-sup); border-color: var(--app-error-borde); }
 
   .parada-num {
     width: 36px; height: 36px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
     font-family: var(--font-display); font-weight: 800; font-size: 16px;
-    background: var(--app-acento-fuerte); color: #fff;
+    background: var(--app-acento-fuerte); color: var(--app-txt-inv);
   }
   .parada[data-estado="ejecutada"] .parada-num    { background: var(--app-ok); }
   .parada[data-estado="no_ejecutada"] .parada-num { background: var(--app-error); }

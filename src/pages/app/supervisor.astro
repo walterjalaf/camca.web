@@ -138,11 +138,10 @@ import AppLayout from '@layouts/AppLayout.astro';
   .pestanas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
   .pestana {
     min-height: 44px; padding: 10px 18px; border-radius: 99px;
-    border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto-suave);
-    font-family: var(--font-display); font-weight: 700; font-size: 14px;
-    text-transform: uppercase; letter-spacing: .03em; cursor: pointer;
+    border: 2px solid var(--app-linea); background: var(--app-sup-1); color: var(--app-texto-suave);
+    font-family: var(--font-body); font-weight: 600; font-size: 15px; cursor: pointer;
   }
-  .pestana[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
+  .pestana[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: var(--app-txt-inv); }
 
   .tarjeta-filtro { margin-bottom: 16px; }
   .filtro-fecha { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
@@ -156,18 +155,19 @@ import AppLayout from '@layouts/AppLayout.astro';
   .jornada-cifras { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0; }
   .cifra { min-width: 90px; }
   .cifra b { display: block; font-family: var(--font-display); font-size: 26px; line-height: 1; color: var(--app-acento-fuerte); }
-  .cifra span { font-size: 12.5px; color: var(--app-texto-suave); text-transform: uppercase; letter-spacing: .04em; }
+  .cifra span { font-size: 13.5px; color: var(--app-texto-suave); }
+  .cifra--aviso b { color: var(--app-aviso-txt); }
 
   .alertas { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
-  .alertas li { font-size: 14.5px; color: #7a5713; background: #fdf3e0; border: 1px solid #e6c98d; border-radius: 8px; padding: 8px 10px; }
+  .alertas li { font-size: 14.5px; color: var(--app-aviso-txt); background: var(--app-aviso-sup); border: 1px solid var(--app-aviso-borde); border-radius: var(--app-radio); padding: 8px 10px; }
 
-  /* Un desvío se lee de a uno: la fila entera lleva el filete del nivel a la
-     izquierda, que es el mismo vocabulario de los avisos de la app de campo. */
+  /* Un desvío se lee de a uno: el nivel va en el borde, el tinte, el sello y
+     el icono, el mismo vocabulario de los avisos de la app de campo. */
   .desvio { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start;
-            border-left: 4px solid var(--dato-nosabe); background: var(--app-sup-2);
+            border: 1px solid var(--dato-nosabe); background: var(--app-sup-2);
             border-radius: var(--app-radio); padding: 12px 14px; margin-bottom: 8px; }
-  .desvio[data-sev="alta"]  { border-left-color: var(--dato-bloqueo); background: var(--app-error-sup); }
-  .desvio[data-sev="media"] { border-left-color: var(--dato-decision); background: var(--app-marca-sup); }
+  .desvio[data-sev="alta"]  { border-color: var(--dato-bloqueo); background: var(--app-error-sup); }
+  .desvio[data-sev="media"] { border-color: var(--dato-decision); background: var(--app-marca-sup); }
   .desvio-cabeza { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
   .desvio-donde { font-size: 13.5px; color: var(--app-txt-2); }
   .desvio p { margin: 4px 0 0; font-size: 15px; }
