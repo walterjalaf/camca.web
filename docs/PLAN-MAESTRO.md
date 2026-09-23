@@ -138,17 +138,18 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 6 | — |
+| Fase 1 | 112 | 20 | — |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **106** | **15,1 %** → hito: **30 %** |
+| **Total** | **700** | **120** | **17,1 %** → hito: **30 %** |
 
 Pasos cerrados:
 
 | Paso | h | Commit | Verificación que lo respalda |
 |---|---|---|---|
 | F1.1 | 6 | `045aff2` | `npm run prueba:ui` en verde (50 comprobaciones, cero diálogos nativos en toda la corrida) + prueba negativa del guard `dialogo-nativo` |
+| F1.2 | 14 | (este commit) | `npm run prueba:formularios`: 31 comprobaciones contra MariaDB real — migra desde base vacía y sobre la de Fase 0, y una v2 del formulario no altera lo ya emitido |
 
 > Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya

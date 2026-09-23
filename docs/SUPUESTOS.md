@@ -1,0 +1,117 @@
+# Supuestos adoptados
+
+Cada vez que falta una decisión del cliente, el desarrollo **no se frena**
+(`PLAN-MAESTRO.md` §1.2): se adopta el supuesto por defecto, se implementa de
+forma **reversible** —configurable, nunca hardcodeado— y se anota acá.
+
+Este archivo es para que CAMCA pueda leer, en una sola página, qué se decidió
+en su nombre y qué cuesta cambiarlo. Si un supuesto resulta equivocado, la fila
+dice exactamente dónde tocar.
+
+El pendiente humano asociado a cada uno está en `PENDIENTES-HUMANOS.md`.
+
+---
+
+## S1 · Android o iPhone
+
+| | |
+|---|---|
+| **Falta decidir** | Qué teléfonos van a usar los choferes |
+| **Se asumió** | Los dos. Nada del diseño depende de Background Sync, que en iOS no existe |
+| **Por qué** | Es el supuesto que sobrevive a las dos respuestas. Al revés no: si se asumiera Android y aparecen iPhones, hay que rediseñar la sincronización oportunista, no ajustarla |
+| **Cómo se revierte** | No hace falta revertir nada si son Android; se puede *agregar* Background Sync como optimización sin sacar lo que ya está. Si son iPhone, lo que cambia no es código sino el procedimiento: avisar que la app hay que abrirla al menos una vez cada 7 días o Safari borra IndexedDB |
+| **Lo introduce** | Fase 0, pasos 11–13 |
+| **Riesgo residual** | La PWA instalada y la pestaña de Safari usan almacenamientos **distintos**: si un chofer arranca la jornada en el navegador y después instala el ícono, abre una app vacía. Por eso el aviso de instalar aparece **antes** de entrar |
+| **Humano** | H9 |
+
+## S2 · Cuántas unidades reportan GPS
+
+| | |
+|---|---|
+| **Falta decidir** | Cuántas de las unidades de la cuenta de Wialon reportan posición |
+| **Se asumió** | Entre 0 y N. Todo funciona sin ninguna |
+| **Por qué** | El rastro de flota es la red de seguridad ante un teléfono roto, no un requisito. Si se hubiera asumido que todas reportan, el día que una no lo haga la parada quedaría sin evidencia y nadie se enteraría |
+| **Cómo se revierte** | Nada que revertir: el conciliador degrada a *sólo teléfono* y **lo muestra**, en vez de simular una doble evidencia que no existe |
+| **Lo introduce** | Fase 0 paso 17; se completa en F1.5 |
+| **Humano** | H10 |
+
+## S3 · Razón social en los documentos
+
+| | |
+|---|---|
+| **Falta decidir** | Con qué razón social se emiten remitos y registros: CAMCA o FRAM |
+| **Se asumió** | **CAMCA S.A.S., CUIT 30-71792648-6** |
+| **Por qué** | Es la razón social del Presupuesto 2 y del ANR. FRAM aparece como nombre de las unidades en Wialon, pero el contrato dice CAMCA |
+| **Cómo se revierte** | Una clave en `camca_priv/config.php` (`emisor.razon_social`, `emisor.cuit`, `emisor.domicilio`). Cambiarla no toca documentos ya emitidos: cada registro guarda el emisor con el que se emitió |
+| **Lo introduce** | F1.2 (modelo), F1.7 (emisión) |
+
+## S4 · Contenido exacto de R23 y R28
+
+| | |
+|---|---|
+| **Falta decidir** | Qué campos lleva cada formulario y con qué nombres |
+| **Se asumió** | El esquema que sale del dataset real, **versionado**: R23 v1 y R28 v1 en `db/migraciones/0010_formularios.sql` |
+| **Por qué** | Es el supuesto más probable de estar equivocado —los formularios son de CAMCA, no nuestros— y por eso es el que más hace falta que sea reversible. Ver abajo |
+| **Cómo se revierte** | Se carga una **versión nueva** del formulario. Nunca se edita la vigente. Un registro ya emitido apunta a la versión con la que se emitió y guarda sus valores congelados, así que agregar, sacar o renombrar un campo **no altera nada de lo emitido**. Eso está probado en `tools/prueba_formularios.php` |
+| **Lo introduce** | F1.2 |
+| **Humano** | H12 |
+
+**Qué es cada uno, como se entendió:**
+
+- **R23 — orden de trabajo planificada.** Lo que se va a hacer: cliente, sitio,
+  servicio, cantidad, fecha y ruta. Se emite desde la jornada planificada, o
+  sea la noche anterior, cuando el cron la materializa.
+- **R28 — registro de ejecución.** Lo que efectivamente se hizo: cantidad real,
+  hora de arribo y cierre, origen de la evidencia, motivo si no se hizo, fotos
+  y firma. Se deriva de `parada_ejecucion`, pero **no se lee en vivo**: se
+  congela al emitir (ver S4bis).
+
+## S4bis · Un registro emitido es una foto, no una consulta
+
+| | |
+|---|---|
+| **Decisión de diseño** (no falta nada del cliente, pero conviene que esté escrita) | |
+| **Se decidió** | `registro.datos_json` guarda los **valores** al momento de emitir, no punteros a las tablas vivas |
+| **Por qué** | Si el R28 se armara leyendo `parada_ejecucion` cada vez que se abre, corregir una cantidad tres semanas después cambiaría, en silencio, un documento que el cliente ya firmó. Un registro que cambia solo no sirve como evidencia, y el Objetivo 2 se apoya entero sobre esto |
+| **Costo** | Los datos quedan duplicados. Es deliberado: es la diferencia entre un documento y una vista |
+
+## S5 · Generación de PDF
+
+| | |
+|---|---|
+| **Falta decidir** | Si hace falta PDF o alcanza con imprimir desde el navegador |
+| **Se asumió** | HTML con CSS de impresión como **fuente única**, y PDF con una librería PHP chica vendorizada (FPDF o equivalente con licencia compatible), sin Composer en producción |
+| **Por qué** | Hostinger compartido: no hay Composer ni binarios como `wkhtmltopdf`, y el preflight todavía no confirmó `disable_functions` |
+| **Cómo se revierte** | La fuente es el HTML. Cambiar de librería de PDF no cambia el documento |
+| **Lo introduce** | F1.7 |
+
+## S6 · Factura electrónica ante ARCA
+
+| | |
+|---|---|
+| **Falta decidir** | Si CAMCA quiere emitir factura electrónica desde la plataforma |
+| **Se asumió** | **Fuera de alcance.** Se entrega la propuesta de facturación aprobada y la exportación contable |
+| **Por qué** | El webservice WSFE necesita certificado fiscal, homologación y un ciclo de pruebas propio. No entra en las 700 h sin sacar otra cosa |
+| **Cómo se revierte** | La propuesta aprobada ya tiene todo lo que pide WSFE (CUIT, tipo de comprobante, alícuotas, importes en centavos enteros). Es agregar un emisor, no rehacer el motor |
+| **Lo introduce** | F3.5 |
+
+## S7 · Proveedor de teselas del mapa
+
+| | |
+|---|---|
+| **Falta decidir** | De dónde salen las teselas del mapa offline |
+| **Se asumió** | Teselas propias **del corredor real de las rutas** (buffer de ~2 km), servidas desde el propio hosting, con atribución OSM |
+| **Por qué** | El bulk download de OpenStreetMap viola su política de uso, y un PMTiles del Gran San Juan pesa 45+ MB y **ni siquiera cubre Calingasta** |
+| **Cómo se revierte** | El mapa está detrás de un selector y **la lista sigue siendo el modo por defecto** (R8). Si aparece un proveedor pago, se cambia el origen de las teselas y nada más |
+| **Lo introduce** | F1.8 |
+
+## S8 · Custodia de claves
+
+| | |
+|---|---|
+| **Falta decidir** | Quién guarda la clave privada del backup y la de firma |
+| **Se asumió** | Se generan con las herramientas de `tools/`; la custodia queda anotada como pendiente humano |
+| **Por qué** | Es lo único que no se puede resolver desde el código: la clave privada **nunca** puede pasar por el servidor, porque entonces quien se lleve el hosting se lleva las dos mitades |
+| **Cómo se revierte** | Mientras no haya backups hechos con ella, se puede generar otro par. Después no: perder la privada vuelve ilegibles todos los backups cifrados con ella, sin excepción |
+| **Lo introduce** | Fase 0 paso 18; F2.3 para la clave de firma |
+| **Humano** | H6 |
