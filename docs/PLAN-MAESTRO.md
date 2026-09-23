@@ -138,23 +138,47 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | **112** | **16,0 %** |
+| **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
 | **Total** | **700** | **212** | **30,3 %** → **hito cumplido** |
 
-Pasos cerrados:
+### Pasos cerrados
 
 | Paso | h | Commit | Verificación que lo respalda |
 |---|---|---|---|
-| F1.1 | 6 | `045aff2` | `npm run prueba:ui` en verde (50 comprobaciones, cero diálogos nativos en toda la corrida) + prueba negativa del guard `dialogo-nativo` |
-| F1.2 | 14 | `61e6f08` | `npm run prueba:formularios`: 31 comprobaciones contra MariaDB real — migra desde base vacía y sobre la de Fase 0, y una v2 del formulario no altera lo ya emitido |
-| F1.3 | 12 | `065b5ba` | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con el campo, la puerta de certificado cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
-| F1.4 | 6 | `aa89258` | `npm run prueba:numeracion`: 50 emisiones en 50 procesos concurrentes dan 50 numeros consecutivos y unicos; el detector de huecos encuentra uno fabricado a mano |> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
-| F1.5 | 16 | `ba6d242` | `npm run prueba:conciliacion`: 41 comprobaciones — el motor de permanencia del servidor, las cinco clases, que sin cobertura NO se inventa una contradiccion, coordenadas gemelas, e idempotencia sobre la ruta del lunes real |> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
-| F1.6 | 16 | `f9c2f43` | `npm run prueba:desvios`: una jornada sembrada con diez desvios conocidos da exactamente esos diez, y una jornada correcta da cero |> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
-| F1.7 | 12 | `33d5f24` | `npm run prueba:documento`: 39 comprobaciones — HTML A4 autocontenido y PDF valido, los dos desde el registro congelado; corregir la jornada y publicar una v2 del formulario deja los dos archivos identicos byte a byte |> obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
-| F1.8 | 16 | `8f3d95b` | `node tools/corredor_teselas.mjs` mide el corredor (1.815 teselas, 25 MB) y `npm run prueba:ui` comprueba el mapa: modo por defecto LISTA (R8), 13 marcas, cero pedidos a la red, y ninguna marca tapada por otra |> aviso, jerarquía de evidencia, iconos propios) sobre el que se montan las
-| F1.9 | 6 | `29ab4b1` | `npm run prueba:csp`: recorrida de las 13 paginas con CSP en enforce, cero violaciones y cero errores de JS; ademas comprueba que la politica no tenga los escapes que la vuelven adorno |> pantallas de la Fase 1.
-| F1.10 | 8 | (este commit) | `npm run aceptacion`: una jornada entera de punta a punta con servidor PHP, MariaDB y navegador reales. Encontro un bug que ninguna prueba anterior podia encontrar |
+| F1.1 | 6 | `045aff2` | `npm run prueba:ui` en verde: cero diálogos nativos en toda la corrida, más la prueba negativa del guard `dialogo-nativo` |
+| F1.2 | 14 | `61e6f08` | `npm run prueba:formularios`: 31 comprobaciones contra MariaDB real. Migra desde base vacía y sobre la de Fase 0, y una v2 del formulario no altera lo ya emitido |
+| F1.3 | 12 | `065b5ba` | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con lo que pasó en el campo, la puerta de «certificado» cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
+| F1.4 | 6 | `aa89258` | `npm run prueba:numeracion`: 50 emisiones en 50 procesos concurrentes dan 50 números consecutivos y únicos; el detector de huecos encuentra uno fabricado a mano |
+| F1.5 | 16 | `ba6d242` | `npm run prueba:conciliacion`: 41 comprobaciones. El motor de permanencia del servidor, las cinco clases, que sin cobertura NO se inventa una contradicción, coordenadas gemelas, e idempotencia sobre la ruta del lunes real |
+| F1.6 | 16 | `f9c2f43` | `npm run prueba:desvios`: una jornada sembrada con diez desvíos conocidos da exactamente esos diez, y una jornada correcta da cero |
+| F1.7 | 12 | `33d5f24` | `npm run prueba:documento`: 39 comprobaciones. HTML A4 autocontenido y PDF válido, los dos desde el registro congelado; corregir la jornada y publicar una v2 del formulario deja los dos archivos idénticos byte a byte |
+| F1.8 | 16 | `8f3d95b` | `node tools/corredor_teselas.mjs` mide el corredor (1.815 teselas, 25 MB) y `npm run prueba:ui` comprueba el mapa: modo por defecto LISTA (R8), cero pedidos a la red, ninguna marca tapada por otra |
+| F1.9 | 6 | `29ab4b1` | `npm run prueba:csp`: recorrida de las 13 páginas con CSP en enforce, cero violaciones y cero errores de JS; además comprueba que la política no tenga los escapes que la vuelven adorno |
+| F1.10 | 8 | `e8d2c22` | `npm run aceptacion`: una jornada entera de punta a punta con servidor PHP, MariaDB y navegador reales. Encontró un bug que ninguna prueba anterior podía encontrar |
+
+### Lo que las pruebas encontraron, que es la parte que justifica las horas
+
+| Paso | Qué apareció |
+|---|---|
+| F1.4 | **Dos deadlocks reales** bajo 50 emisiones concurrentes: `INSERT … ON DUPLICATE KEY UPDATE` sobre el contador, e `INSERT … SELECT` sobre una tabla vacía |
+| F1.5 | La ruta del lunes daba 8 paradas en doble evidencia con 7 detenciones del camión: el dataset tiene **paradas que comparten coordenada**, y la gemela sin marcar se estaba llevando evidencia ajena |
+| F1.6 | La parada atendida a las 23:30 está fuera de horario **y** fuera de secuencia: dos hechos distintos sobre la misma parada |
+| F1.7 | La nota de un campo se imprimía debajo de un «No», diciendo lo contrario de la respuesta, en un papel que ve el cliente |
+| F1.9 | `frame-src 'none'` **rompía el mapa de la página de contacto**. No se veía mirando la pantalla, sólo escuchando la consola |
+| F1.10 | El botón «Confirmar» quedaba muerto después de la primera parada: **un chofer podía cerrar exactamente una parada por sesión de app**, sin ningún aviso |
+
+> **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
+> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
+> estaba contabilizada. Pero es lo que habilita la regla §1.5 —`npm run
+> prueba:ui` obligatorio— y lo que deja el vocabulario visual (capa de roles,
+> tres niveles de aviso, jerarquía de evidencia, iconos propios) sobre el que
+> se montan todas las pantallas de la Fase 1.
+
+### Lo que falta para cerrar la fase
+
+1. **Revisión adversarial** de la Fase 1 (§1.9), y arreglar lo confirmado.
+2. Los pendientes humanos que siguen abiertos: `docs/PENDIENTES-HUMANOS.md`.
+3. **Nunca merge a `main` ni deploy sin el OK del usuario** (§1.4 y §1.7).
