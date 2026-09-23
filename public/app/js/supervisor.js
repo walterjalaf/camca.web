@@ -253,7 +253,76 @@ function pintarConsultas(d) {
 // ------------------------------------------------------------------
 // Pestañas
 // ------------------------------------------------------------------
-const cargadores = { jornadas: cargarJornadas, flota: cargarFlota, consultas: cargarConsultas };
+// ------------------------------------------------------------------
+// Desvíos: lo planificado contra lo ejecutado
+// ------------------------------------------------------------------
+async function cargarDesvios() {
+  $('desvios').innerHTML = '<p class="app-nota">Cargando…</p>';
+  const q = new URLSearchParams({ desde: $('dsv-desde').value, hasta: $('dsv-hasta').value });
+  if ($('dsv-tipo').value) q.set('tipo', $('dsv-tipo').value);
+  try {
+    const d = await api.pedir('/desvios?' + q.toString());
+    marcarConexion(true, 'conectado');
+    pintarDesvios(d);
+  } catch (e) {
+    error('desvios', e);
+  }
+}
+
+const SEVERIDAD = { alta: 'sello--mal', media: 'sello--aviso', baja: 'sello--gris' };
+
+function pintarDesvios(d) {
+  // El selector de tipos se llena con lo que dice el servidor: si mañana
+  // aparece un tipo nuevo, está acá sin tocar esta pantalla.
+  const sel = $('dsv-tipo');
+  if (sel.options.length === 1) {
+    for (const [clave, nombre] of Object.entries(d.tipos ?? {})) {
+      const o = document.createElement('option');
+      o.value = clave; o.textContent = nombre;
+      sel.appendChild(o);
+    }
+  }
+
+  const r = d.resumen;
+  const cabecera =
+    '<div class="app-tarjeta" style="margin-bottom:16px">' +
+      '<p class="app-titulo" style="margin:0">' +
+        r.total + (r.total === 1 ? ' desvío' : ' desvíos') + ' en ' +
+        fmt.plural(d.jornadas, 'jornada', 'jornadas') + '</p>' +
+      '<p class="app-nota">Sobre ' + fmt.plural(d.paradas, 'parada revisada', 'paradas revisadas') +
+        ', del ' + esc(d.desde) + ' al ' + esc(d.hasta) + '.</p>' +
+      '<ul class="conteos">' +
+        Object.entries(r.por_tipo).filter(([, n]) => n > 0).map(([t, n]) =>
+          '<li><b>' + n + '</b><span>' + esc(d.tipos[t] ?? t) + '</span></li>').join('') +
+      '</ul>' +
+    '</div>';
+
+  if (!d.desvios.length) {
+    $('desvios').innerHTML = cabecera +
+      '<div class="app-tarjeta"><p class="app-titulo">Sin desvíos</p>' +
+      '<p class="app-nota">En ese rango, lo ejecutado coincide con lo planificado.</p></div>';
+    return;
+  }
+
+  $('desvios').innerHTML = cabecera + '<div class="app-tarjeta">' +
+    d.desvios.map((x) =>
+      '<article class="desvio" data-sev="' + esc(x.severidad) + '">' +
+        '<span class="sello ' + (SEVERIDAD[x.severidad] ?? 'sello--gris') + '">' +
+          esc(d.tipos[x.tipo] ?? x.tipo) + '</span>' +
+        '<div>' +
+          '<div class="desvio-cabeza">' +
+            '<b>' + esc(x.sitio ?? x.ruta) + '</b>' +
+            '<span class="desvio-donde">' + esc(x.fecha) + ' · ' + esc(x.ruta) +
+              (x.orden ? ' · parada ' + x.orden : '') +
+              (x.cliente ? ' · ' + esc(x.cliente) : '') + '</span>' +
+          '</div>' +
+          '<p>' + esc(x.detalle) + '</p>' +
+        '</div>' +
+      '</article>').join('') +
+    '</div>';
+}
+
+const cargadores = { jornadas: cargarJornadas, flota: cargarFlota, desvios: cargarDesvios, consultas: cargarConsultas };
 const yaCargado = new Set();
 
 function mostrar(vista) {
@@ -285,6 +354,14 @@ function mostrar(vista) {
 
   $('fecha').value = fechaArt();
   $('fecha').addEventListener('change', cargarJornadas);
+
+  // La semana que termina hoy.
+  const hoy = fechaArt();
+  const hace6 = new Date(Date.parse(hoy + 'T12:00:00Z') - 6 * 86400000).toISOString().slice(0, 10);
+  $('dsv-desde').value = hace6;
+  $('dsv-hasta').value = hoy;
+  $('dsv-buscar').addEventListener('click', cargarDesvios);
+  $('dsv-tipo').addEventListener('change', cargarDesvios);
   $('btn-hoy').addEventListener('click', () => { $('fecha').value = fechaArt(); cargarJornadas(); });
 
   for (const b of document.querySelectorAll('.pestana')) {

@@ -44,4 +44,8 @@ return [
     'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
     'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],
     'GET /consultas'     => ['handler' => 'consultas', 'roles' => [Policy::SUPERVISOR]],
+    // Recorre hasta 92 días de paradas y lo calcula al vuelo: el límite es
+    // más bajo que el del resto a propósito.
+    'GET /desvios'       => ['handler' => 'desvios', 'roles' => [Policy::SUPERVISOR],
+                             'limite' => ['usuario' => [240, 3600]]],
 ];

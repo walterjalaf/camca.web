@@ -138,11 +138,11 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 54 | — |
+| Fase 1 | 112 | 70 | — |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **154** | **22,0 %** → hito: **30 %** |
+| **Total** | **700** | **170** | **24,3 %** → hito: **30 %** |
 
 Pasos cerrados:
 
@@ -152,8 +152,8 @@ Pasos cerrados:
 | F1.2 | 14 | `61e6f08` | `npm run prueba:formularios`: 31 comprobaciones contra MariaDB real — migra desde base vacía y sobre la de Fase 0, y una v2 del formulario no altera lo ya emitido |
 | F1.3 | 12 | `065b5ba` | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con el campo, la puerta de certificado cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
 | F1.4 | 6 | `aa89258` | `npm run prueba:numeracion`: 50 emisiones en 50 procesos concurrentes dan 50 numeros consecutivos y unicos; el detector de huecos encuentra uno fabricado a mano |> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
-| F1.5 | 16 | (este commit) | `npm run prueba:conciliacion`: 41 comprobaciones — el motor de permanencia del servidor, las cinco clases, que sin cobertura NO se inventa una contradiccion, coordenadas gemelas, e idempotencia sobre la ruta del lunes real |> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
-> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
+| F1.5 | 16 | `ba6d242` | `npm run prueba:conciliacion`: 41 comprobaciones — el motor de permanencia del servidor, las cinco clases, que sin cobertura NO se inventa una contradiccion, coordenadas gemelas, e idempotencia sobre la ruta del lunes real |> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
+| F1.6 | 16 | (este commit) | `npm run prueba:desvios`: una jornada sembrada con diez desvios conocidos da exactamente esos diez, y una jornada correcta da cero |> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
 > obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
 > aviso, jerarquía de evidencia, iconos propios) sobre el que se montan las
 > pantallas de la Fase 1.

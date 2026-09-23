@@ -22,6 +22,7 @@ import AppLayout from '@layouts/AppLayout.astro';
   <nav class="pestanas" id="pestanas">
     <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
     <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
+    <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
     <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
   </nav>
 
@@ -42,6 +43,31 @@ import AppLayout from '@layouts/AppLayout.astro';
   <!-- Flota -->
   <section data-panel="flota" hidden>
     <div id="flota"><p class="app-nota">Cargando…</p></div>
+  </section>
+
+  <!-- Desvíos: lo planificado contra lo ejecutado -->
+  <section data-panel="desvios" hidden>
+    <div class="app-tarjeta" style="margin-bottom:16px">
+      <!-- El rango por defecto es la semana y no el día: una ruta semanal se
+           mira por semana, y un desvío de un martes se entiende comparándolo
+           con el resto de la semana, no solo. -->
+      <div class="filtro-fecha">
+        <div class="app-campo">
+          <label for="dsv-desde">Desde</label>
+          <input id="dsv-desde" type="date" />
+        </div>
+        <div class="app-campo">
+          <label for="dsv-hasta">Hasta</label>
+          <input id="dsv-hasta" type="date" />
+        </div>
+        <div class="app-campo">
+          <label for="dsv-tipo">Tipo</label>
+          <select id="dsv-tipo"><option value="">Todos</option></select>
+        </div>
+        <button class="app-btn" id="dsv-buscar" type="button">Ver</button>
+      </div>
+    </div>
+    <div id="desvios"><p class="app-nota">Cargando…</p></div>
   </section>
 
   <!-- Consultas -->
@@ -78,6 +104,24 @@ import AppLayout from '@layouts/AppLayout.astro';
 
   .alertas { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
   .alertas li { font-size: 14.5px; color: #7a5713; background: #fdf3e0; border: 1px solid #e6c98d; border-radius: 8px; padding: 8px 10px; }
+
+  /* Un desvío se lee de a uno: la fila entera lleva el filete del nivel a la
+     izquierda, que es el mismo vocabulario de los avisos de la app de campo. */
+  .desvio { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: start;
+            border-left: 4px solid var(--dato-nosabe); background: var(--app-sup-2);
+            border-radius: var(--app-radio); padding: 12px 14px; margin-bottom: 8px; }
+  .desvio[data-sev="alta"]  { border-left-color: var(--dato-bloqueo); background: var(--app-error-sup); }
+  .desvio[data-sev="media"] { border-left-color: var(--dato-decision); background: var(--app-marca-sup); }
+  .desvio-cabeza { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+  .desvio-donde { font-size: 13.5px; color: var(--app-txt-2); }
+  .desvio p { margin: 4px 0 0; font-size: 15px; }
+
+  .conteos { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+  .conteos li { border: 1px solid var(--app-borde); border-radius: var(--app-radio);
+                padding: 8px 12px; min-width: 120px; background: var(--app-sup-1); }
+  .conteos b { display: block; font-family: var(--font-display); font-size: 22px; line-height: 1;
+               color: var(--app-acento-fuerte); font-variant-numeric: tabular-nums; }
+  .conteos span { font-size: 12.5px; color: var(--app-txt-2); }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }
