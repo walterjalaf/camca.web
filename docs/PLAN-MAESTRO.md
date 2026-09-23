@@ -139,10 +139,10 @@ Rama `plataforma-fase4`.
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
-| Fase 2 | 125 | 0 | — |
+| Fase 2 | 125 | 30 | 4,3 % |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **212** | **30,3 %** → **hito cumplido** |
+| **Total** | **700** | **242** | **34,6 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -158,6 +158,7 @@ Rama `plataforma-fase4`.
 | F1.8 | 16 | `8f3d95b` | `node tools/corredor_teselas.mjs` mide el corredor (1.815 teselas, 25 MB) y `npm run prueba:ui` comprueba el mapa: modo por defecto LISTA (R8), cero pedidos a la red, ninguna marca tapada por otra |
 | F1.9 | 6 | `29ab4b1` | `npm run prueba:csp`: recorrida de las 13 páginas con CSP en enforce, cero violaciones y cero errores de JS; además comprueba que la política no tenga los escapes que la vuelven adorno |
 | F1.10 | 8 | `e8d2c22` | `npm run aceptacion`: una jornada entera de punta a punta con servidor PHP, MariaDB y navegador reales. Encontró un bug que ninguna prueba anterior podía encontrar |
+| F2.1 | 30 | `d6c6ca3` | `npm run prueba:remito`: los 12 remitos de una jornada real del dataset coinciden con su R28 en 14 campos cada uno, todo por HTTP; corregir la jornada después deja el remito idéntico byte a byte. `npm run prueba:oficina`: verificar y emitir desde el panel en un navegador real |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -169,6 +170,9 @@ Rama `plataforma-fase4`.
 | F1.7 | La nota de un campo se imprimía debajo de un «No», diciendo lo contrario de la respuesta, en un papel que ve el cliente |
 | F1.9 | `frame-src 'none'` **rompía el mapa de la página de contacto**. No se veía mirando la pantalla, sólo escuchando la consola |
 | F1.10 | El botón «Confirmar» quedaba muerto después de la primera parada: **un chofer podía cerrar exactamente una parada por sesión de app**, sin ningún aviso |
+| F2.1 | **La prueba de F1.4 fallaba en 3 de cada 6 corridas.** `Hash::auditar` tomaba la cabeza de la cadena con `ORDER BY id DESC LIMIT 1 FOR UPDATE`, que bloquea el hueco del final del índice: deadlock entre escritores, sin reintento, y el documento quedaba emitido mientras el proceso informaba error. Arreglado con una fila cabeza por cadena (0016) |
+| F2.1 | El auditor de numeración sólo miraba la tabla `registro`: una serie nueva en otra tabla (los remitos) quedaba afuera sin que nadie lo notara |
+| F2.1 | `Trabajo::mover()` estaba probado pero **ningún handler lo llamaba**: la oficina no tenía cómo verificar un trabajo, y sin verificar no hay remito |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
