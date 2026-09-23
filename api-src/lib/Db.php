@@ -83,6 +83,39 @@ final class Db
         }
     }
 
+    /**
+     * Transacción que se reintenta si InnoDB la eligió como víctima.
+     *
+     * Un deadlock (1213) o un lock wait timeout (1205) NO son bugs: son la
+     * forma normal en que InnoDB resuelve dos transacciones que se pisan. El
+     * motor desarma una entera —incluido, por ejemplo, el número correlativo
+     * que se había tomado— y el remedio estándar es volver a intentar.
+     *
+     * Se usa SÓLO donde la operación es segura de repetir: la transacción
+     * revierte del todo, así que reintentar no duplica nada.
+     *
+     * Ojo: si ya hay una transacción abierta no se reintenta nada, porque el
+     * rollback no sería nuestro. En ese caso se propaga.
+     */
+    public static function txReintentable(callable $fn, int $intentos = 3): mixed
+    {
+        $pdo = self::pdo();
+        if ($pdo->inTransaction()) return $fn($pdo);
+
+        for ($i = 1; ; $i++) {
+            try {
+                return self::tx($fn);
+            } catch (PDOException $e) {
+                $codigo = (int) ($e->errorInfo[1] ?? 0);
+                if (($codigo !== 1213 && $codigo !== 1205) || $i >= $intentos) throw $e;
+                Log::aviso('tx_reintento', ['error' => $codigo, 'intento' => $i]);
+                // Espera corta y creciente con algo de ruido: si las dos
+                // transacciones esperaran lo mismo volverían a chocar.
+                usleep(random_int(20000, 60000) * $i);
+            }
+        }
+    }
+
     /** ¿La excepción es una violación de UNIQUE? Es la base de la idempotencia del sync. */
     public static function esDuplicado(PDOException $e): bool
     {

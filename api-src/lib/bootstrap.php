@@ -46,6 +46,10 @@ require_once __DIR__ . '/Sesion.php';
 require_once __DIR__ . '/Policy.php';
 require_once __DIR__ . '/Csrf.php';
 require_once __DIR__ . '/Hash.php';
+// Obj. 1: circuito del trabajo y documentos R23/R28.
+require_once __DIR__ . '/Trabajo.php';
+require_once __DIR__ . '/Numerador.php';
+require_once __DIR__ . '/Formulario.php';
 
 // Versión desplegada: la escribe el postbuild. El healthcheck del pipeline
 // compara este valor contra el sha del commit para saber si el deploy entró.

@@ -113,8 +113,12 @@ $ok($r['codigo'] === 0, 'el runner termina sin error', 'código ' . $r['codigo']
 if ($r['codigo'] !== 0) { echo $r['salida'] . PHP_EOL; }
 
 $pv = $conectar($BASE_VACIA);
+// La cuenta sale de los archivos y no de un numero escrito a mano: cada paso
+// nuevo de la Fase 1 agrega migraciones, y un test que hay que editar en cada
+// paso es un test que en algun paso nadie edita.
+$esperadas = count(glob($api . '/migraciones/*.sql'));
 $aplicadas = $pv->query('SELECT COUNT(*) FROM migracion WHERE terminada_utc IS NOT NULL')->fetchColumn();
-$ok((int) $aplicadas === 11, 'quedan las 11 migraciones aplicadas', (string) $aplicadas);
+$ok((int) $aplicadas === $esperadas, "quedan las $esperadas migraciones aplicadas", (string) $aplicadas);
 $tablas = $pv->query("SELECT COUNT(*) FROM information_schema.tables
                        WHERE table_schema = DATABASE() AND table_name IN
                        ('formulario_def','registro','registro_evidencia')")->fetchColumn();
@@ -165,6 +169,8 @@ require_once $api . '/lib/Sesion.php';
 // esta prueba no hay sesion: el usuario queda en null, que es correcto.
 require_once $api . '/lib/Policy.php';
 require_once $api . '/lib/Hash.php';
+require_once $api . '/lib/Trabajo.php';
+require_once $api . '/lib/Numerador.php';
 require_once $api . '/lib/Formulario.php';
 
 $titulo('3. Un R28 emitido congela lo que valía en ese momento');

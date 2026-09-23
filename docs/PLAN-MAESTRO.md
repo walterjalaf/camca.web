@@ -138,11 +138,11 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 32 | — |
+| Fase 1 | 112 | 38 | — |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **132** | **18,9 %** → hito: **30 %** |
+| **Total** | **700** | **138** | **19,7 %** → hito: **30 %** |
 
 Pasos cerrados:
 
@@ -150,8 +150,8 @@ Pasos cerrados:
 |---|---|---|---|
 | F1.1 | 6 | `045aff2` | `npm run prueba:ui` en verde (50 comprobaciones, cero diálogos nativos en toda la corrida) + prueba negativa del guard `dialogo-nativo` |
 | F1.2 | 14 | `61e6f08` | `npm run prueba:formularios`: 31 comprobaciones contra MariaDB real — migra desde base vacía y sobre la de Fase 0, y una v2 del formulario no altera lo ya emitido |
-| F1.3 | 12 | (este commit) | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con el campo, la puerta de certificado cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
-> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
+| F1.3 | 12 | `065b5ba` | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con el campo, la puerta de certificado cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
+| F1.4 | 6 | (este commit) | `npm run prueba:numeracion`: 50 emisiones en 50 procesos concurrentes dan 50 numeros consecutivos y unicos; el detector de huecos encuentra uno fabricado a mano |> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
 > contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
 > obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de

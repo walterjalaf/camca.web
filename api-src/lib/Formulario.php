@@ -298,23 +298,42 @@ final class Formulario
             'domicilio'    => Config::get('emisor.domicilio', 'Calingasta, San Juan'),
         ]);
 
+        $serie = (string) Config::get('numeracion.serie', 'A');
         $vivo = $estado === 'emitido' ? $tipo . '-' . $paradaId : null;
 
         try {
-            $id = Db::tx(static function () use ($tipo, $def, $ctx, $paradaId, $json, $sha, $emisor, $estado, $usuarioId, $vivo): int {
+            // Reintentable: emitir es seguro de repetir porque la transacción
+            // revierte entera, numero incluido. Bajo 50 emisiones simultaneas
+            // InnoDB elige victimas, y que un documento no salga porque dos
+            // personas apretaron a la vez seria un mal resultado.
+            $resultado = Db::txReintentable(static function () use ($tipo, $def, $ctx, $paradaId, $json, $sha, $emisor, $estado, $usuarioId, $vivo, $serie): array {
+                // El número se toma ACÁ ADENTRO, no antes: si la inserción
+                // falla, la transacción se lleva también el número y no queda
+                // el hueco que el numerador existe para evitar.
+                //
+                // Un borrador NO consume numeración: sirve para revisar, y un
+                // correlativo gastado en algo que después se descarta es
+                // exactamente un hueco que alguien tendría que explicar.
+                $seq = $estado === 'emitido' ? Numerador::siguiente($tipo, $serie) : null;
+                $numero = $seq === null ? null : Numerador::formato($tipo, $serie, $seq);
+
                 Db::q(
                     'INSERT INTO registro
-                        (tipo, formulario_id, serie, estado, jornada_id, parada_id, cliente_id, sitio_id,
+                        (tipo, formulario_id, numero, numero_seq, serie, estado,
+                         jornada_id, parada_id, cliente_id, sitio_id,
                          fecha, datos_json, datos_sha, emisor_json, emitido_utc, emitido_por,
                          unico_activo, creado_utc)
                      VALUES
-                        (:tipo, :form, :serie, :estado, :jornada, :parada, :cliente, :sitio,
+                        (:tipo, :form, :numero, :seq, :serie, :estado,
+                         :jornada, :parada, :cliente, :sitio,
                          :fecha, :datos, :sha, :emisor, :emitido, :por,
                          :vivo, UTC_TIMESTAMP())',
                     [
                         ':tipo'    => $tipo,
                         ':form'    => $def['id'],
-                        ':serie'   => 'A',
+                        ':numero'  => $numero,
+                        ':seq'     => $seq,
+                        ':serie'   => $serie,
                         ':estado'  => $estado,
                         ':jornada' => $ctx['jornada']['id'],
                         ':parada'  => $paradaId,
@@ -333,12 +352,25 @@ final class Formulario
 
                 // Las evidencias quedan anotadas por id Y por huella: si
                 // mañana alguien reemplaza un archivo, el registro lo delata.
-                Db::q(
-                    'INSERT IGNORE INTO registro_evidencia (registro_id, evidencia_id, sha256)
-                     SELECT :r, e.id, e.sha256 FROM evidencia e WHERE e.parada_id = :p AND e.completa = 1',
-                    [':r' => $nuevo, ':p' => $paradaId]
+                //
+                // Se lee primero y se inserta después, en vez de un
+                // INSERT ... SELECT. Un INSERT ... SELECT toma next-key locks
+                // sobre la tabla de origen, y cuando `evidencia` está vacía
+                // eso significa que las 50 emisiones simultáneas bloquean el
+                // MISMO hueco del índice y se matan entre ellas. Pasó de
+                // verdad: un deadlock en 1 de cada 50 emisiones concurrentes.
+                $evidencias = Db::todas(
+                    'SELECT id, sha256 FROM evidencia WHERE parada_id = :p AND completa = 1',
+                    [':p' => $paradaId]
                 );
-                return $nuevo;
+                foreach ($evidencias as $ev) {
+                    Db::q(
+                        'INSERT IGNORE INTO registro_evidencia (registro_id, evidencia_id, sha256)
+                         VALUES (:r, :e, :s)',
+                        [':r' => $nuevo, ':e' => (int) $ev['id'], ':s' => $ev['sha256']]
+                    );
+                }
+                return ['id' => $nuevo, 'numero' => $numero, 'seq' => $seq];
             });
         } catch (PDOException $e) {
             if (Db::esDuplicado($e)) {
@@ -356,8 +388,9 @@ final class Formulario
             throw $e;
         }
 
-        Hash::auditar('registro', $id, $estado === 'emitido' ? 'emitido' : 'borrador', [
+        Hash::auditar('registro', $resultado['id'], $estado === 'emitido' ? 'emitido' : 'borrador', [
             'tipo'       => $tipo,
+            'numero'     => $resultado['numero'],
             'formulario' => $def['tipo'] . ' v' . $def['version'],
             'parada'     => $paradaId,
             'sha'        => $sha,
@@ -365,8 +398,11 @@ final class Formulario
         ]);
 
         return [
-            'id'         => $id,
+            'id'         => $resultado['id'],
             'tipo'       => $tipo,
+            'numero'     => $resultado['numero'],
+            'numero_seq' => $resultado['seq'],
+            'serie'      => $serie,
             'estado'     => $estado,
             'formulario' => $def['tipo'] . ' v' . $def['version'],
             'sha'        => $sha,
