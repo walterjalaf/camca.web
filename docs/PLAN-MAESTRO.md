@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 35 | 15,6 % |
+| Fase 3 | 225 | 80 | 35,6 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **372** | **53,1 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **417** | **59,6 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -166,6 +166,7 @@ Rama `plataforma-fase4`.
 | F2.6 | 20 | `a1f7798` | `npm run aceptacion:obj2`: el día entero de un remito con teléfono offline, oficina y un tercer teléfono, contra servidor PHP, MariaDB y navegador reales. Queda en CI (job `integracion`) junto con todas las pruebas de base de las fases 1 y 2 |
 | F3.1 | 15 | `003f0d0` | `npm run prueba:clientes`: CUIT inválido rechazado (dígito verificador) y duplicado rechazado por la base; la fusión confirma sólo lo que se previsualizó, y deshacerla devuelve exactamente los sitios movidos y los datos heredados; los documentos emitidos no cambian. `npm run prueba:oficina`: lo mismo desde la pantalla |
 | F3.2 | 20 | `1eb7cf1` | `npm run prueba:tarifas`: el 31 de marzo (último día, inclusivo) vale la tarifa del trimestre y el 1 de abril la nueva; una que empieza el último día de otra se rechaza; sin tarifa se dice `SIN_TARIFA` en vez de cobrar cero; mínimo y adicionales exactos en centavos; de 8 procesos cargando la misma tarifa, uno solo la carga. `npm run prueba:oficina` §6b: cotizar, cargar, superposición y cierre desde la pantalla |
+| F3.3 | 45 | `08fa80c` | `npm run prueba:facturacion`: tres días reales de trabajo certificado de verdad (Ed25519, conformidad firmada); sólo entra lo certificado; Σ líneas = neto y total = neto + IVA al centavo; períodos que se pisan no comparten remitos; descartar devuelve exactamente esos remitos; lo del cliente fusionado entra en el que quedó; de 8 procesos a la vez uno solo arma la propuesta; 40 pasos al azar con las tres propiedades verificadas sobre toda la base después de cada uno; el verificador ve un centavo de más y una línea sin remito, y la base rechaza un total que no cierra. `npm run prueba:oficina` §6c: desde la pantalla |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -187,6 +188,7 @@ Rama `plataforma-fase4`.
 | F2.5 | La firma sola no alcanza: con la clave (que vive en el servidor) la historia se reescribe y se refirma entera y **el verificador sin ancla no encuentra nada**. La prueba lo demuestra y deja el ancla como la única defensa contra ese caso |
 | F2.6 | La aceptación del Objetivo 1 **no estaba en CI** aunque el plan decía que sí: ninguna prueba con base corría fuera de la máquina de desarrollo |
 | F3.2 | **El control «cero respuestas 500» nunca funcionó en Windows**: `php -S` ahí no anota el código de estado, así que contaba siempre cero. Pasado a los eventos `excepcion`/`fatal` del log de la API, apareció en el acto un 500 real (una interpolación `«$servicio»` que PHP leía como otra variable) |
+| F3.3 | Por F3.1 un remito conserva el cliente que tenía al emitirse. **Sin buscar las fusiones, el trabajo de un cliente fusionado no se le facturaba nunca a nadie**: no aparecía en la propuesta del que quedó, y al fusionado ya no se le puede armar una |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
