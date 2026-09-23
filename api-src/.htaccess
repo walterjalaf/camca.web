@@ -31,7 +31,15 @@ Options -Indexes -MultiViews
   # Va como CABECERA y no en un <meta>: frame-ancestors es una de las
   # directivas que el navegador IGNORA cuando viene por meta, y
   # X-Frame-Options no se puede expresar por meta en absoluto.
-  Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  # default-src 'none' cubre script-src, que es la directiva que importa en un
+  # endpoint que devuelve JSON. style-src va aparte y con 'unsafe-inline'
+  # porque GET /registro/{id}?formato=html sale por aca y lleva su <style>
+  # adentro: sin esta excepcion el R23/R28 se imprimia SIN NINGUN estilo —sin
+  # las medidas en centimetros, sin el A4, sin la marca de BORRADOR— que es
+  # justo lo contrario de lo que ese documento promete.
+  #
+  # Se afloja UNA directiva, no la politica. Los scripts siguen prohibidos.
+  Header always set Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
   Header always set X-Frame-Options "DENY"
 </IfModule>
 

@@ -12,9 +12,15 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  */
 final class Log
 {
+    // La redaccion decide por el NOMBRE de la clave, nunca por el contenido.
+    // Por eso hay que nombrar tambien las claves de texto libre donde se
+    // vuelca el mensaje crudo de una excepcion: un PDOException trae el SQL
+    // completo del statement, y un ErrorException puede traer el dato que
+    // disparo el warning —que puede venir de datos_json.
     private const SENSIBLES = [
         'pin', 'clave', 'password', 'token', 'secreto', 'device_secret',
         'firma', 'foto', 'dni', 'documento', 'mensaje', 'pepper', 'authorization',
+        'detalle', 'msg', 'error',
     ];
 
     private static function redactar(array $datos): array

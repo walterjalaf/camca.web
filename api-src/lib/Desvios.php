@@ -52,10 +52,17 @@ final class Desvios
      */
     public static function entre(string $desde, string $hasta, array $filtros = []): array
     {
+        // Se valida el CALENDARIO, no sólo la forma. '2026-13-45' pasa el
+        // regex y strtotime() devuelve false; si el que compara el rango usa
+        // esa resta, false - false da 0 y el tope de días se evade. Y la fecha
+        // inválida llega igual al BETWEEN.
         foreach ([$desde, $hasta] as $f) {
-            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $f)) {
-                throw new ErrorValidacion(['fecha' => 'Formato esperado AAAA-MM-DD.']);
+            if (!self::fechaValida($f)) {
+                throw new ErrorValidacion(['fecha' => 'Fecha inválida. Formato esperado AAAA-MM-DD.']);
             }
+        }
+        if ($desde > $hasta) {
+            throw new ErrorValidacion(['hasta' => 'La fecha de fin es anterior a la de inicio.']);
         }
 
         $where = ['j.fecha BETWEEN :desde AND :hasta'];
@@ -91,10 +98,22 @@ final class Desvios
             foreach (self::deParada($p) as $d) $desvios[] = $d;
         }
 
-        foreach ($porJornada as $j) {
-            $d = self::deJornada($j);
-            if ($d !== null) $desvios[] = $d;
+        // El kilometraje es de la RUTA ENTERA, no del cliente. En un informe
+        // filtrado por cliente, mostrar "+90 km" de una ruta que atiende a
+        // cinco clientes le carga a uno solo un desvío que no es suyo.
+        $filtradoPorCliente = isset($filtros['cliente_id']);
+        if (!$filtradoPorCliente) {
+            foreach ($porJornada as $j) {
+                $d = self::deJornada($j);
+                if ($d !== null) $desvios[] = $d;
+            }
         }
+
+        // Una jornada CERRADA sin una sola parada no aparecía en ningún lado:
+        // el JOIN con parada_ejecucion es interno, así que el día en que el
+        // cron de planificación falló era justamente el único invisible. Es el
+        // que más hay que mirar.
+        foreach (self::jornadasVacias($desde, $hasta, $filtros) as $d) $desvios[] = $d;
 
         // Fuera de orden: hace falta mirar la jornada entera, no una parada.
         foreach (self::fueraDeOrden($paradas) as $d) $desvios[] = $d;
@@ -113,6 +132,61 @@ final class Desvios
             'desvios'  => $desvios,
             'resumen'  => self::resumir($desvios),
         ];
+    }
+
+    /** ¿Es una fecha real del calendario y no sólo algo con forma de fecha? */
+    public static function fechaValida(mixed $f): bool
+    {
+        if (!is_string($f)) return false;
+        $d = DateTimeImmutable::createFromFormat('!Y-m-d', $f);
+        return $d !== false && $d->format('Y-m-d') === $f;
+    }
+
+    /**
+     * Jornadas cerradas sin ninguna parada.
+     *
+     * No salen de la consulta principal porque el JOIN es interno. Es el
+     * síntoma de que el cron de planificación no corrió, y hasta ahora el día
+     * quedaba fuera del informe en vez de encabezarlo.
+     */
+    private static function jornadasVacias(string $desde, string $hasta, array $filtros): array
+    {
+        if (isset($filtros['cliente_id'])) return [];   // no es de un cliente
+
+        $par = [':desde' => $desde, ':hasta' => $hasta];
+        $extra = '';
+        if (isset($filtros['ruta_id'])) { $extra = ' AND j.ruta_id = :ruta'; $par[':ruta'] = (int) $filtros['ruta_id']; }
+
+        $filas = Db::todas(
+            "SELECT j.id, j.fecha, j.estado, r.id AS ruta_id, r.nombre AS ruta, u.nombre AS chofer
+               FROM jornada j
+               JOIN ruta_plantilla r ON r.id = j.ruta_id
+          LEFT JOIN usuario u ON u.id = j.chofer_id
+              WHERE j.fecha BETWEEN :desde AND :hasta" . $extra . "
+                AND NOT EXISTS (SELECT 1 FROM parada_ejecucion pe WHERE pe.jornada_id = j.id)
+              ORDER BY j.fecha",
+            $par
+        );
+
+        return array_map(static fn($j) => [
+            'jornada_id' => (int) $j['id'],
+            'parada_id'  => null,
+            'fecha'      => (string) $j['fecha'],
+            'ruta_id'    => (int) $j['ruta_id'],
+            'ruta'       => (string) $j['ruta'],
+            'sitio_id'   => null,
+            'sitio'      => null,
+            'cliente_id' => null,
+            'cliente'    => null,
+            'chofer'     => $j['chofer'],
+            'orden'      => null,
+            'tipo'       => 'omitida',
+            'severidad'  => 'alta',
+            'detalle'    => 'La jornada existe pero NO tiene ninguna parada. ' .
+                            'Es lo que pasa cuando el cron de planificación no corrió: ' .
+                            'no hay plan contra el cual medir nada de ese día.',
+            'valores'    => ['estado' => $j['estado']],
+        ], $filas);
     }
 
     /** Desvíos que se ven mirando UNA parada. */
@@ -259,10 +333,42 @@ final class Desvios
         $salida = [];
         foreach ($porJornada as $lista) {
             usort($lista, static fn($a, $b) => strcmp((string) $a['arribo_utc'], (string) $b['arribo_utc']));
-            $maxOrdenVisto = 0;
-            foreach ($lista as $p) {
+
+            // CUÁNTAS HAY QUE SACAR PARA QUE QUEDE ORDENADA, no cuántos pares
+            // están desordenados.
+            //
+            // El criterio anterior —"su orden es menor que el máximo visto"—
+            // cubría bien la parada corrida al final y fallaba en el simétrico.
+            // Con la #12 hecha primero y después 1..11 en orden, marcaba ONCE
+            // desvíos, uno por cada parada que SÍ se hizo en orden, cada uno
+            // diciendo "se atendió después del 12". Once alertas falsas para
+            // un solo hecho.
+            //
+            // Lo correcto es la subsecuencia creciente más larga: las que no
+            // entran en ella son las que están fuera de lugar. Con 12 paradas
+            // el costo cuadrático es irrelevante.
+            $n = count($lista);
+            $largo = array_fill(0, $n, 1);
+            $previo = array_fill(0, $n, -1);
+            $mejorFin = 0;
+            for ($i = 1; $i < $n; $i++) {
+                for ($k = 0; $k < $i; $k++) {
+                    if ((int) $lista[$k]['orden'] < (int) $lista[$i]['orden'] && $largo[$k] + 1 > $largo[$i]) {
+                        $largo[$i] = $largo[$k] + 1;
+                        $previo[$i] = $k;
+                    }
+                }
+                if ($largo[$i] > $largo[$mejorFin]) $mejorFin = $i;
+            }
+            $enOrden = [];
+            for ($i = $mejorFin; $i >= 0; $i = $previo[$i]) {
+                $enOrden[$i] = true;
+                if ($previo[$i] === -1) break;
+            }
+
+            foreach ($lista as $idx => $p) {
                 $orden = (int) $p['orden'];
-                if ($orden < $maxOrdenVisto) {
+                if (!isset($enOrden[$idx])) {
                     $salida[] = [
                         'jornada_id' => (int) $p['jornada_id'],
                         'parada_id'  => (int) $p['id'],
@@ -280,11 +386,12 @@ final class Desvios
                         // cliente que pidió más tarde. Interesa en la suma del
                         // mes, no cada vez.
                         'severidad'  => 'baja',
-                        'detalle'    => 'Estaba en el lugar ' . $orden . ' de la hoja de ruta y se atendió después del ' . $maxOrdenVisto . '.',
-                        'valores'    => ['orden_plan' => $orden, 'despues_de' => $maxOrdenVisto],
+                        'detalle'    => 'Estaba en el lugar ' . $orden . ' de la hoja de ruta y se atendió ' .
+                                        ($idx === 0
+                                            ? 'primera, antes que todas las anteriores.'
+                                            : 'fuera de esa secuencia (' . ($idx + 1) . 'ª del día).'),
+                        'valores'    => ['orden_plan' => $orden, 'posicion_real' => $idx + 1],
                     ];
-                } else {
-                    $maxOrdenVisto = $orden;
                 }
             }
         }

@@ -212,7 +212,76 @@ try { Desvios::entre('21-09-2026', '2026-09-21'); } catch (Throwable $x) { $e = 
 $ok($e instanceof ErrorValidacion, 'una fecha mal escrita se rechaza', $e === null ? 'pasó' : get_class($e));
 
 // ===========================================================================
+$titulo('6b. Una parada adelantada no ensucia a todas las demás');
+
+// El criterio anterior —"su orden es menor que el maximo visto"— cubria la
+// parada corrida al final y fallaba en el simetrico: con la ultima hecha
+// PRIMERO y despues el resto en orden, marcaba una por cada parada que SI se
+// hizo en orden. Diez alertas falsas para un solo hecho.
+Db::q("INSERT INTO jornada (id, fecha, ruta_id, chofer_id, estado, abierta_utc, cerrada_utc, creado_utc)
+       VALUES (901, '2026-09-28', :r, 900, 'cerrada', '2026-09-28 12:00:00', '2026-09-28 20:00:00', UTC_TIMESTAMP())",
+      [':r' => (int) $ruta['id']]);
+$T2 = strtotime('2026-09-28 12:00:00 UTC');
+// Llegadas: primero la #10, despues 1..9 en orden.
+$secuencia = array_merge([10], range(1, 9));
+foreach ($secuencia as $k => $orden) {
+    Db::q("INSERT INTO parada_ejecucion
+             (id, jornada_id, sitio_id, orden, cantidad_plan, cantidad_real, estado, origen, arribo_utc, cierre_utc, conciliacion)
+           VALUES (:id, 901, :s, :o, 2, 2, 'ejecutada', 'telefono', :a, :a2, 'doble')",
+          [':id' => 8900 + $orden, ':s' => 800 + $orden, ':o' => $orden,
+           ':a' => gmdate('Y-m-d H:i:s', $T2 + $k * 600),
+           ':a2' => gmdate('Y-m-d H:i:s', $T2 + $k * 600)]);
+}
+$rOrden = Desvios::entre('2026-09-28', '2026-09-28');
+$fuera = array_values(array_filter($rOrden['desvios'], static fn($d) => $d['tipo'] === 'fuera_de_orden'));
+$ok(count($fuera) === 1, 'una sola parada fuera de orden, no diez', count($fuera) . ' desvios');
+$ok(($fuera[0]['orden'] ?? 0) === 10, 'y es la que efectivamente se adelantó', (string) ($fuera[0]['orden'] ?? 0));
+
+// ===========================================================================
+$titulo('6c. El km de la ruta no se le carga a un cliente');
+
+Db::q("UPDATE jornada SET km_odo = :km, km_fuente = 'odometro' WHERE id = 901",
+      [':km' => (float) $ruta['km_estimado'] * 1.8]);
+$sinFiltro = Desvios::entre('2026-09-28', '2026-09-28');
+$ok($sinFiltro['resumen']['por_tipo']['km'] === 1, 'sin filtro, el desvio de km aparece');
+
+$cli = Db::col('SELECT cliente_id FROM sitio WHERE cliente_id IS NOT NULL LIMIT 1');
+if ($cli !== null) {
+    $conFiltro = Desvios::entre('2026-09-28', '2026-09-28', ['cliente_id' => (int) $cli]);
+    $ok($conFiltro['resumen']['por_tipo']['km'] === 0,
+        'filtrando por cliente NO: el kilometraje es de la ruta entera, no suyo',
+        (string) $conFiltro['resumen']['por_tipo']['km']);
+}
+
+// ===========================================================================
+$titulo('6d. La jornada sin una sola parada deja de ser invisible');
+
+// El JOIN con parada_ejecucion es interno, asi que el dia en que el cron de
+// planificacion fallo era justamente el unico que no aparecia en el informe.
+Db::q("INSERT INTO jornada (id, fecha, ruta_id, estado, creado_utc)
+       VALUES (902, '2026-09-29', :r, 'cerrada', UTC_TIMESTAMP())", [':r' => (int) $ruta['id']]);
+$rVacia = Desvios::entre('2026-09-29', '2026-09-29');
+$ok($rVacia['resumen']['total'] === 1, 'aparece como un desvio', (string) $rVacia['resumen']['total']);
+$ok($rVacia['desvios'][0]['severidad'] === 'alta', 'de severidad alta');
+$ok(str_contains($rVacia['desvios'][0]['detalle'], 'cron de planificación'),
+    'y dice cual es la causa probable', $rVacia['desvios'][0]['detalle']);
+
+// ===========================================================================
+$titulo('6e. Una fecha con forma de fecha pero inexistente se rechaza');
+
+foreach (['2026-13-45', '2026-02-30', '0000-00-00'] as $mala) {
+    $e = null;
+    try { Desvios::entre($mala, '2026-09-21'); } catch (Throwable $x) { $e = $x; }
+    $ok($e instanceof ErrorValidacion, "'$mala' se rechaza", $e === null ? 'PASO' : get_class($e));
+}
+$e = null;
+try { Desvios::entre('2026-09-30', '2026-09-01'); } catch (Throwable $x) { $e = $x; }
+$ok($e instanceof ErrorValidacion, 'y un rango al reves tambien');
+
+// ===========================================================================
 $titulo('7. Una jornada sin desvíos no inventa ninguno');
+Db::q("DELETE FROM parada_ejecucion WHERE jornada_id IN (901, 902)");
+Db::q("DELETE FROM jornada WHERE id IN (901, 902)");
 Db::q("UPDATE parada_ejecucion SET estado = 'ejecutada', cantidad_real = cantidad_plan,
          motivo = NULL, conciliacion = 'doble',
          arribo_utc = TIMESTAMP('2026-09-21', SEC_TO_TIME(43200 + orden * 1800)),

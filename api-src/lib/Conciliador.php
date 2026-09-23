@@ -39,8 +39,11 @@ final class Conciliador
      */
     private const HUECO_MAX_SEG = 300;
 
-    /** Fixes mínimos en la ventana para poder afirmar que NO estuvo. */
+    /** Fixes mínimos EN LA FRANJA DE LA PARADA para poder afirmar que NO estuvo. */
     private const COBERTURA_MIN_FIXES = 4;
+
+    /** Cuánto se mira antes y después de la marca del teléfono, en segundos. */
+    private const FRANJA_SEG = 15 * 60;
 
     /** Margen alrededor de la jornada para buscar posiciones. */
     private const MARGEN_SEG = 2 * 3600;
@@ -73,8 +76,8 @@ final class Conciliador
         $posiciones = $unidadId === null ? [] : self::posiciones($unidadId, $desde, $hasta);
 
         $paradas = Db::todas(
-            'SELECT pe.id, pe.orden, pe.estado, pe.origen, pe.motivo, pe.arribo_utc,
-                    s.lat, s.lon, s.radio_m, s.permanencia_seg, s.nombre AS sitio
+            'SELECT pe.id, pe.orden, pe.estado, pe.origen, pe.motivo, pe.arribo_utc, pe.ambiguo,
+                    s.lat, s.lon, s.radio_m, s.permanencia_seg, s.nombre AS sitio, s.cluster_id
                FROM parada_ejecucion pe
                JOIN sitio s ON s.id = pe.sitio_id
               WHERE pe.jornada_id = :j
@@ -99,13 +102,21 @@ final class Conciliador
         }
         $ambiguas = self::coordenadasDisputadas($paradas, $flotas);
 
-        // Sin cobertura no se puede afirmar que el camión NO estuvo, así que
-        // se calcula una vez para toda la jornada y se pasa a cada parada.
-        $hayCobertura = count($posiciones) >= self::COBERTURA_MIN_FIXES;
-
         foreach ($paradas as $p) {
             $id = (int) $p['id'];
-            $r = self::conciliarParada($p, $flotas[$id], $ambiguas[$id] ?? null, $hayCobertura);
+            // La cobertura se mide POR PARADA, en la franja de esa parada.
+            //
+            // Antes se medía sobre la jornada entera: con el poll cada dos
+            // minutos, cuatro fixes son ocho minutos de rastro en un día de
+            // doce horas. Una unidad que reportó de 9:00 a 9:10 y después se
+            // quedó sin señal daba "hay cobertura" para TODA la jornada, y
+            // las catorce paradas de la tarde salían como contradicción —con
+            // una distancia calculada sobre fixes de la mañana, a kilómetros
+            // de ahí— y como catorce desvíos de severidad alta.
+            $r = self::conciliarParada(
+                $p, $flotas[$id], $ambiguas[$id] ?? null,
+                self::cobertura($posiciones, $p)
+            );
             $conteo[$r['clase']]++;
             self::guardar($jornadaId, $p, $r);
         }
@@ -120,6 +131,33 @@ final class Conciliador
             // "todas sólo teléfono" sin que nadie sepa que faltó el GPS.
             'cobertura'  => count($posiciones) >= self::COBERTURA_MIN_FIXES,
         ];
+    }
+
+    /**
+     * ¿Hay rastro suficiente EN LA FRANJA DE ESTA PARADA para poder afirmar
+     * que el camión no estuvo?
+     *
+     * Sin esto, la ausencia de fixes en una franja se confunde con la ausencia
+     * del camión, que es exactamente lo que el encabezado de esta clase dice
+     * que no hay que hacer.
+     */
+    private static function cobertura(array $posiciones, array $p): bool
+    {
+        $ancla = $p['arribo_utc'] !== null ? strtotime((string) $p['arribo_utc'] . ' UTC') : null;
+        if ($ancla === null || $ancla === false) {
+            // Sin hora de referencia no se puede acotar la franja, así que no
+            // se afirma nada: se cae del lado conservador.
+            return false;
+        }
+        $desde = $ancla - self::FRANJA_SEG;
+        $hasta = $ancla + (int) $p['permanencia_seg'] + self::FRANJA_SEG;
+
+        $n = 0;
+        foreach ($posiciones as $q) {
+            if ($q['t'] >= $desde && $q['t'] <= $hasta) $n++;
+            if ($n >= self::COBERTURA_MIN_FIXES) return true;
+        }
+        return false;
     }
 
     /** Ventana de búsqueda: la jornada, con margen, o el día entero. */
@@ -171,11 +209,24 @@ final class Conciliador
      */
     public static function permanenciaFlota(array $posiciones, float $lat, float $lon, int $radioM, int $permanenciaSeg): array
     {
+        // Una permanencia de cero segundos convertiría una pasada de largo en
+        // un servicio: un único fix adentro del radio cumpliría. El esquema
+        // permite 0 porque la columna es SMALLINT UNSIGNED; acá se pone piso.
+        $permanenciaSeg = max(1, $permanenciaSeg);
+
         $dentroDesde = null;
         $ultimo = null;
-        $mejor = null;
         $minDistancia = null;
         $fixesDentro = 0;
+        $tramos = [];
+
+        $cerrar = static function () use (&$tramos, &$dentroDesde, &$ultimo, &$fixesDentro, $permanenciaSeg): void {
+            if ($dentroDesde === null || $ultimo === null) return;
+            $seg = $ultimo - $dentroDesde;
+            if ($seg >= $permanenciaSeg) {
+                $tramos[] = ['desde' => $dentroDesde, 'hasta' => $ultimo, 'segundos' => $seg, 'fixes' => $fixesDentro];
+            }
+        };
 
         foreach ($posiciones as $p) {
             $d = self::distancia($lat, $lon, $p['lat'], $p['lon']);
@@ -186,12 +237,7 @@ final class Conciliador
 
             if (!$dentro || $hueco) {
                 // Antes de descartar, se cierra lo que se venía acumulando.
-                if ($dentroDesde !== null && $ultimo !== null) {
-                    $seg = $ultimo - $dentroDesde;
-                    if ($seg >= $permanenciaSeg && ($mejor === null || $seg > $mejor['segundos'])) {
-                        $mejor = ['desde' => $dentroDesde, 'hasta' => $ultimo, 'segundos' => $seg, 'fixes' => $fixesDentro];
-                    }
-                }
+                $cerrar();
                 $dentroDesde = $dentro ? $p['t'] : null;
                 $fixesDentro = $dentro ? 1 : 0;
             } else {
@@ -201,14 +247,16 @@ final class Conciliador
 
             $ultimo = $p['t'];
         }
+        $cerrar();   // el último tramo, si quedó abierto
 
-        // El último tramo, si quedó abierto.
-        if ($dentroDesde !== null && $ultimo !== null) {
-            $seg = $ultimo - $dentroDesde;
-            if ($seg >= $permanenciaSeg && ($mejor === null || $seg > $mejor['segundos'])) {
-                $mejor = ['desde' => $dentroDesde, 'hasta' => $ultimo, 'segundos' => $seg, 'fixes' => $fixesDentro];
-            }
-        }
+        // El más largo es el que se devuelve como resumen, pero NO es
+        // necesariamente el de la visita: un camión estacionado cuarenta
+        // minutos en una playa de maniobras a menos de 50 m del sitio deja un
+        // tramo más largo que los doce minutos del servicio de la tarde. Quién
+        // elige cuál es la visita es conciliarParada(), que tiene la hora del
+        // teléfono; acá sólo se ordena.
+        $mejor = null;
+        foreach ($tramos as $t) if ($mejor === null || $t['segundos'] > $mejor['segundos']) $mejor = $t;
 
         return [
             'estuvo'       => $mejor !== null,
@@ -217,6 +265,9 @@ final class Conciliador
             'segundos'     => $mejor['segundos'] ?? null,
             'fixes'        => $mejor['fixes'] ?? 0,
             'min_distancia'=> $minDistancia === null ? null : (int) round($minDistancia),
+            // Todos los tramos que cumplen, no sólo el más largo: cuál es el
+            // de la visita lo decide quien tenga la hora del teléfono.
+            'tramos'       => $tramos,
         ];
     }
 
@@ -237,6 +288,26 @@ final class Conciliador
     {
         $salida = [];
         $n = count($paradas);
+
+        // Primero, la disputa que NO depende del rastro: dos paradas del mismo
+        // cluster en la misma jornada son indistinguibles para cualquier GPS,
+        // haya o no rastro de flota. Antes se exigía permanencia en las dos,
+        // así que con un vehículo sin unidad de GPS la ambigüedad
+        // desaparecía del circuito en vez de quedar marcada.
+        $porCluster = [];
+        foreach ($paradas as $p) {
+            if ($p['cluster_id'] === null) continue;
+            $porCluster[(int) $p['cluster_id']][] = $p;
+        }
+        foreach ($porCluster as $grupo) {
+            if (count($grupo) < 2) continue;
+            foreach ($grupo as $a) {
+                foreach ($grupo as $b) {
+                    if ((int) $a['id'] === (int) $b['id']) continue;
+                    $salida[(int) $a['id']]['con'][] = (string) $b['sitio'];
+                }
+            }
+        }
 
         for ($i = 0; $i < $n; $i++) {
             $a = $paradas[$i];
@@ -275,24 +346,57 @@ final class Conciliador
         $telefonoEstuvo = $p['origen'] === 'telefono' && $p['arribo_utc'] !== null;
         $telefonoDesde = $p['arribo_utc'] !== null ? strtotime((string) $p['arribo_utc'] . ' UTC') : null;
 
+        // EL TRAMO DE LA VISITA, no el más largo del día.
+        //
+        // Un camión estacionado cuarenta minutos en una playa de maniobras a
+        // menos de 50 m del sitio deja un tramo más largo que los doce minutos
+        // del servicio de la tarde. Devolver el más largo hacía que el R28
+        // dijera "arribo 08:00" con el celular marcando 15:00, y que la
+        // explicación de la clase «doble» rematara con "coinciden, con 21600 s
+        // de diferencia". Con la hora del teléfono se puede elegir bien.
+        if ($telefonoDesde !== null && !empty($f['tramos'])) {
+            $elegido = null;
+            foreach ($f['tramos'] as $t) {
+                $dist = $t['desde'] <= $telefonoDesde && $telefonoDesde <= $t['hasta']
+                    ? 0
+                    : min(abs($t['desde'] - $telefonoDesde), abs($t['hasta'] - $telefonoDesde));
+                if ($elegido === null || $dist < $elegido['dist']) $elegido = $t + ['dist' => $dist];
+            }
+            if ($elegido !== null) {
+                $f = array_merge($f, [
+                    'desde' => $elegido['desde'], 'hasta' => $elegido['hasta'],
+                    'segundos' => $elegido['segundos'], 'fixes' => $elegido['fixes'],
+                ]);
+            }
+        }
+
         $desfase = ($f['estuvo'] && $telefonoDesde !== null) ? $f['desde'] - $telefonoDesde : null;
 
         // La permanencia del camión está en disputa con otra parada de la
         // misma jornada: esa detención no se le puede atribuir a ésta sola.
-        // Si el celular la marcó, el celular desempata y vale como doble. Si
-        // no, esta parada NO tiene evidencia de flota propia, y decir lo
-        // contrario sería acreditarle el trabajo hecho en la de al lado.
+        //
+        // El celular desempata SÓLO si su propia marca no es ambigua. El motor
+        // del teléfono, ante dos paradas en el mismo punto, elige la de MENOR
+        // ORDEN y la tilda con ambiguo=1: tomar eso como desempate sería
+        // acreditarle doble evidencia al cliente equivocado a partir de un
+        // ordenamiento, que es exactamente lo que ambiguo=1 vino a avisar.
         $disputada = $disputa !== null && $disputa['con'] !== [];
-        if ($disputada && !$telefonoEstuvo) {
+        $marcaAmbigua = (int) ($p['ambiguo'] ?? 0) === 1;
+        $desempata = $telefonoEstuvo && !$marcaAmbigua;
+
+        if ($disputada && !$desempata) {
             $rivales = implode(' y ', array_unique($disputa['con']));
             return [
-                'clase' => $p['estado'] === 'no_ejecutada' ? 'sin_evidencia' : 'sin_evidencia',
+                'clase' => 'sin_evidencia',
                 'flota' => array_merge($f, ['estuvo' => false]),
-                'telefono_estuvo' => false,
+                'telefono_estuvo' => $telefonoEstuvo,
                 'telefono_desde'  => $telefonoDesde,
                 'desfase' => null,
                 'explicacion' => 'El camión estuvo en esta coordenada, pero la comparte con ' . $rivales .
-                    ': el GPS no las distingue y nadie marcó cuál se hizo.',
+                    ': el GPS no las distingue y ' .
+                    ($marcaAmbigua
+                        ? 'la marca del celular es la que el propio teléfono dejó como ambigua.'
+                        : 'nadie marcó cuál se hizo.'),
                 'radio_m' => $radio,
                 'permanencia_seg' => $permanencia,
                 'disputada' => true,
@@ -346,6 +450,19 @@ final class Conciliador
     private static function guardar(int $jornadaId, array $p, array $r): void
     {
         $f = $r['flota'];
+
+        // Si la flota NO cuenta para esta parada —el caso de la coordenada
+        // disputada— tampoco se guardan sus horas. Antes quedaba una fila con
+        // flota_estuvo=0 y flota_desde_utc cargado, y parada_ejecucion con
+        // arribo_flota_utc puesto en una parada declarada sin evidencia de
+        // flota: dos afirmaciones opuestas en la misma fila.
+        if (!$f['estuvo']) {
+            $f['desde'] = null;
+            $f['hasta'] = null;
+            $f['segundos'] = null;
+            $f['fixes'] = 0;
+        }
+
         $arriboFlota = $f['desde'] !== null ? gmdate('Y-m-d H:i:s', $f['desde']) : null;
 
         Db::q(

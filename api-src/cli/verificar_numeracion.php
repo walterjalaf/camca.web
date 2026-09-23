@@ -51,14 +51,26 @@ foreach ($series as $s) {
         ]);
     }
 
-    if (!$s['contador_coherente']) {
+    // El hueco de la COLA: números que el contador ya consumió y que no
+    // quedaron registrados. No están entre el mínimo y el máximo emitido, así
+    // que la detección de huecos no los ve; y con la comparación anterior
+    // (contador >= máximo) la serie se reportaba como sana.
+    if ($s['huecos_cola'] !== []) {
+        $problemas++;
+        Cli::decir($linea . ' — el contador está en ' . $s['contador'] . ' y el último emitido es ' .
+            $s['hasta'] . '. FALTAN: ' . implode(', ', array_slice($s['huecos_cola'], 0, 20)) .
+            '. Son números consumidos que no quedaron registrados.');
+        Log::error('numeracion_hueco_cola', [
+            'tipo' => $s['tipo'], 'serie' => $s['serie'], 'cuantos' => count($s['huecos_cola']),
+        ]);
+    } elseif (!$s['contador_coherente']) {
         $problemas++;
         Cli::decir($linea . ' — EL CONTADOR QUEDO ATRAS (' . var_export($s['contador'], true) .
             '). La próxima emisión repetiría número.');
         Log::error('numeracion_contador_atrasado', ['tipo' => $s['tipo'], 'serie' => $s['serie']]);
     }
 
-    if ($s['repetidos'] === 0 && $s['huecos'] === [] && $s['contador_coherente']) {
+    if ($s['repetidos'] === 0 && $s['huecos'] === [] && $s['huecos_cola'] === [] && $s['contador_coherente']) {
         Cli::decir($linea . ' — sin huecos ni repetidos.');
     }
 }

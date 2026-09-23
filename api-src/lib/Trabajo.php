@@ -58,6 +58,25 @@ final class Trabajo
      */
     private const EXIGEN_MOTIVO = ['reprogramado', 'anulado'];
 
+    /**
+     * Orden del circuito, para saber que es "ir para atras".
+     *
+     * Un retroceso es tan explicable como una anulacion: cuando el cliente
+     * discute la factura, un trabajo que entro y salio de verificacion sin una
+     * palabra no se puede defender. El docblock de EXIGEN_MOTIVO ya prometia
+     * "o lo mandan para atras" y la constante no lo cumplia.
+     */
+    private const ORDEN = [
+        'planificado' => 0, 'asignado' => 1, 'en_curso' => 2, 'ejecutado' => 3,
+        'verificado' => 4, 'certificado' => 5, 'facturable' => 6, 'facturado' => 7,
+    ];
+
+    private static function esRetroceso(string $desde, string $hacia): bool
+    {
+        return isset(self::ORDEN[$desde], self::ORDEN[$hacia])
+            && self::ORDEN[$hacia] < self::ORDEN[$desde];
+    }
+
     public static function estado(int $paradaId): string
     {
         $f = Db::col('SELECT flujo FROM parada_ejecucion WHERE id = :id', [':id' => $paradaId]);
@@ -73,8 +92,8 @@ final class Trabajo
     /**
      * Mueve un trabajo. Devuelve el estado nuevo.
      *
-     * @param array $opts  motivo, usuario_id, contexto, y 'retroceso' para
-     *                     permitir explícitamente un movimiento hacia atrás.
+     * @param array $opts  motivo (obligatorio para retroceder, reprogramar o
+     *                     anular), usuario_id y contexto.
      */
     public static function mover(int $paradaId, string $hacia, array $opts = []): array
     {
@@ -83,7 +102,7 @@ final class Trabajo
         }
 
         $p = Db::una(
-            'SELECT id, jornada_id, flujo, estado, motivo FROM parada_ejecucion WHERE id = :id',
+            'SELECT id, jornada_id, flujo, estado, motivo, conciliacion FROM parada_ejecucion WHERE id = :id',
             [':id' => $paradaId]
         );
         if ($p === null) throw new ErrorNoEncontrado('No existe esa parada.');
@@ -108,10 +127,15 @@ final class Trabajo
         }
 
         $motivo = trim((string) ($opts['motivo'] ?? ''));
-        if (in_array($hacia, self::EXIGEN_MOTIVO, true) && $motivo === '') {
+        $retrocede = self::esRetroceso($desde, $hacia);
+        if (($retrocede || in_array($hacia, self::EXIGEN_MOTIVO, true)) && $motivo === '') {
             throw new ErrorValidacion([
-                'motivo' => "Para pasar a '$hacia' hace falta decir por qué. " .
-                            'Sin eso, dentro de seis meses nadie puede explicar este trabajo.',
+                'motivo' => $retrocede
+                    ? "Volver de '$desde' a '$hacia' hace falta explicarlo. " .
+                      'Sin eso, dentro de seis meses nadie puede decir por qué este trabajo ' .
+                      'entró y salió de esa etapa.'
+                    : "Para pasar a '$hacia' hace falta decir por qué. " .
+                      'Sin eso, dentro de seis meses nadie puede explicar este trabajo.',
             ]);
         }
 
@@ -171,10 +195,22 @@ final class Trabajo
      */
     private static function verificarInvariantes(array $p, string $hacia): void
     {
-        if ($hacia === 'ejecutado' && $p['estado'] === 'planificada') {
+        // 'ejecutado' exige que el chofer la haya dado por HECHA.
+        //
+        // Antes esto sólo rechazaba 'planificada', y una parada cerrada como
+        // NO HECHA pasaba limpio: de ahí seguía a verificado, certificado,
+        // facturable y facturado sin tocar una sola barrera. Se terminaba
+        // facturando un baño que nunca se limpió, y el historial no mostraba
+        // ninguna excepción. El camino de una no ejecutada es reprogramarla o
+        // anularla, no darla por hecha.
+        if ($hacia === 'ejecutado' && $p['estado'] !== 'ejecutada') {
             throw new ErrorConflicto(
-                'Esta parada todavía no tiene resultado en el campo: no está ni hecha ni con motivo. ' .
-                'Un trabajo no se puede dar por ejecutado antes de que el chofer lo cierre.',
+                $p['estado'] === 'no_ejecutada'
+                    ? 'Esta parada está cerrada como NO HECHA' .
+                      ($p['motivo'] ? ' («' . mb_substr((string) $p['motivo'], 0, 80) . '»)' : '') .
+                      '. Un trabajo que no se hizo no se da por ejecutado: se reprograma o se anula.'
+                    : 'Esta parada todavía no tiene resultado en el campo: no está ni hecha ni con motivo. ' .
+                      'Un trabajo no se puede dar por ejecutado antes de que el chofer lo cierre.',
                 'SIN_RESULTADO_EN_CAMPO'
             );
         }
@@ -190,6 +226,29 @@ final class Trabajo
                     'Verificar un trabajo cuya evidencia todavía vive adentro de un teléfono ' .
                     'es exactamente lo que después aparece como faltante.',
                     'EVIDENCIA_INCOMPLETA'
+                );
+            }
+
+            // Y tiene que haber ALGO que respalde el trabajo.
+            //
+            // Contar sólo las evidencias incompletas daba cero cuando no hay
+            // NINGUNA evidencia, así que una parada sin fotos, sin firma y sin
+            // evidencia de posición se verificaba sola. Verificar es afirmar
+            // que el trabajo se hizo: si ni el rastro de flota, ni el GPS del
+            // celular, ni una foto lo respaldan, no hay nada que verificar.
+            $completas = (int) Db::col(
+                'SELECT COUNT(*) FROM evidencia WHERE parada_id = :p AND completa = 1',
+                [':p' => (int) $p['id']]
+            );
+            $conPosicion = in_array($p['conciliacion'] ?? 'pendiente',
+                ['doble', 'solo_flota', 'solo_telefono'], true);
+
+            if ($completas === 0 && !$conPosicion) {
+                throw new ErrorConflicto(
+                    'Esta parada no tiene nada que la respalde: ni fotos, ni firma, ni evidencia ' .
+                    'de posición de ninguna de las dos fuentes. Verificarla sería afirmar algo que ' .
+                    'nadie puede sostener si el cliente lo discute.',
+                    'SIN_RESPALDO'
                 );
             }
         }

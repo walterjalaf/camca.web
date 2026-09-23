@@ -167,7 +167,7 @@ $aud = Numerador::auditar();
 $ok(count($aud) === 1, 'hay una serie auditada', (string) count($aud));
 $ok($aud[0]['huecos'] === [] && $aud[0]['repetidos'] === 0,
     'sin huecos ni repetidos después de todo lo anterior');
-$ok($aud[0]['contador_coherente'] === true, 'y el contador va por delante del máximo emitido');
+$ok($aud[0]['contador_coherente'] === true, 'y el contador coincide exactamente con el máximo emitido');
 
 // Se fabrica un hueco a mano y el detector tiene que encontrarlo.
 Db::q('DELETE FROM registro_evidencia WHERE registro_id IN (SELECT id FROM registro WHERE numero_seq = 7)');
@@ -180,6 +180,22 @@ $texto = implode("\n", $sal2);
 $ok($cod2 === 0, 'el cron de verificación corre sin romper', 'código ' . $cod2);
 $ok(str_contains($texto, 'HUECOS') && str_contains($texto, '7'),
     'y lo reporta con el número concreto', trim(preg_replace('/\s+/', ' ', $texto)));
+
+// EL HUECO DE LA COLA. Numeros que el contador ya consumio y que no quedaron
+// registrados: no estan entre el minimo y el maximo, asi que la deteccion de
+// huecos no los ve, y con la comparacion anterior (contador >= maximo) la
+// serie se reportaba como SANA. Nadie podia explicar donde estaban.
+Db::q("UPDATE numerador SET ultimo = :n WHERE tipo = 'R28' AND serie = 'A'",
+      [':n' => (int) Db::col("SELECT MAX(numero_seq) FROM registro WHERE tipo = 'R28'") + 2]);
+$audCola = Numerador::auditar();
+$ok($audCola[0]['huecos_cola'] !== [], 'el hueco de la cola se detecta',
+    implode(',', $audCola[0]['huecos_cola']));
+$ok($audCola[0]['contador_coherente'] === false, 'y la serie deja de reportarse como sana');
+exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($api . '/cli/verificar_numeracion.php') . ' 2>&1', $sal3, $cod3);
+$ok(str_contains(implode("
+", $sal3), 'no quedaron registrados'),
+    'y el cron lo dice con los numeros concretos',
+    trim(preg_replace('/s+/', ' ', implode(' ', $sal3))));
 
 // Contador atrasado: la próxima emisión repetiría número.
 Db::q("UPDATE numerador SET ultimo = 3 WHERE tipo = 'R28' AND serie = 'A'");

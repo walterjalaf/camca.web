@@ -139,6 +139,9 @@ $ok($legales === 25, 'y el grafo declara ' . $legales . ' transiciones permitida
 // ===========================================================================
 $titulo('3. El camino feliz y su historial');
 $p = $nueva(9200, 'ejecutada', 'planificado');
+// Verificar exige que ALGO respalde el trabajo. Esta parada tiene doble
+// evidencia de posicion, que es el caso normal de una jornada bien hecha.
+Db::q("UPDATE parada_ejecucion SET conciliacion = 'doble' WHERE id = :p", [':p' => $p]);
 Trabajo::mover($p, 'asignado');
 Trabajo::mover($p, 'en_curso');
 Trabajo::mover($p, 'ejecutado');
@@ -207,6 +210,52 @@ $ok($e instanceof ErrorConflicto && $e->codigo === 'EVIDENCIA_INCOMPLETA',
 Db::q('UPDATE evidencia SET completa = 1 WHERE parada_id = :p', [':p' => $conEvidencia]);
 $r = Trabajo::mover($conEvidencia, 'verificado');
 $ok($r['hacia'] === 'verificado', 'y sí cuando la evidencia terminó de subir');
+
+// ===========================================================================
+$titulo('6b. Un trabajo que no se hizo no llega a facturarse');
+
+// Antes, una parada cerrada como NO HECHA pasaba limpio a 'ejecutado' —el
+// invariante solo miraba 'planificada'— y de ahi seguia hasta 'facturado' sin
+// tocar una sola barrera. Se facturaba un banio que nunca se limpio.
+$noHecha = $nueva(++$id, 'no_ejecutada', 'en_curso');
+Db::q("UPDATE parada_ejecucion SET motivo = 'Portón cerrado' WHERE id = :p", [':p' => $noHecha]);
+$e = null;
+try { Trabajo::mover($noHecha, 'ejecutado'); } catch (Throwable $x) { $e = $x; }
+$ok($e instanceof ErrorConflicto && $e->codigo === 'SIN_RESULTADO_EN_CAMPO',
+    'una parada cerrada como NO HECHA no se da por ejecutada',
+    $e === null ? 'PASO — se facturaria un banio que nunca se limpio' : $e->codigo);
+$ok($e !== null && str_contains($e->getMessage(), 'se reprograma o se anula'),
+    'y el mensaje dice cual es su camino');
+
+// Verificar sin NADA que lo respalde tampoco. Antes solo se contaban las
+// evidencias INCOMPLETAS, y sin ninguna evidencia eso da cero.
+$sinNada = $nueva(++$id, 'ejecutada', 'ejecutado');
+$e = null;
+try { Trabajo::mover($sinNada, 'verificado'); } catch (Throwable $x) { $e = $x; }
+$ok($e instanceof ErrorConflicto && $e->codigo === 'SIN_RESPALDO',
+    'no se verifica un trabajo sin fotos, sin firma y sin evidencia de posicion',
+    $e === null ? 'PASO' : $e->codigo);
+
+// Con evidencia de posicion si, que es el caso del chofer con el telefono en
+// el bolsillo y el rastro de flota respaldandolo.
+Db::q("UPDATE parada_ejecucion SET conciliacion = 'solo_flota' WHERE id = :p", [':p' => $sinNada]);
+$ok(Trabajo::mover($sinNada, 'verificado')['hacia'] === 'verificado',
+    'y si cuando el rastro de flota lo respalda');
+
+// ===========================================================================
+$titulo('6c. Un retroceso tambien hay que explicarlo');
+
+$rechazo = $nueva(++$id, 'ejecutada', 'verificado');
+$e = null;
+try { Trabajo::mover($rechazo, 'ejecutado'); } catch (Throwable $x) { $e = $x; }
+$ok($e instanceof ErrorValidacion,
+    'el rechazo del supervisor (verificado -> ejecutado) exige motivo',
+    $e === null ? 'PASO sin motivo' : get_class($e));
+$ok($e instanceof ErrorValidacion && str_contains((string) ($e->campos['motivo'] ?? ''), 'entró y salió'),
+    'y el mensaje dice por que hace falta',
+    $e instanceof ErrorValidacion ? mb_substr((string) ($e->campos['motivo'] ?? ''), 0, 50) : '');
+$ok(Trabajo::mover($rechazo, 'ejecutado', ['motivo' => 'Falta la foto del baño 2'])['motivo'] !== null,
+    'con motivo, el retroceso queda anotado');
 
 // ===========================================================================
 $titulo('7. Nunca se le llama certificado a algo sin firma');

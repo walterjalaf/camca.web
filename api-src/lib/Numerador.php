@@ -139,10 +139,15 @@ final class Numerador
                 'huecos'    => $huecos,
                 'repetidos' => $emitidos - (int) $s['distintos'],
                 'contador'  => $contador === null ? null : (int) $contador,
-                // El contador no puede ir por detrás del máximo emitido: si
-                // pasa, alguien lo tocó a mano y la próxima emisión repite
-                // número.
-                'contador_coherente' => $contador !== null && (int) $contador >= $max,
+                // El contador tiene que estar EXACTAMENTE en el maximo emitido.
+                // Con >= se escondia el hueco de la cola: contador en 42 y
+                // registros del 1 al 40 daba "sana", y nadie podia explicar
+                // donde estaban el 41 y el 42 — que es literalmente la
+                // pregunta para la que existe esta funcion.
+                'contador_coherente' => $contador !== null && (int) $contador === $max,
+                'huecos_cola' => $contador !== null && (int) $contador > $max
+                    ? range($max + 1, min((int) $contador, $max + 200))
+                    : [],
             ];
         }
         return $salida;

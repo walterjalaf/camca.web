@@ -25,11 +25,30 @@ if ($metodo === 'POST') {
     $jornadaId = $v->entero('jornada_id', 1, 4294967295);
     $v->fin();
 
-    $j = Db::una('SELECT id, estado, fecha FROM jornada WHERE id = :id', [':id' => $jornadaId]);
+    $j = Db::una('SELECT id, estado, fecha, chofer_id FROM jornada WHERE id = :id', [':id' => $jornadaId]);
     if ($j === null) throw new ErrorNoEncontrado('No existe esa jornada.');
+
+    // PERTENENCIA. Sin esto, cualquier chofer con una sesion valida podia
+    // enumerar ids y cerrar la jornada de otro; y como abajo se hace
+    // COALESCE(chofer_id, :c), ademas se la ADJUDICABA, y la cadena de
+    // auditoria quedaba firmando que la habia cerrado el.
+    //
+    // La jornada la materializa el cron SIN chofer, y el chofer la toma al
+    // trabajarla: por eso se acepta tambien la que no tiene dueño. Lo que no
+    // se acepta es tocar la de otro.
+    //
+    // Va 404 y no 403 a proposito: un 403 confirma que esa jornada existe, y
+    // eso ya es informacion. Es la misma regla que aplica evidencia.php.
+    $duenio = $j['chofer_id'] === null ? null : (int) $j['chofer_id'];
+    if ($duenio !== null && $duenio !== Policy::id()) {
+        Log::aviso('jornada_ajena', ['jornada' => $jornadaId, 'quien' => Policy::id()]);
+        throw new ErrorNoEncontrado('No existe esa jornada.');
+    }
 
     // No se puede cerrar con paradas sin resolver: cada una tiene que estar
     // hecha o tener un motivo. Es el dato que despues reclama el cliente.
+    // Va DESPUES de la comprobacion de pertenencia: al reves, el mensaje
+    // "quedan N paradas sin resolver" contaba el estado de jornadas ajenas.
     $sinResolver = (int) Db::col(
         "SELECT COUNT(*) FROM parada_ejecucion WHERE jornada_id = :j AND estado = 'planificada'",
         [':j' => $jornadaId]

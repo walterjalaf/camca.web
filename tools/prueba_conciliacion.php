@@ -318,9 +318,17 @@ $ok($r3['conteo']['doble'] === $esperadoDoble,
 $ok($esperadoDoble > $conFlota,
     'y son MÁS que las detenciones: el dataset real tiene paradas que comparten coordenada',
     "$conFlota detenciones → $esperadoDoble paradas alcanzadas");
-$ok($r3['conteo']['contradiccion'] === count($plant) - $esperadoDoble,
-    'el resto queda marcado como contradicción, no como bueno',
+// El resto queda como SOLO TELEFONO y no como contradiccion, y eso es lo
+// correcto: en la franja de esas paradas no hay UN SOLO fix de flota, asi que
+// el rastro no puede desmentirlas. Antes la cobertura se medía sobre la
+// jornada entera y las cinco salian como contradiccion —cinco alertas falsas
+// por dia, con una distancia calculada sobre fixes de otra hora.
+$ok($r3['conteo']['contradiccion'] === 0,
+    'las paradas sin rastro en SU franja no se acusan de contradiccion',
     (string) $r3['conteo']['contradiccion']);
+$ok($r3['conteo']['solo_telefono'] === count($plant) - $esperadoDoble,
+    'quedan como solo telefono, que es lo unico que se puede afirmar',
+    (string) $r3['conteo']['solo_telefono']);
 $ok(array_sum($r3['conteo']) === count($plant), 'la suma cierra: ninguna parada queda sin clasificar');
 
 // ===========================================================================
@@ -357,6 +365,49 @@ $ok((int) ($cg[9941]['ambiguo'] ?? 0) === 1, 'y queda marcada como ambigua para 
 $detG = array_column(Conciliador::detalle(902), null, 'parada_id');
 $ok(str_contains($detG[9941]['explicacion'], 'la comparte con'),
     'la explicación nombra a la parada rival', $detG[9941]['explicacion']);
+
+// ===========================================================================
+$titulo('6c. La cobertura se mide en LA FRANJA de cada parada');
+
+// Una unidad que reporto diez minutos a la maniana y despues se quedo sin
+// senial no habilita a decir "el camion no estuvo" en una parada de la tarde.
+Db::q('DELETE FROM conciliacion_detalle WHERE jornada_id = 900');
+Db::q('DELETE FROM gps_posicion WHERE unidad_id = 900');
+$manana = strtotime('2026-09-21 09:00:00 UTC');
+for ($i = 0; $i < 20; $i++) $posicion($manana + $i * 30, $sitios[1]['lat'] + 0.05, $sitios[1]['lon']);
+
+$r5 = Conciliador::jornada(900);
+$ok($r5['posiciones'] === 20, 'hay veinte fixes en la jornada', (string) $r5['posiciones']);
+$ok($r5['conteo']['contradiccion'] === 0,
+    'y ninguna parada de la tarde se acusa de contradiccion',
+    (string) $r5['conteo']['contradiccion']);
+$det5 = array_column(Conciliador::detalle(900), null, 'parada_id');
+$ok(($det5[9003]['clase'] ?? '') === 'solo_telefono',
+    'la que el celular marco queda como solo telefono', $det5[9003]['clase'] ?? '?');
+
+// ===========================================================================
+$titulo('6d. El tramo de la VISITA, no el mas largo del dia');
+
+// El camion queda 40 minutos cerca del sitio a la maniana (playa de maniobras)
+// y presta el servicio a la tarde durante 12 minutos. El telefono marca la
+// tarde. Devolver el tramo mas largo hacia que el R28 dijera "arribo 09:00" y
+// que la explicacion rematara con "coinciden, con 21600 s de diferencia".
+Db::q('DELETE FROM conciliacion_detalle WHERE jornada_id = 900');
+Db::q('DELETE FROM gps_posicion WHERE unidad_id = 900');
+$tarde = strtotime('2026-09-21 18:00:00 UTC');
+Db::q("UPDATE parada_ejecucion SET arribo_utc = :a WHERE id = 9001",
+      [':a' => gmdate('Y-m-d H:i:s', $tarde)]);
+for ($i = 0; $i <= 80; $i++) $posicion($manana + $i * 30, $sitios[1]['lat'] + 0.00009, $sitios[1]['lon']);
+for ($i = 0; $i <= 24; $i++) $posicion($tarde + $i * 30, $sitios[1]['lat'] + 0.00009, $sitios[1]['lon']);
+
+Conciliador::jornada(900);
+$d6 = array_column(Conciliador::detalle(900), null, 'parada_id')[9001];
+$ok(abs((int) $d6['desfase_seg']) < 120,
+    'el desfase con el celular es de segundos, no de horas',
+    $d6['desfase_seg'] . ' s');
+$ok((int) $d6['flota_segundos'] < 1000,
+    'y la permanencia guardada es la del servicio, no la de la maniana',
+    $d6['flota_segundos'] . ' s');
 
 // ===========================================================================
 $titulo('7. El cron');

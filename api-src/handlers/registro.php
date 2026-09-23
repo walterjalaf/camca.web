@@ -34,7 +34,12 @@ if ($metodo === 'POST') {
 
     $v = new Validar($datos);
     $tipo = $v->enum('tipo', ['R23', 'R28']);
-    $paradaId = $v->entero('parada_id', 1, 18446744073709551615);
+    // PHP_INT_MAX y no 2^64-1: ese literal no entra en un int, PHP lo parsea
+    // como FLOAT, y con strict_types pasarselo a Validar::entero(int $max) es
+    // un TypeError. O sea que este endpoint moria con 500 en CADA emision,
+    // antes de validar nada. No lo vio ninguna prueba porque todas llamaban a
+    // Formulario::emitir() directo, sin pasar por el handler.
+    $paradaId = $v->entero('parada_id', 1, PHP_INT_MAX);
     $v->fin();
 
     $estado = ($datos['borrador'] ?? false) ? 'borrador' : 'emitido';

@@ -26,7 +26,12 @@ if (isset($_GET['cliente_id']) && ctype_digit((string) $_GET['cliente_id'])) {
 
 // Un rango largo puede traer miles de filas y este endpoint lo consulta una
 // persona mirando una pantalla: se acota y se dice que se acotó.
-if (strtotime($hasta) - strtotime($desde) > 92 * 86400) {
+foreach ([$desde, $hasta] as $f) {
+    if (!Desvios::fechaValida($f)) {
+        throw new ErrorValidacion(['fecha' => 'Fecha inválida. Formato esperado AAAA-MM-DD.']);
+    }
+}
+if (strtotime((string) $hasta) - strtotime((string) $desde) > 92 * 86400) {
     throw new ErrorValidacion(['hasta' => 'El rango no puede pasar de 92 días.']);
 }
 
