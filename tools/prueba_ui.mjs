@@ -116,6 +116,10 @@ const navegador = await chromium.launch();
 const ctx = await navegador.newContext({ viewport: { width: 1280, height: 1000 } });
 const page = await ctx.newPage();
 page.on('pageerror', (e) => { console.log('  ERROR DE PAGINA: ' + e.message); fallas++; });
+// Un alert()/confirm() nativo congela el hilo, no dice cual parada falta y no
+// se puede leer con el dedo encima. Si aparece uno, es una falla.
+let dialogos = 0;
+page.on('dialog', async (d) => { dialogos++; console.log('  DIALOGO NATIVO: ' + d.message()); await d.dismiss(); });
 
 async function sembrar(j, ordenesEnCola) {
   await page.goto(BASE + '/app/', { waitUntil: 'domcontentloaded' });
@@ -198,39 +202,112 @@ const chips = await page.evaluate(() => {
   const salida = [];
   const cont = document.createElement('div');
   cont.style.cssText = 'position:fixed;top:0;left:0';
-  cont.innerHTML = ['', 'etiqueta--gris', 'etiqueta--aviso', 'etiqueta--mal']
+  cont.innerHTML = ['', 'etiqueta--fuerte', 'etiqueta--gris', 'etiqueta--aviso', 'etiqueta--mal', 'etiqueta--decision']
     .map((c) => '<span class="etiqueta ' + c + '">texto</span>').join('');
   document.body.appendChild(cont);
   for (const el of cont.children) {
     const s = getComputedStyle(el);
-    salida.push({ clase: el.className, bg: s.backgroundColor, fg: s.color });
+    salida.push({ clase: el.className, bg: s.backgroundColor, fg: s.color, borde: s.borderTopColor });
   }
   cont.remove();
   return salida;
 });
 for (const c of chips) {
   const r = ratio(parse(c.fg), parse(c.bg));
-  ok(r >= 4.5, c.clase.padEnd(26) + r.toFixed(2) + ':1');
+  ok(r >= 4.5, c.clase.padEnd(28) + 'texto ' + r.toFixed(2) + ':1');
 }
 
 // ============================================================ 4. Foco
 console.log('\n4. Anillo de foco con teclado');
+// El anillo es doble (blanco + verde bosque) por box-shadow: se ve sobre la
+// tarjeta blanca Y sobre la barra oscura sin necesitar una excepcion por boton.
 const foco = await page.evaluate(() => {
-  const b = document.querySelector('.parada-acciones .app-btn');
-  if (!b) return null;
-  b.focus();
-  const s = getComputedStyle(b);
-  return { visible: b.matches(':focus-visible'), ancho: s.outlineWidth, estilo: s.outlineStyle, color: s.outlineColor, etiqueta: b.textContent };
+  const leer = (sel) => {
+    const b = document.querySelector(sel);
+    if (!b) return null;
+    b.focus();
+    const s = getComputedStyle(b);
+    return { visible: b.matches(':focus-visible'), sombra: s.boxShadow };
+  };
+  return { boton: leer('.parada-acciones .app-btn'), dia: leer('.dia-tab') };
 });
-ok(foco !== null, 'hay botones de parada para enfocar');
-ok(foco && foco.estilo !== 'none' && parseFloat(foco.ancho) >= 2,
-   'el boton enfocado tiene anillo', foco ? foco.estilo + ' ' + foco.ancho : '');
+ok(foco.boton !== null, 'hay botones de parada para enfocar');
+ok(foco.boton && /rgb/.test(foco.boton.sombra) && foco.boton.sombra !== 'none',
+   'el boton enfocado tiene anillo', foco.boton ? foco.boton.sombra.slice(0, 60) : '');
+ok(foco.boton && foco.boton.sombra.split('rgb').length - 1 >= 2,
+   'el anillo es doble: se ve sobre fondo claro y sobre fondo oscuro');
 
-const focoBarra = await page.evaluate(() => {
-  const h = document.querySelector('.app-barra');
-  return getComputedStyle(h).getPropertyValue('--app-foco').trim();
+console.log('\n4b. Contorno de los controles (WCAG 1.4.11: 3:1)');
+const controles = await page.evaluate(() => {
+  const d = document.createElement('div');
+  d.className = 'app-tarjeta';
+  d.innerHTML = '<div class="app-campo"><label for="x9">Cantidad</label>' +
+    '<input id="x9" type="text" /></div>' +
+    '<button type="button" class="motivo-chip">Portón cerrado</button>' +
+    '<div class="app-check" data-estado="pendiente"><span class="app-check-icono">!</span>' +
+    '<span class="app-check-texto"><b>Subiendo</b></span></div>';
+  document.querySelector('.app-main').appendChild(d);
+  const s = getComputedStyle(d.querySelector('input'));
+  const chip = getComputedStyle(d.querySelector('.motivo-chip'));
+  const icono = getComputedStyle(d.querySelector('.app-check-icono'));
+  const tarjeta = getComputedStyle(d).backgroundColor;
+  const r = {
+    inputBorde: s.borderTopColor, chipBorde: chip.borderTopColor, tarjeta,
+    iconoBg: icono.backgroundColor, iconoFg: icono.color, iconoTam: icono.fontSize,
+  };
+  d.remove();
+  return r;
 });
-ok(focoBarra === '#ffffff', 'sobre la barra oscura el anillo se invierte a blanco', focoBarra);
+const rInput = ratio(parse(controles.inputBorde), parse(controles.tarjeta));
+const rChip = ratio(parse(controles.chipBorde), parse(controles.tarjeta));
+ok(rInput >= 3, 'el contorno del campo se distingue de la tarjeta', rInput.toFixed(2) + ':1');
+ok(rChip >= 3, 'el contorno del chip de motivo tambien', rChip.toFixed(2) + ':1');
+const rIcono = ratio(parse(controles.iconoFg), parse(controles.iconoBg));
+ok(rIcono >= 4.5, 'el icono del checklist en curso es legible', rIcono.toFixed(2) + ':1 a ' + controles.iconoTam);
+
+console.log('\n4c. Iconografia, permanencia y cierre');
+
+const emojis = await page.evaluate(() => {
+  const t = document.getElementById('paradas').textContent;
+  const m = t.match(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{2190}-\u{21FF}\u{2B00}-\u{2BFF}\uFE0F]/gu);
+  return { sobrantes: m ? [...new Set(m)] : [], svg: document.querySelectorAll('#paradas svg.ico').length };
+});
+ok(emojis.sobrantes.length === 0, 'no quedan emojis haciendo de iconografia', emojis.sobrantes.join(' '));
+ok(emojis.svg > 0, 'los iconos son SVG propios', emojis.svg + ' en pantalla');
+
+// El contador de permanencia no puede mover los botones: aparecia arriba de
+// ellos y los empujaba justo cuando el chofer iba a apretarlos.
+const salto = await page.evaluate(() => {
+  const slot = document.querySelector('.dwell');
+  if (!slot) return null;
+  const btn = slot.closest('.parada').querySelector('[data-accion]');
+  const antes = btn.getBoundingClientRect().top;
+  slot.dataset.activo = '1';
+  slot.querySelector('.dwell-fill').style.width = '60%';
+  slot.querySelector('.dwell-seg').textContent = 'faltan 42 s acá';
+  const despues = btn.getBoundingClientRect().top;
+  slot.dataset.activo = '0';
+  return { antes, despues };
+});
+ok(salto !== null, 'las paradas sin resolver tienen ranura de permanencia');
+ok(salto && Math.abs(salto.despues - salto.antes) < 0.5,
+   'al arrancar el contador los botones NO se mueven',
+   salto ? (salto.despues - salto.antes).toFixed(1) + ' px' : '');
+
+// Cerrar con paradas sin resolver: aviso en pantalla, no dialogo nativo.
+const cierre = await page.evaluate(async () => {
+  document.getElementById('btn-cerrar').click();
+  await new Promise((r) => setTimeout(r, 250));
+  const e = document.getElementById('cierre-error');
+  return { visible: !e.hidden, texto: e.textContent.replace(/\s+/g, ' ').trim(),
+           rol: e.getAttribute('role') };
+});
+ok(dialogos === 0, 'no aparece ningun dialogo nativo que congele la app', dialogos + ' dialogos');
+ok(cierre.visible, 'el impedimento se explica en la pantalla');
+ok(cierre.rol === 'alert', 'y se anuncia al lector de pantalla sin robar el foco');
+ok(/Marcá cada una como hecha o poné el motivo/.test(cierre.texto),
+   'el aviso dice como destrabarlo, no solo que fallo', cierre.texto.slice(0, 80));
+ok(!/(d+)s+/.test(cierre.texto), 'y no repite el numero', cierre.texto.slice(0, 90));
 
 // ============================================================ 5. Barra centrada
 console.log('\n5. Barra superior en escritorio');

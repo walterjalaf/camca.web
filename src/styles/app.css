@@ -18,27 +18,134 @@
 @import './fuentes.css';
 
 :root {
-  /* Capa de roles propia. NO se redefine --ink ni --brand: los prototipos de
-     FRAM lo hacian (--ink pasaba a navy #1b2430) y eso chocaba con el sitio.
-     Aca se declaran variables nuevas que APUNTAN a los tokens de marca. */
-  --app-fondo: var(--paper);
-  --app-superficie: #ffffff;
-  --app-linea: #ded8cd;
-  --app-texto: #17201b;
-  --app-texto-suave: #5d6b63;
-  --app-acento: var(--brand);
-  --app-acento-fuerte: var(--ink);
-  --app-alerta: var(--gold);
-  --app-error: #b3261e;
-  --app-ok: var(--brand);
-  --app-barra: var(--ink);
-  /* Color del anillo de foco. Se redefine sobre fondos oscuros: un anillo
-     verde bosque sobre la barra verde bosque no se ve. */
-  --app-foco: var(--app-acento-fuerte);
+  /* ============================================================
+     CAPA DE ROLES.
 
+     NO se redefine ningun token de marca: los prototipos de FRAM lo hacian
+     (--ink pasaba a navy #1b2430) y eso chocaba con el sitio institucional,
+     que es oscuro y heredaria rieles claros sobre verde bosque.
+
+     Regla de esta capa: cada token nombra un SIGNIFICADO, no un color.
+     Los ratios anotados estan calculados contra el fondo REAL, no contra
+     blanco por comodidad, y los verifica tools/prueba_ui.mjs en pantalla.
+     ============================================================ */
+
+  /* ---------- Superficies ---------- */
+  --app-sup-0: var(--paper);      /* fondo de la app            #F7F5F0 */
+  --app-sup-1: #ffffff;           /* tarjeta                            */
+  --app-sup-2: #f2efe8;           /* sub-panel dentro de una tarjeta    */
+  --app-sup-hundida: #eae6dc;     /* canaleta de barras                 */
+  --app-sup-lienzo: #0b1410;      /* visor de camara                    */
+
+  /* ---------- Bordes: DOS familias, a proposito ----------
+     Un separador de fila y el contorno de un input no pueden ser el mismo
+     gris. El separador alcanza con 1,5:1 porque solo divide; el contorno de
+     un control necesita 3:1 (WCAG 1.4.11) porque delimita un objetivo
+     tactil. Con una sola variable habia que elegir entre "invisible al sol"
+     y "pantalla rayada de gris oscuro". El borde viejo daba 1,42:1 y estaba
+     haciendo de contorno del campo del PIN. */
+  --app-borde-sutil: #e5e0d6;     /* 1,32 sobre blanco — solo separa     */
+  --app-borde: #d6cfc1;           /* 1,55 sobre blanco — solo separa     */
+  --app-borde-control: #8a7c6b;   /* 4,06 blanco / 3,72 papel — CUMPLE   */
+  --app-borde-inverso: rgba(255, 255, 255, .22);
+
+  /* ---------- Texto ---------- */
+  --app-txt: #17201b;             /* 16,68 blanco / 15,31 papel          */
+  --app-txt-2: #4a5852;           /* 7,48 blanco / 6,86 papel            */
+  --app-txt-3: #5d6b63;           /* 5,60 / 5,14 — SOLO de 16px en mas   */
+  --app-txt-inv: #ffffff;         /* 12,61 sobre --ink                   */
+
+  /* ---------- Estados: superficie / borde / tinta ----------
+     La terna completa mata los 16 hex sueltos repetidos en tres archivos:
+     #fdf3e0 aparecia cuatro veces, con tres bordes distintos. */
+  --app-ok-sup: #e6f1ea;      --app-ok-borde: #2e7d53;      --app-ok-txt: #1d5638;
+  --app-aviso-sup: #fdf3e0;   --app-aviso-borde: #a6781f;   --app-aviso-txt: #6e4e0e;
+  --app-error-sup: #fbeae8;   --app-error-borde: #b3261e;   --app-error-txt: #8c241c;
+  --app-neutro-sup: #efeae2;  --app-neutro-borde: #8a7c6b;  --app-neutro-txt: #5e5142;
+
+  /* Rellenos macizos con texto blanco encima. El ambar de borde (#a6781f)
+     da 3,94:1 con blanco y NO alcanza: el relleno usa un tono mas oscuro. */
+  --app-ok-solido: #2e7d53;      /* blanco encima: 5,03 */
+  --app-aviso-solido: #8f6316;   /* blanco encima: 5,30 */
+  --app-error-solido: #b3261e;   /* blanco encima: 6,54 */
+
+  /* ---------- Terracota ----------
+     Aparece en EXACTAMENTE dos registros y en ningun otro lado:
+       (a) el filete de 3 px bajo la barra oscura, que no dice nada del dato:
+           es la cordillera de Calingasta y nada mas;
+       (b) un unico significado de dato: "la maquina no puede resolver esto,
+           hace falta que alguien decida" — parada ambigua, coordenada
+           sospechosa.
+     Antes era --app-alerta, o sea que el color de marca solo queria decir
+     "algo esta mal". Hacen falta tres tonos porque #C97D4A da 2,96 contra el
+     papel y ahi no sirve como borde. */
+  --app-marca: var(--gold);       /* filete sobre --ink: 3,91            */
+  --app-marca-fuerte: #a85c2e;    /* bordes sobre papel 4,55             */
+  --app-marca-txt: #8a4b22;       /* 6,75 blanco / 5,93 sobre su sup     */
+  --app-marca-sup: #fbeee4;
+
+  /* ---------- Capa de datos ----------
+     Nombra lo que el dato SIGNIFICA y apunta a los estados de arriba, para
+     que no haya dos fuentes de verdad del mismo color. */
+  --dato-hecho: var(--app-ok-solido);      /* confirmado en el servidor   */
+  --dato-sin-subir: var(--app-ok-solido);  /* hecho, pero en el telefono  */
+  --dato-no-hecho: #7a6a58;                /* 3,36 contra el riel vacio   */
+  --dato-pendiente: #d5cfc2;               /* riel vacio; nunca texto     */
+  --dato-pendiente-linea: #9c9280;         /* 3,07 sobre blanco           */
+
+  --dato-decision: var(--app-marca-fuerte);
+  --dato-bloqueo: var(--app-error-borde);
+
+  /* NO SE SABE. El estado que faltaba y el mas frecuente en montania:
+     enlace de Wialon caido, antiguedad desconocida, origen 'ninguno'. Nunca
+     verde, nunca rojo, nunca el ambar de "te falta evidencia": no es una
+     tarea de nadie arriba de la camioneta. */
+  --dato-nosabe: var(--app-borde-control);
+
+  /* Procedencia de una cifra: solido y mas tinta = lo midio un instrumento;
+     menos tinta = lo calculamos nosotros. La certeza es tinta. */
+  --dato-medido: var(--ink);
+  --dato-estimado: #6e6255;
+
+  /* Frescura de una posicion de flota */
+  --dato-fresco: var(--app-ok-borde);
+  --dato-tibio: #8f6316;
+  --dato-frio: var(--app-error-txt);
+
+  /* ---------- Foco: UNO solo en toda la app ----------
+     Anillo doble por box-shadow. El blanco se ve sobre --ink (12,61) y el
+     verde bosque se ve sobre blanco y sobre papel (12,61 / 11,57): no hay
+     fondo donde los dos se pierdan, asi que no hacen falta excepciones por
+     boton. Un anillo terracota da 2,54 sobre --ink y uno --brand da 2,51:
+     los dos fallan justo en .app-btn--principal y en la pestania activa. */
+  --app-anillo: 0 0 0 2px var(--app-sup-1), 0 0 0 5px var(--ink);
+
+  /* ---------- Forma, ritmo y layout ---------- */
   --app-radio: 10px;
   --app-tap: 48px;
   --app-gap: 12px;
+  --app-ancho: 1180px;
+  /* Unico origen valido para un position:sticky en esta app. Reemplaza el
+     top:92px magico, que se rompia al cambiar el padding de la barra. */
+  --barra-alto: calc(56px + env(safe-area-inset-top, 0px));
+  --stick-top: calc(var(--barra-alto) + var(--app-gap));
+
+  --dur-ui: 180ms;
+  --dur-dato: 300ms;
+
+  /* ---------- Alias historicos ----------
+     No se rompen las ~40 reglas que ya usan estos nombres. */
+  --app-fondo: var(--app-sup-0);
+  --app-superficie: var(--app-sup-1);
+  --app-linea: var(--app-borde);
+  --app-texto: var(--app-txt);
+  --app-texto-suave: var(--app-txt-2);
+  --app-acento: var(--brand);
+  --app-acento-fuerte: var(--ink);
+  --app-alerta: var(--app-aviso-solido);  /* YA NO es --gold */
+  --app-error: var(--app-error-solido);
+  --app-ok: var(--app-ok-solido);
+  --app-barra: var(--ink);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -56,8 +163,17 @@
    quien no usa mouse sin saber donde esta parado. Se pone una sola regla,
    global, con :focus-visible para que no aparezca al tocar con el dedo. */
 :focus-visible {
-  outline: 3px solid var(--app-foco);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--app-anillo);
+  /* El anillo se dibuja por fuera del borde; sin esto queda tapado por la
+     tarjeta de al lado en la grilla de paradas. */
+  position: relative;
+  z-index: 1;
+}
+/* Safari viejo no entiende :focus-visible y se quedaria sin ningun anillo.
+   El reset del outline va encerrado, no suelto. */
+@supports not selector(:focus-visible) {
+  :focus { box-shadow: var(--app-anillo); }
 }
 
 html, body {
@@ -99,8 +215,9 @@ a { color: var(--app-acento); }
   position: sticky;
   top: 0;
   z-index: 20;
-  /* Sobre este fondo el anillo verde es invisible. */
-  --app-foco: #ffffff;
+  /* El filete de la cordillera. Es el unico lugar del chrome donde aparece
+     el terracota, y no dice nada del dato. */
+  border-bottom: 3px solid var(--app-marca);
 }
 /* El envoltorio es el que alinea, y en escritorio el que centra: sin el, el
    titulo quedaba pegado al borde izquierdo de un monitor de 27" mientras el
@@ -233,14 +350,13 @@ a { color: var(--app-acento); }
   font-family: inherit;
   color: var(--app-texto);
   background: #fff;
-  border: 2px solid var(--app-linea);
+  /* Contorno de control, no separador: delimita un objetivo tactil. */
+  border: 2px solid var(--app-borde-control);
   border-radius: var(--app-radio);
 }
 .app-campo input:focus,
 .app-campo textarea:focus,
 .app-campo select:focus {
-  outline: 3px solid var(--app-acento);
-  outline-offset: 1px;
   border-color: var(--app-acento);
 }
 
@@ -272,12 +388,16 @@ a { color: var(--app-acento); }
 /* ---- Aviso permanente de pendientes ---- */
 /* No se puede descartar: mientras haya evidencia sin subir, se ve. */
 .app-pendientes {
-  background: #fdf3e0;
-  border: 1px solid #e6c98d;
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  background: var(--app-neutro-sup);
+  border: 1px solid var(--app-borde);
+  border-left: 4px solid var(--dato-nosabe);
   border-radius: var(--app-radio);
   padding: 12px 14px;
   font-size: 15px;
-  color: #7a5713;
+  color: var(--app-neutro-txt);
 }
 
 .app-pie {
@@ -294,8 +414,40 @@ a { color: var(--app-acento); }
   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
 }
 
+/* Menos movimiento: se apaga TODO, no solo el :active de un boton. */
 @media (prefers-reduced-motion: reduce) {
+  :root { --dur-ui: .01ms; --dur-dato: .01ms; }
   .app-btn:active { transform: none; }
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---- Contraste alto del sistema ----
+   Reemplaza al "modo sol" con boton y localStorage: no tiene perilla que
+   explicar, no parpadea al abrir, no hay nada que mantener en tres anios, y
+   lo activa quien ya lo tiene activado en el telefono o en la notebook. */
+@media (prefers-contrast: more) {
+  :root {
+    --app-txt-2: #2b3630;
+    --app-txt-3: #3a463f;
+    --app-borde: var(--app-borde-control);
+    --app-borde-sutil: #b9b0a0;
+    --app-borde-control: #3f4d45;
+    --app-sup-2: #ffffff;
+    /* Los tintes de estado se apagan: el significado queda entero en el
+       borde, el icono y el texto. */
+    --app-ok-sup: #ffffff;
+    --app-aviso-sup: #ffffff;
+    --app-error-sup: #ffffff;
+    --app-neutro-sup: #ffffff;
+    --app-marca-sup: #ffffff;
+  }
+  .app-tarjeta, .dialogo-caja { box-shadow: none; border-width: 2px; }
+  .sello, .etiqueta { border-width: 2px; font-weight: 700; }
 }
 
 /* ============================================================
@@ -345,6 +497,77 @@ a { color: var(--app-acento); }
    de kilometros que baila al actualizarse se lee mal y se compara peor. */
 .tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
 
+/* ---- Iconos ----
+   SVG propio, no emoji. Un emoji no hereda currentColor, no se sienta sobre
+   la linea base y se dibuja distinto en Android, iOS y Windows: el mismo
+   renglon se ve de tres formas segun el telefono. Y ademas 🚽 en una pantalla
+   proyectada frente al cliente de una mina se lee como un chiste.
+
+   El trazo se declara UNA sola vez: cambiar el tamanio no cambia el peso
+   optico. */
+.ico {
+  width: 1.05em;
+  height: 1.05em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -.16em;
+  display: inline-block;
+}
+.ico--sm { width: 14px; height: 14px; stroke-width: 2; }
+.ico--lg { width: 22px; height: 22px; stroke-width: 1.6; }
+.ico--xl { width: 36px; height: 36px; stroke-width: 1.4; }
+
+/* ---- Avisos: TRES niveles, no uno ----
+   Antes el aviso de "se estan subiendo fotos" (se resuelve solo), el de
+   "quedan tres paradas sin resolver" (bloquea el cierre) y el de "hay dos
+   paradas en la misma coordenada" (necesita que una persona elija) usaban el
+   mismo ambar, el mismo borde y el mismo peso. Eso entrena a ignorar el
+   ambar, y entonces el dia que aparece el que importa tampoco se lee.
+
+   El nivel esta en el filete de la izquierda, en el icono y en la palabra:
+   tres portadores, ninguno es el color solo. */
+.aviso {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  border: 1px solid var(--app-borde);
+  border-left: 4px solid var(--app-borde-control);
+  border-radius: var(--app-radio);
+  padding: 10px 12px;
+  font-size: 14.5px;
+  background: var(--app-sup-2);
+  color: var(--app-txt);
+}
+.aviso b { display: block; }
+.aviso .ico { margin-top: 2px; }
+
+/* La app trabajando. SIN color de alarma a proposito: sacarle el rojo y el
+   ambar a lo que se resuelve solo es lo que le devuelve autoridad al resto. */
+.aviso--proceso {
+  background: var(--app-neutro-sup);
+  border-color: var(--app-borde);
+  border-left-color: var(--dato-nosabe);
+  color: var(--app-neutro-txt);
+}
+/* Hace falta que decida una persona: la maquina no puede resolverlo. */
+.aviso--decision {
+  background: var(--app-marca-sup);
+  border-color: var(--app-marca-fuerte);
+  border-left-color: var(--dato-decision);
+  color: var(--app-marca-txt);
+}
+/* Impide cerrar el dia. */
+.aviso--bloqueo {
+  background: var(--app-error-sup);
+  border-color: var(--app-error-borde);
+  border-left-color: var(--dato-bloqueo);
+  color: var(--app-error-txt);
+}
+
 /* ---- Etiquetas ----
    Fondo tenue y texto oscuro, nunca al reves. El gris saturado con texto
    blanco daba 3,13:1 y el ambar 4,28:1: los dos por debajo del minimo, y
@@ -357,7 +580,7 @@ a { color: var(--app-acento); }
 .sello {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: .06em;
   text-transform: uppercase;
   padding: 3px 8px;
@@ -365,22 +588,37 @@ a { color: var(--app-acento); }
   border: 1px solid transparent;
   white-space: nowrap;
   /* Verde por defecto: la etiqueta sin modificador afirma algo bueno. */
-  background: #e3f1e9;
-  color: #1d5638;
-  border-color: #c2e0d1;
+  background: var(--app-ok-sup);
+  color: var(--app-ok-txt);
+  border-color: var(--app-ok-borde);
 }
-.sello { font-size: 11px; padding: 4px 10px; }
+.sello { padding: 4px 10px; }
 
 .etiqueta--gris, .sello--gris {
-  background: #ebe8e1; color: #3f4a44; border-color: #d8d3c7;
+  background: var(--app-neutro-sup); color: var(--app-neutro-txt); border-color: var(--app-neutro-borde);
 }
 .etiqueta--aviso, .sello--aviso {
-  background: #fbeacd; color: #7a4d0c; border-color: #e6c98d;
+  background: var(--app-aviso-sup); color: var(--app-aviso-txt); border-color: var(--app-aviso-borde);
 }
 .etiqueta--mal, .sello--mal {
-  background: #fbeae8; color: #8c241c; border-color: #e9c9c5;
+  background: var(--app-error-sup); color: var(--app-error-txt); border-color: var(--app-error-borde);
 }
-.sello--ok { background: #e3f1e9; color: #1d5638; border-color: #c2e0d1; }
+.sello--ok { background: var(--app-ok-sup); color: var(--app-ok-txt); border-color: var(--app-ok-borde); }
+
+/* Evidencia fuerte: relleno macizo. El GPS del camion no depende de que el
+   telefono tenga pantalla encendida ni bateria, asi que no puede verse igual
+   que la corroboracion del celular. Hasta ahora las dos usaban la misma
+   clase: pixel por pixel identicas. */
+.etiqueta--fuerte, .sello--fuerte {
+  background: var(--app-ok-solido); color: #fff; border-color: var(--app-ok-solido);
+}
+
+/* Terracota = "la maquina no puede resolver esto, decide una persona".
+   Un unico significado en toda la app: parada ambigua y coordenada
+   sospechosa. No es una alerta, no es un error: es un pedido de decision. */
+.etiqueta--decision, .sello--decision {
+  background: var(--app-marca-sup); color: var(--app-marca-txt); border-color: var(--app-marca-fuerte);
+}
 
 /* ---- Barra de avance de una jornada ----
    La version anterior sumaba las paradas NO ejecutadas al relleno verde: una
@@ -398,7 +636,8 @@ a { color: var(--app-acento); }
    se rompe el telefono, esto se pierde", y hasta ahora se pintaban igual. */
 .barra {
   height: 12px;
-  background: var(--app-linea);
+  background: var(--dato-pendiente);
+  box-shadow: inset 0 0 0 1px var(--dato-pendiente-linea);
   border-radius: 99px;
   overflow: hidden;
   margin-top: 10px;
@@ -413,14 +652,18 @@ a { color: var(--app-acento); }
    luminancia, asi que el limite no puede depender del tono. */
 .barra-seg + .barra-seg { box-shadow: inset 2px 0 0 var(--app-superficie); }
 
-.barra-seg--confirmada { background: var(--app-ok); }
+.barra-seg--confirmada { background: var(--dato-hecho); }
 .barra-seg--sin-subir {
   background: repeating-linear-gradient(135deg,
-    var(--app-ok) 0 4px, #a8d6c0 4px 8px);
+    var(--dato-sin-subir) 0 4px, #a8d6c0 4px 8px);
 }
+/* El rayado del tramo "con motivo" es OBLIGATORIO, no decorativo:
+   --dato-hecho y --dato-no-hecho dan 1,04:1 ENTRE SI. Adyacentes son el
+   mismo gris para alguien con deuteranopia o mirando la pantalla al sol.
+   La textura es el canal que carga el significado cuando el color se cae. */
 .barra-seg--motivo {
   background: repeating-linear-gradient(45deg,
-    #8a6a45 0 4px, #d8cdbc 4px 8px);
+    var(--dato-no-hecho) 0 4px, #d8cdbc 4px 8px);
 }
 
 /* La leyenda no es decorativa: es la que hace legible la barra sin color. */
@@ -440,10 +683,10 @@ a { color: var(--app-acento); }
   width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0;
   border: 1px solid rgba(0, 0, 0, .18);
 }
-.leyenda .m-confirmada { background: var(--app-ok); }
-.leyenda .m-sin-subir  { background: repeating-linear-gradient(135deg, var(--app-ok) 0 3px, #a8d6c0 3px 6px); }
-.leyenda .m-motivo     { background: repeating-linear-gradient(45deg, #8a6a45 0 3px, #d8cdbc 3px 6px); }
-.leyenda .m-resta      { background: var(--app-linea); }
+.leyenda .m-confirmada { background: var(--dato-hecho); }
+.leyenda .m-sin-subir  { background: repeating-linear-gradient(135deg, var(--dato-sin-subir) 0 3px, #a8d6c0 3px 6px); }
+.leyenda .m-motivo     { background: repeating-linear-gradient(45deg, var(--dato-no-hecho) 0 3px, #d8cdbc 3px 6px); }
+.leyenda .m-resta      { background: var(--dato-pendiente); border-color: var(--dato-pendiente-linea); }
 
 /* ============================================================
    CAPA DE ESCRITORIO.
@@ -463,7 +706,7 @@ a { color: var(--app-acento); }
 @media (min-width: 900px) {
   :root {
     --app-gap: 20px;
-    --app-ancho: 1180px;
+    --barra-alto: calc(64px + env(safe-area-inset-top, 0px));
   }
 
   body { font-size: 16px; }
@@ -507,7 +750,7 @@ a { color: var(--app-acento); }
     gap: 20px;
     align-items: start;
   }
-  .app-columna-fija { position: sticky; top: 92px; display: grid; gap: 20px; }
+  .app-columna-fija { position: sticky; top: var(--stick-top); display: grid; gap: 20px; }
 
   /* Las paradas en grilla: se ve la jornada entera sin hacer scroll. */
   .paradas-grilla {
@@ -591,7 +834,7 @@ a { color: var(--app-acento); }
 
 /* Zona para arrastrar archivos: en escritorio es la forma mas comoda. */
 .soltar {
-  border: 2px dashed var(--app-linea); border-radius: var(--app-radio);
+  border: 2px dashed var(--app-borde-control); border-radius: var(--app-radio);
   padding: 18px; text-align: center; color: var(--app-texto-suave); font-size: 15px;
   cursor: pointer;
 }
@@ -600,7 +843,7 @@ a { color: var(--app-acento); }
 /* Firma */
 .firma-marco {
   position: relative; background: #fff;
-  border: 2px solid var(--app-linea); border-radius: var(--app-radio);
+  border: 2px solid var(--app-borde-control); border-radius: var(--app-radio);
   height: 220px;
 }
 .firma-marco canvas {
@@ -625,7 +868,7 @@ a { color: var(--app-acento); }
 .motivos-rapidos { display: flex; flex-wrap: wrap; gap: 8px; }
 .motivo-chip {
   min-height: 40px; padding: 8px 14px; border-radius: 99px;
-  border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto);
+  border: 2px solid var(--app-borde-control); background: #fff; color: var(--app-texto);
   font-family: inherit; font-size: 14.5px; cursor: pointer;
 }
 .motivo-chip:hover { border-color: var(--app-acento); }

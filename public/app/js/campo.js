@@ -16,6 +16,7 @@ import { arrancarSync, sincronizarAhora } from './sync.js';
 import { cerrarParada, montarDialogo } from './evidencia.js';
 import { pedirMotivo, montarMotivo } from './motivo.js';
 import * as fmt from './formato.js';
+import { ico } from './iconos.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -255,38 +256,56 @@ function pintarParadas(j) {
     const hecha = p.estado === 'ejecutada';
     const noHecha = p.estado === 'no_ejecutada';
 
+    // Tres niveles de confianza, y se ven distintos porque LO SON. El rastro
+    // de flota es autoritativo: sale del servidor y no depende de que el
+    // telefono tenga pantalla encendida. El del celular corrobora. Lo marcado
+    // a mano no tiene evidencia de posicion detras. Antes los tres primeros
+    // usaban la misma clase verde: el dato de mayor peso de la jornada se
+    // presentaba igual que el de menor peso.
     const etiquetas = [];
-    if (hecha && p.origen === 'telefono') etiquetas.push('<span class="etiqueta">GPS</span>');
-    if (hecha && p.origen === 'flota') etiquetas.push('<span class="etiqueta">GPS flota</span>');
-    if (hecha && p.origen === 'manual') etiquetas.push('<span class="etiqueta etiqueta--gris">a mano</span>');
+    if (hecha && p.origen === 'flota') etiquetas.push('<span class="etiqueta etiqueta--fuerte">GPS del camión</span>');
+    if (hecha && p.origen === 'telefono') etiquetas.push('<span class="etiqueta">GPS del celular</span>');
+    if (hecha && p.origen === 'manual') etiquetas.push('<span class="etiqueta etiqueta--gris">marcada a mano</span>');
     if (p.fotos) etiquetas.push('<span class="etiqueta etiqueta--gris">' + p.fotos + (p.fotos === 1 ? ' foto' : ' fotos') + '</span>');
     if (p.firmada) etiquetas.push('<span class="etiqueta">firmada</span>');
-    if (p.ambiguo) etiquetas.push('<span class="etiqueta etiqueta--aviso">confirmar</span>');
+    if (p.ambiguo) etiquetas.push('<span class="etiqueta etiqueta--decision">confirmar</span>');
 
     // La coordenada sospechosa se avisa: sin esto el chofer cree que el GPS
     // esta roto cuando en realidad el dato de origen esta mal cargado.
     const alertas = [];
     if (p.geo_calidad === 'sospechosa') {
-      alertas.push('<div class="parada-alerta">📍 La ubicación de esta parada no es confiable: se marca a mano. ' +
-        (p.geo_nota ? '<br><small>' + escapar(p.geo_nota) + '</small>' : '') + '</div>');
+      alertas.push('<div class="parada-alerta aviso aviso--decision">' + ico('mapa') +
+        '<span><b>La coordenada de esta parada no es confiable.</b>' +
+        'Marcala a mano cuando estés en el lugar: no se va a tildar sola.' +
+        (p.geo_nota ? '<br><small>' + escapar(p.geo_nota) + '</small>' : '') + '</span></div>');
     }
     if (p.cluster_id && j.clusters_ambiguos.includes(p.cluster_id) && !hecha && !noHecha) {
-      alertas.push('<div class="parada-alerta">⚠️ Hay otra parada en esta misma dirección. El GPS no las distingue: confirmá cuál hiciste.</div>');
+      alertas.push('<div class="parada-alerta aviso aviso--decision">' + ico('bifurcacion') +
+        '<span><b>Hay otra parada en esta misma dirección.</b>' +
+        'El GPS no las puede distinguir: elegí vos cuál hiciste.</span></div>');
     }
 
     el.innerHTML =
-      '<div class="parada-num">' + (hecha ? '✓' : noHecha ? '✕' : p.orden) + '</div>' +
+      '<div class="parada-num">' +
+        (hecha ? ico('tilde') : noHecha ? ico('cruz') : p.orden) + '</div>' +
       '<div>' +
         '<p class="parada-nombre">' + escapar(p.nombre) + ' ' + etiquetas.join(' ') + '</p>' +
         (p.direccion ? '<p class="parada-dir">' + escapar(p.direccion) + '</p>' : '') +
         '<div class="parada-meta">' +
-          (p.responsable ? '<span>👤 ' + escapar(p.responsable) + '</span>' : '') +
-          '<span>🚽 ' + p.cantidad_plan + (p.cantidad_plan === 1 ? ' baño' : ' baños') + '</span>' +
-          (p.arribo_utc ? '<span>🕒 ' + horaDe(Date.parse(p.arribo_utc + 'Z')) + '</span>' : '') +
-          '<a href="' + maps + '" target="_blank" rel="noopener">📍 Cómo llegar</a>' +
+          (p.responsable ? '<span>' + ico('persona') + ' ' + escapar(p.responsable) + '</span>' : '') +
+          '<span>' + ico('unidad') + ' ' + fmt.plural(p.cantidad_plan, 'baño', 'baños') + '</span>' +
+          (p.arribo_utc ? '<span>' + ico('reloj') + ' ' + horaDe(Date.parse(p.arribo_utc + 'Z')) + '</span>' : '') +
+          '<a href="' + maps + '" target="_blank" rel="noopener">' + ico('mapa') + ' Cómo llegar</a>' +
         '</div>' +
         alertas.join('') +
-        '<div class="dwell" data-dwell="' + p.orden + '" hidden><div class="dwell-fill"></div></div>' +
+        // La ranura existe solo en las paradas que todavia se pueden cumplir,
+        // que son las unicas donde el contador puede arrancar. Reservar 20 px
+        // en las 65 paradas de la semana seria puro aire.
+        (p.estado === 'planificada'
+          ? '<div class="dwell" data-dwell="' + p.orden + '">' +
+              '<span class="dwell-riel"><span class="dwell-fill"></span></span>' +
+              '<b class="dwell-seg"></b></div>'
+          : '') +
         (noHecha && p.motivo ? '<p class="parada-dir"><b>Motivo:</b> ' + escapar(p.motivo) + '</p>' : '') +
         '<div class="parada-acciones">' + botones(p) + '</div>' +
       '</div>';
@@ -427,8 +446,13 @@ setInterval(() => {
     const barra = document.querySelector('[data-dwell="' + p.orden + '"]');
     if (!barra) continue;
     const pr = geocerca.progreso(p.orden);
-    barra.hidden = !pr;
-    if (pr) barra.querySelector('.dwell-fill').style.width = pr.porcentaje + '%';
+    // visibility, NO hidden: la ranura ya tiene su lugar reservado y los
+    // botones no se mueven cuando el contador arranca.
+    barra.dataset.activo = pr ? '1' : '0';
+    if (!pr) continue;
+    barra.querySelector('.dwell-fill').style.width = pr.porcentaje + '%';
+    const faltan = Math.max(0, pr.total - pr.segundos);
+    barra.querySelector('.dwell-seg').textContent = 'faltan ' + faltan + ' s acá';
   }
 }, 1000);
 
@@ -441,7 +465,13 @@ window.addEventListener('camca:cola', async (e) => {
   if (!n || n.total === 0) el.hidden = true;
   else {
     el.hidden = false;
-    el.textContent = 'Tenés ' + n.total + ' cosas sin enviar. Se mandan solas cuando haya señal.';
+    // Se dice QUE falta, no "cosas": el chofer necesita saber si lo que
+    // espera es un registro liviano o una foto de 200 kB.
+    const partes = [];
+    if (n.eventos) partes.push(fmt.plural(n.eventos, 'marca', 'marcas'));
+    if (n.adjuntos) partes.push(fmt.plural(n.adjuntos, 'foto o firma', 'fotos o firmas'));
+    el.innerHTML = ico('nubesube') + '<span>Faltan enviar ' + partes.join(' y ') +
+      '. Se mandan solas cuando haya señal: no hace falta que hagas nada.</span>';
   }
 
   // La barra de avance sale de la cola: si no se repinta aca, sigue mostrando
@@ -456,6 +486,7 @@ window.addEventListener('camca:cola', async (e) => {
 window.addEventListener('camca:gps-error', (e) => {
   const el = $('aviso-gps');
   el.hidden = false;
+  $('aviso-gps-icono').innerHTML = ico('gps');
   $('aviso-gps-texto').textContent = {
     denegado: 'El GPS está bloqueado para esta app. Podés marcar las paradas a mano, pero no se van a tildar solas.',
     'sin-soporte': 'Este teléfono no tiene GPS disponible. Marcá las paradas a mano.',
@@ -485,9 +516,22 @@ $('btn-cerrar')?.addEventListener('click', async () => {
 
   const sinResolver = j.paradas.filter((p) => p.estado === 'planificada');
   if (sinResolver.length) {
-    alert('Quedan ' + sinResolver.length + ' paradas sin resolver. Marcá cada una como hecha o poné el motivo.');
+    // Nada de alert(): bloquea el hilo, no se puede leer con el dedo encima y
+    // no dice CUAL parada falta. El aviso se queda en pantalla y ademas lleva
+    // a la primera que falta, que es la accion que sigue.
+    const el = $('cierre-error');
+    el.hidden = false;
+    const cuantas = sinResolver.length === 1
+      ? 'Una parada no tiene'
+      : sinResolver.length + ' paradas no tienen';
+    el.innerHTML = ico('alerta') + '<span><b>Todavía no se puede cerrar.</b>' + cuantas +
+      ' resultado. Marcá cada una como hecha o poné el motivo.</span>';
+    const t = document.querySelector('.parada[data-orden="' + sinResolver[0].orden + '"]');
+    t?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    t?.querySelector('[data-accion]')?.focus();
     return;
   }
+  $('cierre-error').hidden = true;
 
   const { default: armarInforme } = await import('/app/js/informe.js');
   const n = await cola.cuantosPendientes();

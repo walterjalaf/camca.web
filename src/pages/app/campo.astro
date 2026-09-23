@@ -40,13 +40,19 @@ import AppLayout from '@layouts/AppLayout.astro';
       <!-- Aviso permanente de pendientes. No se puede descartar. -->
       <div class="app-pendientes" id="pendientes" hidden></div>
 
-      <div class="app-tarjeta" id="aviso-gps" hidden style="border-color:#e6c98d;background:#fdf3e0">
-        <p class="app-nota" id="aviso-gps-texto"></p>
+      <!-- Nivel decision: no se resuelve solo, lo tiene que resolver el chofer
+           marcando a mano. Por eso no es ambar de proceso. -->
+      <div class="aviso aviso--decision" id="aviso-gps" hidden>
+        <span id="aviso-gps-icono"></span>
+        <span id="aviso-gps-texto"></span>
       </div>
 
       <section class="app-tarjeta" id="cierre" hidden>
         <p class="app-titulo">Cerrar la jornada</p>
         <p class="app-nota" id="cierre-detalle"></p>
+        <!-- role=alert para que el lector de pantalla lo anuncie sin robar el
+             foco. Reemplaza al alert() nativo, que bloquea todo el hilo. -->
+        <div class="aviso aviso--bloqueo" id="cierre-error" role="alert" hidden style="margin-top:12px"></div>
         <button class="app-btn app-btn--principal app-btn--ancho" id="btn-cerrar" type="button" style="margin-top:12px">
           Cerrar y armar el informe
         </button>
@@ -206,8 +212,7 @@ import AppLayout from '@layouts/AppLayout.astro';
   .parada-meta a { font-weight: 700; }
 
   .parada-alerta {
-    font-size: 13.5px; background: #fdf3e0; border: 1px solid #e6c98d; color: #7a5713;
-    border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
+    font-size: 13.5px; margin-bottom: 8px;
   }
 
   .parada-acciones { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
@@ -216,8 +221,22 @@ import AppLayout from '@layouts/AppLayout.astro';
      al lado de un hueco. */
   .parada-acciones .app-btn--fila { grid-column: 1 / -1; width: 100%; }
 
-  .dwell { height: 6px; background: var(--app-linea); border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
-  .dwell-fill { height: 100%; background: var(--app-acento); width: 0%; }
+  /* La permanencia RESERVA su lugar. Antes aparecia con hidden=false arriba
+     de los botones, asi que al arrancar el contador "Hecha" y "No se hizo"
+     saltaban 14 px hacia abajo — justo cuando el chofer iba a apretarlos.
+     Un mis-tap fabricado por la interfaz. */
+  .dwell {
+    display: flex; align-items: center; gap: 8px;
+    min-height: 20px; margin-bottom: 8px;
+    visibility: hidden;
+  }
+  .dwell[data-activo="1"] { visibility: visible; }
+  .dwell-riel { flex: 1; height: 6px; background: var(--dato-pendiente); border-radius: 99px; overflow: hidden; }
+  .dwell-fill { height: 100%; background: var(--app-acento); width: 0%; transition: width var(--dur-dato) linear; }
+  .dwell-seg {
+    font-family: var(--font-mono); font-size: 12px; color: var(--app-txt-2);
+    font-variant-numeric: tabular-nums; white-space: nowrap;
+  }
 </style>
 
 <script is:inline type="module">

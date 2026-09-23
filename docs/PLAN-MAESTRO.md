@@ -1,0 +1,146 @@
+# Plan maestro — Plataforma CAMCA (700 h, Objetivos 1 a 5)
+
+Este documento **continúa** el plan de la Fase 0 (19 pasos, ver `docs/deploy/ESTADO-FASE0.md`)
+hasta cubrir las 700 h del *Presupuesto 2* (cotización CIAF 022). Lo ejecuta Claude Code
+**de corrido, sin frenar entre fases**. No hay plazos de calendario: cada paso tarda lo que haga
+falta para quedar **bien hecho y verificado**. Las horas de cada paso son la **equivalencia
+presupuestaria** (lo que ese trabajo vale contra el presupuesto del ANR), no un límite de tiempo.
+
+> **Hito inmediato — 30 % del proyecto (210 h) para el 23/09/2026.**
+> Fase 0 en código (100 h) + Fase 1 bloque A completo (F1.1 a F1.10, 112 h) = **212 h = 30,3 %**.
+> Es la prioridad número uno: primero cerrar el bloque A entero y verificado, y después seguir.
+
+---
+
+## 1. Protocolo de ejecución continua (obligatorio)
+
+1. **No se frena al terminar una fase.** Al cerrar un paso se actualiza la tabla de avance (§7),
+   se commitea y se arranca el siguiente, en orden. Al cerrar una fase se pasa a la siguiente sin
+   pedir permiso.
+2. **Una decisión del cliente que falta no bloquea.** Se adopta el **supuesto por defecto** de §6,
+   se implementa de forma **reversible** (configurable, no hardcodeado), se anota en
+   `docs/SUPUESTOS.md` (qué se asumió, por qué, cómo revertirlo) y se sigue.
+3. **Lo que necesita una persona va a `docs/PENDIENTES-HUMANOS.md`** (acceso a hPanel, jornada con
+   chofer, custodia de claves, correcciones en campo) y **no detiene** el desarrollo.
+4. **Sólo se frena y se pregunta al usuario** ante: un deploy a producción o push a `main`, una
+   acción destructiva sobre datos reales, la necesidad de una credencial real, o un riesgo de
+   seguridad que no se pueda resolver sin cambiar el alcance.
+5. **"Hecho" = verificado.** Cada paso lleva una verificación **ejecutable** (script en `tools/`,
+   prueba en CI o captura), con la prueba negativa cuando aplica. Build + `guard` en verde. Un paso
+   sin verificación no suma horas al avance.
+6. **Se mantienen las reglas duras R1–R8** de la Fase 0 (cola sagrada, login offline, migraciones
+   sólo aditivas con `-- FIN`, rate limit por identidad, nada que dependa de APIs que Safari no
+   tiene, el corte de sesión nunca bloquea la captura, guarda de SAPI en `cli/`, sin bulk de tiles
+   OSM).
+7. **Ramas:** una por fase (`plataforma-fase1`, `plataforma-fase2`…), creada desde la anterior.
+   **Nunca merge a `main` ni deploy sin OK del usuario.**
+8. **Commits en castellano**, uno por paso o sub-paso, con trailer de trazabilidad para el
+   informe del ANR:
+   ```
+   Obj: 1
+   Paso: F1.3
+   ```
+9. **Revisión adversarial al cerrar cada fase** (`/code-review high` o equivalente). Los hallazgos
+   confirmados se arreglan **antes** de dar la fase por cerrada.
+10. **Nunca se llama "certificado"** a algo mientras `firma_alg = 'ninguna'`.
+
+---
+
+## 2. Fase 1 — Trazabilidad completa (Obj. 1) · 112 h · **bloque del hito 30 %**
+
+Rama `plataforma-fase1`.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| F1.1 | **Cierre de deuda de Fase 0**: reemplazar `prompt()` de cantidad/motivo por campos propios usables con guantes; actualizar `ESTADO-FASE0.md` con lo commiteado después (cámara/firma, panel de oficina) | 6 | Captura en viewport de teléfono; `grep -rn "prompt(" public/app/js` da cero |
+| F1.2 | **Modelo R23/R28 configurable**: `formulario_def` (esquema JSON **versionado**; un registro emitido guarda la versión con la que se emitió), R23 = orden de trabajo planificada (cliente, sitio, servicio, cantidades, fecha), R28 = registro de ejecución derivado de `parada_ejecucion` | 14 | Migraciones aditivas aplican desde base vacía y sobre la de Fase 0; cambiar el esquema no altera registros ya emitidos |
+| F1.3 | **Máquina de estados del trabajo**: `planificado → asignado → en_curso → ejecutado → verificado → certificado → facturable → facturado`, más `reprogramado`/`anulado` con motivo obligatorio. Una sola función de transición en PHP, tabla de transiciones permitidas, cada cambio auditado | 12 | Prueba de todas las transiciones ilegales → rechazadas; historial completo reconstruible |
+| F1.4 | **Numeración formal R23/R28**: correlativo por serie sin huecos, transaccional; un anulado no libera su número | 6 | 50 emisiones concurrentes → 50 números consecutivos únicos; detector de huecos en CLI |
+| F1.5 | **Conciliador teléfono vs. flota por parada**: el motor de permanencia corre en el servidor sobre `gps_posicion`; cada parada queda como *doble evidencia* / *sólo flota* / *sólo teléfono* / *contradicción* | 16 | Casos sintéticos de las 4 clases + jornada reconstruida con el dataset real |
+| F1.6 | **Vista de desvíos planificado vs. ejecutado** (supervisor): omitidas, fuera de horario, cantidad distinta, fuera de orden, km plan vs. real; por día, semana, ruta y cliente | 16 | Jornada sembrada con desvíos conocidos → la vista muestra exactamente esos |
+| F1.7 | **Emisión de R23/R28**: HTML imprimible con CSS de impresión y PDF (ver §6, supuesto S5) con número, versión de formulario y evidencias | 12 | PDF generado para una jornada completa; los números coinciden con F1.4 |
+| F1.8 | **Mapa offline por corredor**: teselas sólo del corredor real de las rutas (buffer ~2 km), servidas desde el propio hosting, detrás de un selector; **la lista sigue siendo el modo por defecto** (R8) | 16 | Modo avión: el mapa del corredor se ve; fuera del corredor degrada sin romper; peso total medido y anotado |
+| F1.9 | **Staging y CSP en modo enforce**: entorno de preview (subdominio si hPanel lo permite, si no `npm run preview` + checklist), CSP enforce sin romper la app ni el sitio | 6 | Recorrida completa de la app y del sitio con CSP enforce: cero violaciones en consola |
+| F1.10 | **Aceptación automatizada del Obj. 1**: jornada completa de punta a punta (planificar → capturar offline → sincronizar → conciliar → desvíos → emitir R28) | 8 | Script único en `tools/` que corre verde; queda como regresión en CI |
+
+**Al terminar F1.10 → hito 30 % cumplido.** Revisión adversarial de la fase y se sigue a la Fase 2.
+
+---
+
+## 3. Fase 2 — Remito digital y certificación (Obj. 2) · 125 h
+
+Rama `plataforma-fase2`.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| F2.1 | **Remito digital** generado desde la ejecución verificada: ítems, cantidades, sitio, hora, evidencias; razón social configurable (S3) | 30 | Remito de una jornada real del dataset, completo y consistente con R28 |
+| F2.2 | **Conformidad del cliente**: firma (ya capturada en Fase 0), nombre y aclaración del receptor, observaciones, rechazo con motivo; funciona offline | 15 | Firma sin señal → sincroniza → remito conformado; rechazo queda trazado |
+| F2.3 | **Certificación**: hash SHA-256 encadenado por remito + firma **Ed25519** del servidor (`sodium`; si falta, `openssl` — ver preflight), clave privada en `camca_priv/`, `firma_alg` real | 35 | Alterar un byte de un remito viejo rompe la cadena y el verificador lo señala exactamente |
+| F2.4 | **Verificación pública**: `/verificar/{codigo}` sin login + QR en el PDF; muestra sólo lo necesario (sin datos personales de más) | 15 | Escanear el QR desde otro teléfono verifica; código inexistente → 404 |
+| F2.5 | **Anclaje externo y auditoría**: el hash de cabeza diario viaja con el backup cifrado fuera del proveedor y por mail; auditoría consultable | 10 | Restaurar backup + verificar cadena completa contra el ancla |
+| F2.6 | **Aceptación Obj. 2** automatizada | 20 | Script de punta a punta en CI |
+
+---
+
+## 4. Fase 3 — Facturación (Obj. 3) y logística + dashboards (Obj. 4) · 225 h
+
+Rama `plataforma-fase3`.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| F3.1 | **Maestro de clientes normalizado**: herramienta de fusión con confirmación humana (Terusi / Terusi Costanera / Terusi UCC), CUIT con dígito verificador | 15 | Fusión reversible; CUIT inválido rechazado |
+| F3.2 | **Tarifario** por cliente × servicio con vigencias (desde/hasta), mínimos, adicionales por km/hora | 20 | Precio correcto en el borde de una vigencia |
+| F3.3 | **Motor de propuesta de facturación**: sólo trabajo `certificado`; cada línea apunta a sus remitos; importes en centavos enteros; IVA | 45 | Propiedades: nada se factura dos veces, Σ líneas = total, toda línea tiene remito certificado |
+| F3.4 | **Aprobación, cierre y ajustes**: propuesta aprobada queda inmutable; los ajustes van por nota de crédito/débito | 20 | Intentar editar una aprobada → rechazado y auditado |
+| F3.5 | **Exportación contable** (CSV/planilla para el sistema contable de CAMCA). Emisión fiscal ARCA: fuera de alcance salvo decisión (S6) | 20 | Export reimportado cuadra al centavo |
+| F3.6 | **Cuadrillas, personal y equipos**: alta de `activo` unitario (baños, módulos), personal con vencimientos (licencia, apto médico), vehículos (VTV, seguro) | 25 | Alerta por vencimiento; un activo no puede estar en dos lugares a la vez |
+| F3.7 | **Asignación y traslados**: cuadrilla × jornada, campañas multi-día (Los Azules), detección de conflictos | 25 | Doble asignación rechazada; campaña de 4 días planificada |
+| F3.8 | **Panel de flota en vivo** para supervisor (Wialon del lado del servidor, el token nunca llega al navegador) | 20 | `grep` de token en `dist/` da cero; posiciones actualizadas |
+| F3.9 | **Dashboards de trazabilidad**: cumplimiento, desvíos, km, servicios, facturable vs. facturado | 25 | Números cruzados contra consultas SQL directas |
+| F3.10 | **Portal del cliente** (rol cliente): sus remitos, certificados y desvíos; aislamiento probado (recurso ajeno → 404, nunca 403) | 10 | Prueba de aislamiento entre dos clientes |
+
+---
+
+## 5. Fase 4 — ISO 14001 y piloto de IA (Obj. 5) + cierre · 128 h
+
+Rama `plataforma-fase4`.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| F4.1 | **Documentos controlados**: versión, aprobación, vigencia, distribución | 20 | Documento vencido marcado; historial de versiones |
+| F4.2 | **Control operacional ambiental ligado a la operación**: disposición de efluentes de baños químicos (dónde, cuánto, planta habilitada, manifiesto), registros ambientales derivados de la ejecución | 25 | Cada servicio ejecutado tiene su trazabilidad de disposición o una alerta |
+| F4.3 | **No conformidades y acciones correctivas** | 10 | Ciclo completo abierta → cerrada con evidencia |
+| F4.4 | **Piloto OCR de remitos en papel**: foto → extracción con la API de Claude del lado del servidor (clave en `camca_priv/`) → **borrador** → validación humana obligatoria → registro. Nunca se auto-confirma | 35 | Set etiquetado de remitos; precisión por campo medida; costo por remito medido |
+| F4.5 | **Informe del piloto**: precisión, errores típicos, costo, recomendación | 10 | Documento en `docs/` |
+| F4.6 | **Cierre del proyecto**: manuales por rol (chofer, supervisor, oficina, cliente), documentación técnica, aceptación integral, **informe final para el ANR** con trazabilidad commit → paso → objetivo (a partir de los trailers `Obj:`/`Paso:`) | 28 | Informe generado desde `git log`; aceptación integral verde |
+
+---
+
+## 6. Supuestos por defecto (se aplican sin frenar; todos reversibles)
+
+| # | Decisión que falta | Supuesto por defecto |
+|---|---|---|
+| S1 | Android o iPhone | Se diseña para **ambos**: sin depender de Background Sync, sync al abrir/volver al foco, aviso si la cola lleva >24 h sin subir, prueba en WebKit con Playwright |
+| S2 | Cuántas unidades reportan GPS | Todo funciona con **0..N** unidades; el conciliador degrada a *sólo teléfono* y lo muestra |
+| S3 | Razón social en el remito | CAMCA S.A.S., CUIT 30-71792648-6, **configurable** |
+| S4 | Contenido exacto de R23/R28 | Esquema propuesto a partir del dataset real, **versionado**, para que CAMCA lo valide sin tocar código |
+| S5 | Generación de PDF | HTML con CSS de impresión como fuente única; PDF con una librería PHP chica vendorizada con licencia compatible (p. ej. FPDF), sin Composer en producción |
+| S6 | Factura electrónica ARCA | Fuera de alcance: se entrega propuesta aprobada + export. WSFE sólo si el cliente lo pide |
+| S7 | Proveedor de teselas | Teselas propias del corredor servidas desde el hosting, con atribución OSM |
+| S8 | Custodia de claves (backup, firma) | Se generan con las herramientas de `tools/`; la custodia queda en PENDIENTES-HUMANOS |
+
+---
+
+## 7. Avance (se actualiza en cada commit que cierra un paso)
+
+| Bloque | h presupuesto | Hecho y verificado | % del total (700 h) |
+|---|---|---|---|
+| Fase 0 (código) | 100 | 100 | 14,3 % |
+| Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
+| Fase 1 | 112 | 0 | — |
+| Fase 2 | 125 | 0 | — |
+| Fase 3 | 225 | 0 | — |
+| Fase 4 + cierre | 128 | 0 | — |
+| **Total** | **700** | **100** | **14,3 %** → hito: **30 %** |
+
+Pasos cerrados: *(listar acá `F1.x — commit abc1234` a medida que se cierran)*
