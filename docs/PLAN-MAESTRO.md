@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 0 | — |
+| Fase 3 | 225 | 15 | 2,1 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **337** | **48,1 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **352** | **50,3 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -164,6 +164,7 @@ Rama `plataforma-fase4`.
 | F2.4 | 15 | `57b493e` | `npm run prueba:verificacion`: el QR del HTML y el del PDF, leídos con jsQR, llevan a la verificación de ese remito; nada personal en la respuesta; código inexistente → 404; recorrer códigos → 429. `npm run prueba:oficina`: otro teléfono sin sesión abre la dirección del QR y su navegador comprueba la firma Ed25519 |
 | F2.5 | 10 | `3bf3d9b` | `npm run prueba:ancla`: cron del ancla, mail, backup cifrado, descifrado con la privada, restauración en base limpia y verificación contra el ancla del paquete. La historia reescrita y refirmada con la clave robada pasa el verificador sin ancla y el ancla la delata |
 | F2.6 | 20 | `a1f7798` | `npm run aceptacion:obj2`: el día entero de un remito con teléfono offline, oficina y un tercer teléfono, contra servidor PHP, MariaDB y navegador reales. Queda en CI (job `integracion`) junto con todas las pruebas de base de las fases 1 y 2 |
+| F3.1 | 15 | `003f0d0` | `npm run prueba:clientes`: CUIT inválido rechazado (dígito verificador) y duplicado rechazado por la base; la fusión confirma sólo lo que se previsualizó, y deshacerla devuelve exactamente los sitios movidos y los datos heredados; los documentos emitidos no cambian. `npm run prueba:oficina`: lo mismo desde la pantalla |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
