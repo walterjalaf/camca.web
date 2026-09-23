@@ -385,7 +385,15 @@ PHP);
     /** Las líneas del log del servidor con un 500. Cero es lo único aceptable. */
     public static function errores500(): int
     {
-        $log = (string) @file_get_contents(self::$priv . '/servidor.log');
-        return preg_match_all('/\] \d+\.\d+\.\d+\.\d+:\d+ \[500\]/', $log);
+        // Se cuentan en el log de la PROPIA API, no en el del servidor: en
+        // Windows `php -S` sólo anota «Accepted/Closing», sin el código de
+        // estado, y este control daba siempre cero. Todo 500 de la API pasa
+        // por el manejador de excepciones o por el de errores fatales de
+        // bootstrap.php, y los dos dejan un evento en el log.
+        $n = 0;
+        foreach (glob(self::$priv . '/logs/*.ndjson') ?: [] as $f) {
+            $n += preg_match_all('/"evento":"(excepcion|fatal)"/', (string) @file_get_contents($f));
+        }
+        return $n;
     }
 }

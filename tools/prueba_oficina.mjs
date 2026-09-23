@@ -347,8 +347,14 @@ await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-1280.png'), 
 
 titulo('8. Nada se rompió por el camino');
 ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos', erroresJs.slice(0, 3).join(' | '));
-const log = logServidor.join('');
-const e500 = (log.match(/\[500\]/g) ?? []).length;
+// Los 500 se cuentan en el log de la PROPIA API (eventos «excepcion» y
+// «fatal»), no en el del servidor: en Windows `php -S` sólo anota
+// «Accepted/Closing», sin el código de estado, y este control daba siempre
+// cero, pasara lo que pasara.
+const erroresApi = (priv) => fs.readdirSync(path.join(priv, 'logs'))
+  .filter((f) => f.endsWith('.ndjson'))
+  .reduce((n, f) => n + (fs.readFileSync(path.join(priv, 'logs', f), 'utf8').match(/"evento":"(excepcion|fatal)"/g) ?? []).length, 0);
+const e500 = erroresApi(sem.priv);
 ok(e500 === 0, 'cero respuestas 500 del servidor', String(e500));
 
 await navegador.close();

@@ -76,6 +76,13 @@ return [
     'POST /clientes/fusion'          => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
     'POST /clientes/fusion/deshacer' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 
+    // --- Tarifario (F3.2) ---
+    // Mirar y cotizar, la oficina; cargar y cerrar precios, administración.
+    'GET /tarifas'         => ['handler' => 'tarifas', 'roles' => [Policy::SUPERVISOR]],
+    'GET /tarifa/cotizar'  => ['handler' => 'tarifas', 'roles' => [Policy::SUPERVISOR]],
+    'POST /tarifa'         => ['handler' => 'tarifas', 'roles' => [Policy::ADMIN]],
+    'POST /tarifa/cerrar'  => ['handler' => 'tarifas', 'roles' => [Policy::ADMIN]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no
