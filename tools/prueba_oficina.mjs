@@ -496,6 +496,15 @@ if (sem.firma) {
   ok(/NC-A-000001/.test(aj) && /\$ 6\.050,00/.test(aj) && /Queda por cobrar/.test(aj),
      'la NC sale con su número, $ 5.000 + IVA = $ 6.050, y el saldo a la vista', (aj.match(/Queda por cobrar: [^\n]*/) ?? [''])[0]);
   await adm.screenshot({ path: path.join(SALIDA, 'oficina-facturacion-aprobada-1280.png'), fullPage: true });
+
+  // F3.5: la planilla contable se baja desde la misma pantalla.
+  const [bajada] = await Promise.all([
+    adm.waitForEvent('download', { timeout: 10000 }).catch(() => null),
+    adm.click('button[data-fac="exportar"][data-tipo="comprobantes"]'),
+  ]);
+  const csv = bajada ? fs.readFileSync(await bajada.path(), 'utf8') : '';
+  ok(/^﻿tipo;numero;/.test(csv) && /PF-A-000001/.test(csv) && /NC-A-000001/.test(csv) && /\r\nTOTAL 2;/.test(csv),
+     'la planilla contable se baja con la PF, la NC y su fila de control', bajada ? bajada.suggestedFilename() : 'sin descarga');
 } else {
   console.log('  (sin sodium no hay trabajo certificado que facturar)');
 }

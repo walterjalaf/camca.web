@@ -12,6 +12,7 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *   POST /api/v1/facturacion/descartar                        descarta un borrador {id, motivo}
  *   POST /api/v1/facturacion/aprobar                          aprueba un borrador {id} (F3.4)
  *   POST /api/v1/facturacion/quitar                           saca una línea de un borrador {id, orden, motivo}
+ *   GET  /api/v1/facturacion/exportar?desde=&hasta=&tipo=     CSV contable de lo aprobado (F3.5)
  *   POST /api/v1/facturacion/ajuste                           NC o ND sobre una aprobada {propuesta_id, tipo, motivo, lineas}
  */
 
@@ -27,6 +28,35 @@ if ($metodo === 'GET') {
         $hasta = $v->texto('hasta', 10, 10);
         $v->fin();
         Http::ok(Facturacion::previsualizar($cliente, $desde, $hasta));
+    }
+    if ($ultimo === 'exportar') {
+        $v = new Validar($_GET);
+        $desde = $v->texto('desde', 10, 10);
+        $hasta = $v->texto('hasta', 10, 10);
+        $que = $v->texto('tipo', 1, 20, false) ?? 'comprobantes';
+        $v->fin();
+        if (!in_array($que, ['comprobantes', 'lineas'], true)) {
+            throw new ErrorValidacion(['tipo' => 'Es «comprobantes» o «lineas».']);
+        }
+        if ($que === 'comprobantes') {
+            $filas = Exportacion::comprobantes($desde, $hasta);
+            $csv = Exportacion::csv(Exportacion::COMPROBANTES, $filas, ['neto', 'iva_alicuota', 'iva', 'total'], ['neto', 'iva', 'total'],
+                static fn($f) => $f['tipo'] === 'NC' ? -1 : 1);
+        } else {
+            $filas = Exportacion::lineas($desde, $hasta);
+            $csv = Exportacion::csv(Exportacion::LINEAS, $filas, ['unitario', 'neto'], ['neto']);
+        }
+        // Qué se exportó, cuándo y quién, con la huella del archivo: si
+        // después la contabilidad no cuadra, se sabe qué planilla recibió.
+        Hash::auditar('exportacion', null, 'contable', [
+            'tipo' => $que, 'desde' => $desde, 'hasta' => $hasta, 'filas' => count($filas), 'sha' => hash('sha256', $csv),
+        ]);
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Length: ' . strlen($csv));
+        header('Content-Disposition: attachment; filename="camca-' . $que . '-' . $desde . '-a-' . $hasta . '.csv"');
+        header('Cache-Control: no-store, private');
+        echo $csv;
+        exit;
     }
     if (ctype_digit($ultimo)) {
         Http::ok(Facturacion::leer((int) $ultimo));

@@ -199,3 +199,13 @@ que recorrer, pero tampoco hay por qué dejar intentarlo.
 La propuesta **no es la factura**: es lo que la oficina revisa y aprueba (F3.4)
 antes de pasarlo al sistema contable (F3.5). La emisión fiscal ante ARCA sigue
 fuera de alcance (S6).
+
+## S13 · Formato de la exportación contable
+
+| | |
+|---|---|
+| **Falta decidir** | Qué sistema contable usa CAMCA y con qué formato importa comprobantes |
+| **Se asumió** | Dos **CSV genéricos** (comprobantes y detalle por línea) con `;`, coma decimal sin separador de miles, UTF-8 con BOM y CRLF, importes positivos (el tipo PF/NC/ND da el signo) y una **fila de control** final con las sumas. Sólo sale lo **aprobado**, filtrado por fecha de aprobación en hora de Argentina |
+| **Por qué** | Es lo que abre bien un Excel en castellano y lo que casi cualquier sistema contable importa con un mapeo de columnas. Sin punto de miles, un importe no se puede leer de dos maneras, y la fila de control permite comprobar que llegó todo |
+| **Cómo se revierte** | Un formato específico (Tango, Bejerman, Holistor, etc.) es otra función de salida en `api-src/lib/Exportacion.php` sobre las mismas filas; los datos ya están |
+| **Lo introduce** | F3.5 |

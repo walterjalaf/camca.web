@@ -33,7 +33,8 @@
     "prueba:clientes": "php tools/prueba_clientes.php",
     "prueba:tarifas": "php tools/prueba_tarifas.php",
     "prueba:facturacion": "php tools/prueba_facturacion.php",
-    "prueba:aprobacion": "php tools/prueba_aprobacion.php"
+    "prueba:aprobacion": "php tools/prueba_aprobacion.php",
+    "prueba:exportacion": "php tools/prueba_exportacion.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

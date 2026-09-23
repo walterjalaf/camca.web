@@ -1019,7 +1019,17 @@ function pintarFacturacion() {
     '</form>' +
     '<div class="cli-acciones"><button class="app-btn" type="button" data-fac="previa">Ver qué entra</button></div>' +
     '<div id="fac-previa" role="status" aria-live="polite"></div></div>' +
-    '<div class="app-tarjeta"><p class="app-titulo">Propuestas</p>' + propuestas + '</div>';
+    '<div class="app-tarjeta"><p class="app-titulo">Propuestas</p>' + propuestas + '</div>' +
+    (soyAdmin
+      ? '<div class="app-tarjeta fac-export"><p class="app-titulo">Exportar para contabilidad</p>' +
+        '<p class="app-nota">Lo aprobado en el período (propuestas, notas de crédito y de débito), en planillas para el sistema contable. ' +
+        'La última fila de cada una trae las sumas de control.</p>' +
+        '<form class="cli-form"><div class="app-campo"><label for="exp-desde">Aprobado desde</label><input id="exp-desde" type="date" value="' + primeroDelMes() + '" /></div>' +
+        '<div class="app-campo"><label for="exp-hasta">Hasta</label><input id="exp-hasta" type="date" value="' + fechaArt() + '" /></div></form>' +
+        '<div class="cli-acciones"><button class="app-btn" type="button" data-fac="exportar" data-tipo="comprobantes">Bajar comprobantes</button>' +
+        '<button class="app-btn" type="button" data-fac="exportar" data-tipo="lineas">Bajar el detalle por línea</button></div>' +
+        '<p class="trabajo-error" id="exp-error" role="alert" hidden></p></div>'
+      : '');
 }
 
 // quitarDe: el id de un borrador, si se ofrece sacar líneas (administración).
@@ -1122,6 +1132,29 @@ async function accionFacturacion(b) {
     document.querySelectorAll('#facturacion .fac-detalle').forEach((x) => x.remove());
     if (abierta) return;
     try { await abrirDetalle(b.dataset.id); } catch (e) { error('facturacion', e); }
+    return;
+  }
+  if (a === 'exportar') {
+    const q = new URLSearchParams({ tipo: b.dataset.tipo, desde: $('exp-desde').value, hasta: $('exp-hasta').value });
+    const err = $('exp-error');
+    err.hidden = true;
+    b.disabled = true;
+    try {
+      const blob = await api.documento('/facturacion/exportar?' + q.toString());
+      const url = URL.createObjectURL(blob);
+      const enlace = document.createElement('a');
+      enlace.href = url;
+      enlace.download = 'camca-' + b.dataset.tipo + '-' + q.get('desde') + '-a-' + q.get('hasta') + '.csv';
+      document.body.appendChild(enlace);
+      enlace.click();
+      enlace.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      err.textContent = e?.message || 'No se pudo bajar la planilla.';
+      err.hidden = false;
+    } finally {
+      b.disabled = false;
+    }
     return;
   }
   if (a === 'quitar') {

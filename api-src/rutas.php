@@ -87,6 +87,8 @@ return [
     // Mirarla, la oficina; armarla y descartarla, administración: mueve plata.
     'GET /facturacion'            => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
     'GET /facturacion/previa'     => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
+    // F3.5: la planilla para el sistema contable. Sólo lo aprobado; la baja administración.
+    'GET /facturacion/exportar'   => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
     'GET /facturacion/{id}'       => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
     'POST /facturacion'           => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
     'POST /facturacion/descartar' => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
