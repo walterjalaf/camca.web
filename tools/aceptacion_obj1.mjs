@@ -536,7 +536,66 @@ ok(cierre.html_numero && cierre.html_bytes > 2000, 'el HTML imprimible se genera
 ok(cierre.pdf_ok && cierre.pdf_bytes > 1500, 'y el PDF es un PDF válido', cierre.pdf_bytes + ' bytes');
 ok((cierre.sitio ?? '').length > 0, 'el documento nombra el sitio real del dataset', cierre.sitio);
 
-titulo('8. Nada se rompió por el camino');
+// ---------------------------------------------------------------- endpoints
+titulo('8. Los endpoints nuevos, por HTTP y no llamando a la librería');
+
+// Todo lo anterior usó las clases directamente. Eso deja sin ejercitar el
+// camino que va a usar la oficina: router, política de roles, validación y
+// serialización. Un endpoint que devuelve 500 la primera vez que alguien lo
+// abre no aparece en ninguna prueba de librería.
+const acceso = phpJson(`
+  Db::q("UPDATE usuario SET pass_hash = :h WHERE rol = 'supervisor'",
+        [':h' => password_hash('clave-de-aceptacion', PASSWORD_DEFAULT)]);
+  echo json_encode([
+    'email' => (string) Db::col("SELECT email FROM usuario WHERE rol = 'supervisor' LIMIT 1"),
+    'registro' => (int) Db::col('SELECT id FROM registro ORDER BY id LIMIT 1'),
+  ]);`, ENV);
+
+const rLogin = await fetch(URL_BASE + '/api/v1/auth/clave', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: acceso.email, clave: 'clave-de-aceptacion' }),
+});
+const login = await rLogin.json();
+ok(rLogin.status === 200 && login?.datos?.token, 'la oficina entra con email y contraseña',
+   'HTTP ' + rLogin.status);
+
+const auth = { Authorization: 'Bearer ' + (login?.datos?.token ?? '') };
+
+const rDesvios = await fetch(URL_BASE + `/api/v1/desvios?desde=${hoyArt}&hasta=${hoyArt}`, { headers: auth });
+const desviosHttp = await rDesvios.json();
+ok(rDesvios.status === 200, 'GET /desvios responde', 'HTTP ' + rDesvios.status);
+ok((desviosHttp?.datos?.resumen?.total ?? 0) === cierre.desvios,
+   'y dice lo mismo que la librería', (desviosHttp?.datos?.resumen?.total ?? '?') + ' vs ' + cierre.desvios);
+ok(Array.isArray(Object.keys(desviosHttp?.datos?.tipos ?? {})) && Object.keys(desviosHttp?.datos?.tipos ?? {}).length === 6,
+   'con el diccionario de tipos para que la pantalla no los invente');
+
+const rJson = await fetch(URL_BASE + '/api/v1/registro/' + acceso.registro, { headers: auth });
+const regJson = await rJson.json();
+ok(rJson.status === 200 && regJson?.datos?.numero === cierre.numero,
+   'GET /registro/{id} devuelve el registro congelado', regJson?.datos?.numero ?? 'HTTP ' + rJson.status);
+
+const rHtml = await fetch(URL_BASE + '/api/v1/registro/' + acceso.registro + '?formato=html', { headers: auth });
+const html = await rHtml.text();
+ok(rHtml.status === 200 && (rHtml.headers.get('content-type') ?? '').includes('text/html'),
+   'el mismo endpoint sirve el HTML imprimible', rHtml.headers.get('content-type') ?? '');
+ok(html.includes(cierre.numero), 'con el número adentro');
+
+const rPdf = await fetch(URL_BASE + '/api/v1/registro/' + acceso.registro + '?formato=pdf', { headers: auth });
+const pdfBuf = Buffer.from(await rPdf.arrayBuffer());
+ok(rPdf.status === 200 && (rPdf.headers.get('content-type') ?? '').includes('application/pdf'),
+   'y el PDF con su Content-Type', rPdf.headers.get('content-type') ?? '');
+ok(pdfBuf.subarray(0, 8).toString() === '%PDF-1.4',
+   'que llega entero y sin corromperse por el transporte', pdfBuf.length + ' bytes');
+
+// Sin sesión no se ve nada. Un 401 acá es lo correcto; un 200 sería una fuga.
+const rSinAuth = await fetch(URL_BASE + '/api/v1/desvios');
+ok(rSinAuth.status === 401, 'sin sesión, los desvíos dan 401', 'HTTP ' + rSinAuth.status);
+const rSinAuthPdf = await fetch(URL_BASE + '/api/v1/registro/' + acceso.registro + '?formato=pdf');
+ok(rSinAuthPdf.status === 401, 'y el PDF de un registro tampoco se sirve sin sesión',
+   'HTTP ' + rSinAuthPdf.status);
+
+titulo('9. Nada se rompió por el camino');
 ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos',
    erroresJs.slice(0, 3).join(' | '));
 
