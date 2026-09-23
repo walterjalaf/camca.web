@@ -32,7 +32,8 @@
     "aceptacion:obj2": "node tools/aceptacion_obj2.mjs",
     "prueba:clientes": "php tools/prueba_clientes.php",
     "prueba:tarifas": "php tools/prueba_tarifas.php",
-    "prueba:facturacion": "php tools/prueba_facturacion.php"
+    "prueba:facturacion": "php tools/prueba_facturacion.php",
+    "prueba:aprobacion": "php tools/prueba_aprobacion.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

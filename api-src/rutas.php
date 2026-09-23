@@ -90,6 +90,10 @@ return [
     'GET /facturacion/{id}'       => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
     'POST /facturacion'           => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
     'POST /facturacion/descartar' => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
+    // F3.4: aprobar, quitar una línea de un borrador, notas de crédito y débito.
+    'POST /facturacion/aprobar'   => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
+    'POST /facturacion/quitar'    => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
+    'POST /facturacion/ajuste'    => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
 
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el

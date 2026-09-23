@@ -992,16 +992,17 @@ function pintarFacturacion() {
     : '<p class="app-nota">No hay trabajo certificado esperando factura.</p>';
 
   const propuestas = d.propuestas.length
-    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th class="num">N.º</th><th>Cliente</th><th>Período</th>' +
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>N.º</th><th>Cliente</th><th>Período</th>' +
       '<th>Estado</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th></th></tr></thead><tbody>' +
-      d.propuestas.map((p) => '<tr data-propuesta="' + p.id + '"><td class="num">' + p.id + '</td>' +
+      d.propuestas.map((p) => '<tr data-propuesta="' + p.id + '"><td class="trabajo-doc">' + esc(p.numero ?? 'sin número (#' + p.id + ')') + '</td>' +
         '<td><b>' + esc(p.cliente) + '</b><div class="cli-falta">' + fmt.plural(p.lineas_n, 'línea', 'líneas') + ' · tipo ' + esc(p.tipo_comprobante) + '</div></td>' +
         '<td class="trabajo-doc">' + fechaCorta(p.desde) + ' → ' + fechaCorta(p.hasta) + '</td>' +
         '<td>' + (ESTADO_PROP[p.estado] ?? esc(p.estado)) + '</td>' +
         '<td class="num">' + fmt.pesos(p.neto_cent) + '</td><td class="num">' + fmt.pesos(p.iva_cent) + '</td>' +
         '<td class="num"><b>' + fmt.pesos(p.total_cent) + '</b></td>' +
         '<td><div class="trabajo-acciones"><button class="app-btn" type="button" data-fac="ver" data-id="' + p.id + '">Ver</button>' +
-        (soyAdmin && p.estado === 'borrador' ? '<button class="app-btn" type="button" data-fac="descartar" data-id="' + p.id + '">Descartar</button>' : '') +
+        (soyAdmin && p.estado === 'borrador' ? '<button class="app-btn" type="button" data-fac="aprobar" data-id="' + p.id + '">Aprobar</button>' +
+          '<button class="app-btn" type="button" data-fac="descartar" data-id="' + p.id + '">Descartar</button>' : '') +
         '</div></td></tr>').join('') +
       '</tbody></table></div>'
     : '<p class="app-nota">Todavía no se armó ninguna propuesta.</p>';
@@ -1021,14 +1022,54 @@ function pintarFacturacion() {
     '<div class="app-tarjeta"><p class="app-titulo">Propuestas</p>' + propuestas + '</div>';
 }
 
-function tablaLineas(lineas) {
+// quitarDe: el id de un borrador, si se ofrece sacar líneas (administración).
+function tablaLineas(lineas, quitarDe = null) {
   return '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Cantidad</th>' +
-    '<th class="num">Unitario</th><th class="num">Importe</th></tr></thead><tbody>' +
+    '<th class="num">Unitario</th><th class="num">Importe</th>' + (quitarDe ? '<th></th>' : '') + '</tr></thead><tbody>' +
     lineas.map((l) => '<tr><td class="trabajo-doc">' + fechaCorta(l.fecha) + '</td><td>' + esc(l.descripcion) +
       (l.minimo_aplicado ? ' <span class="sello sello--gris">mínimo por visita</span>' : '') + '</td>' +
       '<td class="num">' + l.cantidad + '</td><td class="num">' + fmt.pesos(l.unitario_cent) + '</td>' +
-      '<td class="num">' + fmt.pesos(l.neto_cent) + '</td></tr>').join('') +
+      '<td class="num">' + fmt.pesos(l.neto_cent) + '</td>' +
+      (quitarDe && l.orden ? '<td><button class="app-btn fac-quitar" type="button" data-fac="quitar" data-id="' + quitarDe +
+        '" data-orden="' + l.orden + '">Quitar</button></td>' : '') + '</tr>').join('') +
     '</tbody></table></div>';
+}
+
+// F3.4: las notas de crédito y débito de una aprobada, y lo que queda por cobrar.
+function ajustesHtml(p) {
+  if (p.estado !== 'aprobada') return '';
+  const lista = p.ajustes.length
+    ? '<ul class="cli-lista">' + p.ajustes.map((a) => '<li><b>' + esc(a.numero) + '</b> · ' +
+        (a.tipo === 'credito' ? 'crédito' : 'débito') + ' ' + fmt.pesos(a.total_cent) + ' · ' + esc(a.motivo) + '</li>').join('') + '</ul>'
+    : '<p class="app-nota">Sin notas de crédito ni débito.</p>';
+  const remitos = [...new Set(p.lineas.flatMap((l) => l.remitos))];
+  const form = soyAdmin
+    ? '<form class="cli-form fac-ajuste" id="aj-form">' +
+        '<div class="app-campo"><label for="aj-tipo">Nota de</label><select id="aj-tipo">' +
+          opcion('credito', 'Crédito (resta)', 'credito') + opcion('debito', 'Débito (suma)', '') + '</select></div>' +
+        '<div class="app-campo"><label for="aj-desc">Detalle</label><input id="aj-desc" maxlength="255" /></div>' +
+        '<div class="app-campo"><label for="aj-importe">Importe neto, sin IVA</label><input id="aj-importe" inputmode="decimal" placeholder="15.000,00" /></div>' +
+        '<div class="app-campo"><label for="aj-remito">Remito <span class="conf-opcional">(opcional)</span></label><select id="aj-remito">' +
+          opcion('', '—', '') + remitos.map((r) => opcion(r, r, '')).join('') + '</select></div>' +
+        '<div class="app-campo"><label for="aj-motivo">Motivo</label><input id="aj-motivo" maxlength="255" /></div>' +
+      '</form>' +
+      '<div class="cli-acciones"><button class="app-btn" type="button" data-fac="ajustar" data-id="' + p.id + '">Emitir la nota</button></div>'
+    : '';
+  return '<div class="fac-ajustes"><p class="app-titulo">Notas de crédito y débito</p>' + lista +
+    '<p class="fac-saldo">Queda por cobrar: <b>' + fmt.pesos(p.saldo_cent) + '</b></p>' + form +
+    '<p class="trabajo-error" id="fac-error" role="alert" hidden></p></div>';
+}
+
+async function abrirDetalle(id) {
+  const fila = document.querySelector('#facturacion tr[data-propuesta="' + id + '"]');
+  if (!fila) return;
+  document.querySelectorAll('#facturacion .fac-detalle').forEach((x) => x.remove());
+  const p = await api.pedir('/facturacion/' + id);
+  fila.insertAdjacentHTML('afterend', '<tr class="fac-detalle"><td colspan="8">' +
+    (p.numero ? '<p class="app-nota">Propuesta <b>' + esc(p.numero) + '</b>, aprobada. No se modifica: se corrige con notas.</p>' : '') +
+    tablaLineas(p.lineas, soyAdmin && p.estado === 'borrador' ? p.id : null) + totales(p) + ajustesHtml(p) +
+    listaOmitidos(p.omitidos) + (p.descartada_motivo ? '<p class="app-nota">Descartada: ' + esc(p.descartada_motivo) + '</p>' : '') +
+    (p.estado === 'borrador' ? '<p class="trabajo-error" id="fac-error" role="alert" hidden></p>' : '') + '</td></tr>');
 }
 
 function totales(p) {
@@ -1080,11 +1121,17 @@ async function accionFacturacion(b) {
     const abierta = fila.nextElementSibling?.classList.contains('fac-detalle');
     document.querySelectorAll('#facturacion .fac-detalle').forEach((x) => x.remove());
     if (abierta) return;
-    try {
-      const p = await api.pedir('/facturacion/' + b.dataset.id);
-      fila.insertAdjacentHTML('afterend', '<tr class="fac-detalle"><td colspan="8">' + tablaLineas(p.lineas) + totales(p) +
-        listaOmitidos(p.omitidos) + (p.descartada_motivo ? '<p class="app-nota">Descartada: ' + esc(p.descartada_motivo) + '</p>' : '') + '</td></tr>');
-    } catch (e) { error('facturacion', e); }
+    try { await abrirDetalle(b.dataset.id); } catch (e) { error('facturacion', e); }
+    return;
+  }
+  if (a === 'quitar') {
+    const tr = b.closest('tr');
+    tr.insertAdjacentHTML('afterend', '<tr class="fac-quitar-fila"><td colspan="6"><div class="filtro-fecha">' +
+      '<div class="app-campo"><label for="fac-q-motivo">Por qué se quita esta línea</label><input id="fac-q-motivo" maxlength="255" /></div>' +
+      '<button class="app-btn app-btn--peligro" type="button" data-fac="confirmar-quitar" data-id="' + b.dataset.id + '" data-orden="' +
+      b.dataset.orden + '">Quitar la línea</button></div></td></tr>');
+    b.disabled = true;
+    $('fac-q-motivo').focus();
     return;
   }
   if (a === 'descartar') {
@@ -1100,7 +1147,26 @@ async function accionFacturacion(b) {
 
   b.disabled = true;
   try {
-    if (a === 'armar') {
+    if (a === 'aprobar') {
+      await api.pedir('/facturacion/aprobar', { metodo: 'POST', cuerpo: { id: Number(b.dataset.id) } });
+    } else if (a === 'confirmar-quitar') {
+      const motivo = $('fac-q-motivo').value.trim();
+      if (!motivo) { b.disabled = false; mostrarErrorFac('Hace falta decir por qué se quita.'); $('fac-q-motivo').focus(); return; }
+      await api.pedir('/facturacion/quitar', { metodo: 'POST', cuerpo: { id: Number(b.dataset.id), orden: Number(b.dataset.orden), motivo } });
+      await cargarFacturacion();
+      await abrirDetalle(b.dataset.id);
+      return;
+    } else if (a === 'ajustar') {
+      const cent = fmt.centavos($('aj-importe').value);
+      if (cent === null || cent <= 0) { b.disabled = false; mostrarErrorFac('El importe se escribe como 15.000,00.'); $('aj-importe').focus(); return; }
+      const linea = { descripcion: $('aj-desc').value.trim(), neto_cent: cent };
+      if ($('aj-remito').value) linea.remito = $('aj-remito').value;
+      await api.pedir('/facturacion/ajuste', { metodo: 'POST', cuerpo: {
+        propuesta_id: Number(b.dataset.id), tipo: $('aj-tipo').value, motivo: $('aj-motivo').value.trim(), lineas: [linea] } });
+      await cargarFacturacion();
+      await abrirDetalle(b.dataset.id);
+      return;
+    } else if (a === 'armar') {
       await api.pedir('/facturacion', { metodo: 'POST', cuerpo: {
         cliente_id: Number($('fac-cliente').value), desde: $('fac-desde').value, hasta: $('fac-hasta').value } });
     } else if (a === 'confirmar-descarte') {

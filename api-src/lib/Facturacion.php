@@ -228,16 +228,10 @@ final class Facturacion
     {
         $motivo = trim($motivo);
         if ($motivo === '') throw new ErrorValidacion(['motivo' => 'Hace falta decir por qué se descarta.']);
-        return Db::txReintentable(static function () use ($id, $motivo, $usuarioId): array {
-            $p = Db::una('SELECT id, estado FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $id]);
+        return self::modificar($id, 'descartar', $usuarioId, static function () use ($id, $motivo, $usuarioId): array {
+            $p = Db::una('SELECT id, estado, numero FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $id]);
             if ($p === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
-            if ($p['estado'] !== 'borrador') {
-                throw new ErrorConflicto(
-                    $p['estado'] === 'aprobada'
-                        ? 'Una propuesta aprobada no se descarta: lo que haya que corregir va por nota de crédito o débito.'
-                        : 'Esa propuesta ya estaba descartada.',
-                    'PROPUESTA_NO_BORRADOR');
-            }
+            self::soloBorrador($p);
             Db::q("UPDATE factura_propuesta SET estado = 'descartada', descartada_utc = UTC_TIMESTAMP(),
                           descartada_por = :u, descartada_motivo = :m WHERE id = :id",
                   [':u' => $usuarioId, ':m' => mb_substr($motivo, 0, 255), ':id' => $id]);
@@ -252,6 +246,263 @@ final class Facturacion
             Hash::auditar('factura_propuesta', $id, 'descartada', ['motivo' => $motivo]);
             return self::leer($id);
         });
+    }
+
+
+    // ------------------------------------------------------------------
+    // F3.4: aprobación, cierre y ajustes
+    // ------------------------------------------------------------------
+
+    /**
+     * Una aprobada no se toca; una descartada, tampoco. Todo lo que modifica
+     * una propuesta pasa por acá antes de tocar nada.
+     */
+    private static function soloBorrador(array $p): void
+    {
+        if ($p['estado'] === 'aprobada') {
+            throw new ErrorConflicto("La propuesta {$p['numero']} está aprobada y no se modifica. " .
+                'Lo que haya que corregir va por nota de crédito o de débito.', 'PROPUESTA_APROBADA');
+        }
+        if ($p['estado'] === 'descartada') {
+            throw new ErrorConflicto('Esa propuesta está descartada.', 'PROPUESTA_DESCARTADA');
+        }
+    }
+
+    /**
+     * Corre una modificación en su transacción. Si choca con una propuesta
+     * aprobada, el intento queda en la auditoría: el rechazo se ve, no sólo
+     * se evita. Se audita DESPUÉS del rollback, si no el eslabón se perdería
+     * con la transacción que se deshizo.
+     */
+    private static function modificar(int $id, string $accion, ?int $usuarioId, callable $fn): array
+    {
+        try {
+            return Db::txReintentable($fn);
+        } catch (ErrorConflicto $e) {
+            if ($e->codigo === 'PROPUESTA_APROBADA') {
+                Hash::auditar('factura_propuesta', $id, 'modificacion_rechazada', ['accion' => $accion, 'usuario' => $usuarioId]);
+                Log::aviso('factura_modificacion_rechazada', ['propuesta' => $id, 'accion' => $accion, 'usuario' => $usuarioId]);
+            }
+            throw $e;
+        }
+    }
+
+    /**
+     * Lo que se congela al aprobar, en una forma que no depende de nada vivo:
+     * ni del nombre actual del cliente ni de la tarifa de hoy.
+     */
+    public static function contenido(int $id): array
+    {
+        $p = Db::una('SELECT * FROM factura_propuesta WHERE id = :id', [':id' => $id]);
+        $lineas = Db::todas(
+            'SELECT l.*, GROUP_CONCAT(r.numero ORDER BY r.numero_seq SEPARATOR \',\') AS remitos
+               FROM factura_linea l
+               LEFT JOIN factura_linea_remito f ON f.linea_id = l.id
+               LEFT JOIN remito r ON r.id = f.remito_id
+              WHERE l.propuesta_id = :id GROUP BY l.id ORDER BY l.orden', [':id' => $id]);
+        return [
+            'formato' => 'CAMCA-PF-1',
+            'numero' => $p['numero'], 'cliente_id' => (int) $p['cliente_id'],
+            'cliente' => json_decode((string) $p['cliente_json'], true),
+            'desde' => $p['desde'], 'hasta' => $p['hasta'], 'tipo' => $p['tipo_comprobante'],
+            'iva_pb' => (int) $p['iva_alicuota_pb'], 'neto' => (int) $p['neto_cent'],
+            'iva' => (int) $p['iva_cent'], 'total' => (int) $p['total_cent'],
+            'lineas' => array_map(static fn($l) => [
+                'orden' => (int) $l['orden'], 'servicio' => $l['servicio_codigo'], 'descripcion' => $l['descripcion'],
+                'fecha' => $l['fecha'], 'cantidad' => (int) $l['cantidad'], 'tarifa' => (int) $l['tarifa_id'],
+                'unitario' => (int) $l['unitario_cent'], 'minimo' => (bool) $l['minimo_aplicado'],
+                'neto' => (int) $l['neto_cent'],
+                'remitos' => $l['remitos'] === null ? [] : explode(',', (string) $l['remitos']),
+            ], $lineas),
+        ];
+    }
+
+    /**
+     * Aprueba un borrador: número propio, huella del contenido y los trabajos
+     * a «facturado», que es un estado final.
+     */
+    public static function aprobar(int $id, ?int $usuarioId): array
+    {
+        return self::modificar($id, 'aprobar', $usuarioId, static function () use ($id, $usuarioId): array {
+            $p = Db::una('SELECT * FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $id]);
+            if ($p === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
+            self::soloBorrador($p);
+
+            // Lo que se aprueba tiene que seguir siendo verdad AHORA: si un
+            // remito se anuló o un trabajo se movió desde que se armó el
+            // borrador, no se aprueba una factura sobre eso.
+            foreach (Db::todas("SELECT r.numero, r.estado, r.unico_activo, r.conformidad, pe.flujo, pe.id AS parada_id
+                                  FROM factura_linea_remito f JOIN remito r ON r.id = f.remito_id
+                                  JOIN parada_ejecucion pe ON pe.id = r.parada_id
+                                 WHERE f.propuesta_id = :id FOR UPDATE", [':id' => $id]) as $r) {
+                if ($r['estado'] !== 'emitido' || $r['unico_activo'] === null || $r['conformidad'] !== 'conforme' || $r['flujo'] !== 'facturable') {
+                    throw new ErrorConflicto("El remito {$r['numero']} ya no está certificado y listo para facturar. " .
+                        'Quitá esa línea o descartá la propuesta.', 'REMITO_NO_CERTIFICADO');
+                }
+            }
+
+            $n = Numerador::siguiente('PF', 'A');
+            $numero = Numerador::formato('PF', 'A', $n);
+            Db::q("UPDATE factura_propuesta SET estado = 'aprobada', serie = 'A', numero_seq = :n, numero = :num,
+                          aprobada_utc = UTC_TIMESTAMP(), aprobada_por = :u WHERE id = :id",
+                  [':n' => $n, ':num' => $numero, ':u' => $usuarioId, ':id' => $id]);
+            $sha = hash('sha256', Hash::canonical(self::contenido($id)));
+            Db::q('UPDATE factura_propuesta SET contenido_sha = :s WHERE id = :id', [':s' => $sha, ':id' => $id]);
+
+            foreach (Db::todas('SELECT DISTINCT r.parada_id FROM factura_linea_remito f JOIN remito r ON r.id = f.remito_id
+                                 WHERE f.propuesta_id = :id', [':id' => $id]) as $x) {
+                Trabajo::mover((int) $x['parada_id'], 'facturado', [
+                    'usuario_id' => $usuarioId, 'contexto' => ['propuesta' => $id, 'numero' => $numero],
+                ]);
+            }
+            Hash::auditar('factura_propuesta', $id, 'aprobada', ['numero' => $numero, 'total' => (int) $p['total_cent'], 'sha' => $sha]);
+            return self::leer($id);
+        });
+    }
+
+    /**
+     * Saca una línea de un borrador: su remito vuelve a quedar por facturar
+     * y su trabajo a «certificado», con el motivo en el historial.
+     */
+    public static function quitarLinea(int $id, int $orden, string $motivo, ?int $usuarioId): array
+    {
+        $motivo = trim($motivo);
+        if ($motivo === '') throw new ErrorValidacion(['motivo' => 'Hace falta decir por qué se quita.']);
+        return self::modificar($id, 'quitar_linea', $usuarioId, static function () use ($id, $orden, $motivo, $usuarioId): array {
+            $p = Db::una('SELECT * FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $id]);
+            if ($p === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
+            self::soloBorrador($p);
+            $l = Db::una('SELECT * FROM factura_linea WHERE propuesta_id = :p AND orden = :o', [':p' => $id, ':o' => $orden]);
+            if ($l === null) throw new ErrorNoEncontrado('Esa línea no está en la propuesta.');
+            if ((int) Db::col('SELECT COUNT(*) FROM factura_linea WHERE propuesta_id = :p', [':p' => $id]) === 1) {
+                throw new ErrorConflicto('Es la única línea: quitarla dejaría una propuesta vacía. Descartala.', 'PROPUESTA_VACIA');
+            }
+            $remitos = Db::todas('SELECT r.id, r.numero, r.fecha, r.parada_id FROM factura_linea_remito f JOIN remito r ON r.id = f.remito_id
+                                   WHERE f.linea_id = :l', [':l' => $l['id']]);
+            Db::q('DELETE FROM factura_linea_remito WHERE linea_id = :l', [':l' => $l['id']]);
+            Db::q('DELETE FROM factura_linea WHERE id = :l', [':l' => $l['id']]);
+            foreach ($remitos as $r) {
+                Trabajo::mover((int) $r['parada_id'], 'certificado', [
+                    'usuario_id' => $usuarioId, 'motivo' => 'Quitado de la propuesta: ' . $motivo, 'contexto' => ['propuesta' => $id],
+                ]);
+            }
+            $neto = (int) Db::col('SELECT COALESCE(SUM(neto_cent), 0) FROM factura_linea WHERE propuesta_id = :p', [':p' => $id]);
+            $iva = self::iva($neto, (int) $p['iva_alicuota_pb']);
+            $omitidos = json_decode((string) $p['omitidos_json'], true) ?: [];
+            foreach ($remitos as $r) $omitidos[] = ['remito' => $r['numero'], 'fecha' => $r['fecha'], 'motivo' => 'Quitado a mano: ' . $motivo];
+            Db::q('UPDATE factura_propuesta SET neto_cent = :n, iva_cent = :i, total_cent = :t, omitidos_json = :o WHERE id = :id',
+                  [':n' => $neto, ':i' => $iva, ':t' => $neto + $iva, ':o' => json_encode($omitidos, JSON_UNESCAPED_UNICODE), ':id' => $id]);
+            Hash::auditar('factura_propuesta', $id, 'linea_quitada', [
+                'orden' => $orden, 'remitos' => array_column($remitos, 'numero'), 'neto_linea' => (int) $l['neto_cent'], 'motivo' => $motivo,
+            ]);
+            return self::leer($id);
+        });
+    }
+
+    /** Lo que queda por cobrar de una propuesta: su total, menos las NC, más las ND. */
+    public static function saldo(int $id): int
+    {
+        return (int) Db::col(
+            "SELECT p.total_cent
+                    + COALESCE((SELECT SUM(total_cent) FROM factura_ajuste WHERE propuesta_id = p.id AND tipo = 'debito'), 0)
+                    - COALESCE((SELECT SUM(total_cent) FROM factura_ajuste WHERE propuesta_id = p.id AND tipo = 'credito'), 0)
+               FROM factura_propuesta p WHERE p.id = :id", [':id' => $id]);
+    }
+
+    private static function contenidoAjuste(array $a, string $propuestaNumero, array $lineas): array
+    {
+        return [
+            'formato' => 'CAMCA-AJ-1', 'numero' => $a['numero'], 'tipo' => $a['tipo'], 'propuesta' => $propuestaNumero,
+            'motivo' => $a['motivo'], 'iva_pb' => (int) $a['iva_alicuota_pb'], 'neto' => (int) $a['neto_cent'],
+            'iva' => (int) $a['iva_cent'], 'total' => (int) $a['total_cent'],
+            'lineas' => array_map(static fn($l) => [
+                'orden' => (int) $l['orden'], 'descripcion' => $l['descripcion'], 'neto' => (int) $l['neto_cent'],
+                'remito' => $l['remito'] ?? null,
+            ], $lineas),
+        ];
+    }
+
+    /**
+     * Nota de crédito o de débito sobre una propuesta aprobada. Es la única
+     * forma de corregirla. Una NC no puede llevar el saldo por debajo de cero.
+     *
+     * @param array $lineas [{descripcion, neto_cent, remito?}] con remito = número REM-A-…
+     */
+    public static function ajustar(int $propuestaId, string $tipo, string $motivo, array $lineas, ?int $usuarioId): array
+    {
+        if (!in_array($tipo, ['credito', 'debito'], true)) throw new ErrorValidacion(['tipo' => 'Es crédito o débito.']);
+        $motivo = trim($motivo);
+        if ($motivo === '') throw new ErrorValidacion(['motivo' => 'Una nota sin motivo no se puede explicar después.']);
+        if ($lineas === [] || count($lineas) > 50) throw new ErrorValidacion(['lineas' => 'Entre 1 y 50 líneas.']);
+        $limpias = [];
+        foreach (array_values($lineas) as $k => $l) {
+            $desc = trim((string) ($l['descripcion'] ?? ''));
+            $neto = $l['neto_cent'] ?? null;
+            if ($desc === '' || mb_strlen($desc) > 255) throw new ErrorValidacion(["lineas.$k.descripcion" => 'Cada línea necesita su descripción.']);
+            if (!is_int($neto) || $neto <= 0 || $neto > 100_000_000_000) {
+                throw new ErrorValidacion(["lineas.$k.neto_cent" => 'El importe es en centavos, entero y mayor que cero.']);
+            }
+            $rem = trim((string) ($l['remito'] ?? ''));
+            $limpias[] = ['orden' => $k + 1, 'descripcion' => $desc, 'neto_cent' => $neto, 'remito' => $rem === '' ? null : $rem];
+        }
+
+        return Db::txReintentable(static function () use ($propuestaId, $tipo, $motivo, $limpias, $usuarioId): array {
+            $p = Db::una('SELECT * FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $propuestaId]);
+            if ($p === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
+            if ($p['estado'] !== 'aprobada') {
+                throw new ErrorConflicto('Las notas de crédito y débito van sobre una propuesta aprobada. Un borrador se corrige directamente.',
+                    'PROPUESTA_NO_APROBADA');
+            }
+            $propios = [];
+            foreach (Db::todas('SELECT r.id, r.numero FROM factura_linea_remito f JOIN remito r ON r.id = f.remito_id
+                                 WHERE f.propuesta_id = :p', [':p' => $propuestaId]) as $r) $propios[$r['numero']] = (int) $r['id'];
+            foreach ($limpias as $k => $l) {
+                if ($l['remito'] !== null && $l['remito'] !== '' && !isset($propios[$l['remito']])) {
+                    throw new ErrorValidacion(["lineas.$k.remito" => "El remito {$l['remito']} no está en la propuesta {$p['numero']}."]);
+                }
+            }
+            $neto = array_sum(array_column($limpias, 'neto_cent'));
+            $pb = (int) $p['iva_alicuota_pb'];
+            $iva = self::iva($neto, $pb);
+            if ($tipo === 'credito') {
+                $saldo = self::saldo($propuestaId);
+                if ($neto + $iva > $saldo) {
+                    throw new ErrorConflicto('La nota de crédito (' . Tarifa::pesos($neto + $iva) . ') supera lo que queda de la propuesta (' .
+                        Tarifa::pesos($saldo) . ').', 'SALDO_INSUFICIENTE');
+                }
+            }
+            $tn = $tipo === 'credito' ? 'NC' : 'ND';
+            $n = Numerador::siguiente($tn, 'A');
+            $a = ['numero' => Numerador::formato($tn, 'A', $n), 'tipo' => $tipo, 'motivo' => mb_substr($motivo, 0, 255),
+                  'iva_alicuota_pb' => $pb, 'neto_cent' => $neto, 'iva_cent' => $iva, 'total_cent' => $neto + $iva];
+            $sha = hash('sha256', Hash::canonical(self::contenidoAjuste($a, (string) $p['numero'], $limpias)));
+            Db::q('INSERT INTO factura_ajuste (propuesta_id, tipo, serie, numero_seq, numero, motivo, iva_alicuota_pb,
+                                               neto_cent, iva_cent, total_cent, contenido_sha, creado_utc, creado_por)
+                   VALUES (:p, :t, \'A\', :n, :num, :m, :pb, :ne, :iv, :to, :s, UTC_TIMESTAMP(), :u)',
+                  [':p' => $propuestaId, ':t' => $tipo, ':n' => $n, ':num' => $a['numero'], ':m' => $a['motivo'], ':pb' => $pb,
+                   ':ne' => $neto, ':iv' => $iva, ':to' => $neto + $iva, ':s' => $sha, ':u' => $usuarioId]);
+            $ajusteId = Db::insertarId();
+            foreach ($limpias as $l) {
+                Db::q('INSERT INTO factura_ajuste_linea (ajuste_id, orden, descripcion, neto_cent, remito_id) VALUES (:a, :o, :d, :n, :r)',
+                      [':a' => $ajusteId, ':o' => $l['orden'], ':d' => $l['descripcion'], ':n' => $l['neto_cent'],
+                       ':r' => $l['remito'] ? $propios[$l['remito']] : null]);
+            }
+            Hash::auditar('factura_ajuste', $ajusteId, 'emitida', [
+                'numero' => $a['numero'], 'propuesta' => $p['numero'], 'total' => $neto + $iva, 'motivo' => $a['motivo'], 'sha' => $sha,
+            ]);
+            return self::leer($propuestaId);
+        });
+    }
+
+    private static function ajustes(int $propuestaId): array
+    {
+        $salida = [];
+        foreach (Db::todas('SELECT * FROM factura_ajuste WHERE propuesta_id = :p ORDER BY id', [':p' => $propuestaId]) as $a) {
+            $lineas = Db::todas('SELECT l.orden, l.descripcion, l.neto_cent, r.numero AS remito FROM factura_ajuste_linea l
+                                   LEFT JOIN remito r ON r.id = l.remito_id WHERE l.ajuste_id = :a ORDER BY l.orden', [':a' => $a['id']]);
+            $salida[] = $a + ['lineas' => $lineas];
+        }
+        return $salida;
     }
 
     public static function leer(int $id): array
@@ -281,6 +532,15 @@ final class Facturacion
             ], $lineas),
             'omitidos' => json_decode((string) $p['omitidos_json'], true) ?: [],
             'cliente_datos' => json_decode((string) $p['cliente_json'], true) ?: [],
+            'contenido_sha' => $p['contenido_sha'],
+            'ajustes' => array_map(static fn($a) => [
+                'numero' => $a['numero'], 'tipo' => $a['tipo'], 'motivo' => $a['motivo'],
+                'neto_cent' => (int) $a['neto_cent'], 'iva_cent' => (int) $a['iva_cent'], 'total_cent' => (int) $a['total_cent'],
+                'creado_utc' => $a['creado_utc'],
+                'lineas' => array_map(static fn($l) => ['descripcion' => $l['descripcion'], 'neto_cent' => (int) $l['neto_cent'],
+                                                       'remito' => $l['remito']], $a['lineas']),
+            ], self::ajustes($id)),
+            'saldo_cent' => self::saldo($id),
         ];
     }
 
@@ -379,6 +639,31 @@ final class Facturacion
                 $prob[] = ['codigo' => 'NO_CERTIFICADO', 'detalle' => "El remito {$x['numero']} está en una propuesta sin estar certificado ({$x['estado']}, {$x['conformidad']}, {$x['flujo']})."];
             }
         }
+        // 4. Lo aprobado no cambió (F3.4).
+        foreach (Db::todas("SELECT id, numero, contenido_sha FROM factura_propuesta WHERE estado = 'aprobada'") as $x) {
+            if ($x['numero'] === null || $x['contenido_sha'] === null) {
+                $prob[] = ['codigo' => 'SIN_NUMERO', 'detalle' => "La propuesta {$x['id']} figura aprobada sin número o sin huella."];
+            } elseif (!hash_equals((string) $x['contenido_sha'], hash('sha256', Hash::canonical(self::contenido((int) $x['id']))))) {
+                $prob[] = ['codigo' => 'ALTERADA', 'detalle' => "La propuesta {$x['numero']} cambió después de aprobada: su huella no coincide."];
+            }
+        }
+        foreach (Db::todas('SELECT a.*, p.numero AS pnum, p.estado AS pestado FROM factura_ajuste a
+                              JOIN factura_propuesta p ON p.id = a.propuesta_id') as $a) {
+            $lineas = Db::todas('SELECT l.orden, l.descripcion, l.neto_cent, r.numero AS remito FROM factura_ajuste_linea l
+                                   LEFT JOIN remito r ON r.id = l.remito_id WHERE l.ajuste_id = :a ORDER BY l.orden', [':a' => $a['id']]);
+            if (!hash_equals((string) $a['contenido_sha'], hash('sha256', Hash::canonical(self::contenidoAjuste($a, (string) $a['pnum'], $lineas))))
+                || array_sum(array_map('intval', array_column($lineas, 'neto_cent'))) !== (int) $a['neto_cent']) {
+                $prob[] = ['codigo' => 'AJUSTE_ALTERADO', 'detalle' => "La nota {$a['numero']} cambió después de emitida."];
+            }
+            if ($a['pestado'] !== 'aprobada') {
+                $prob[] = ['codigo' => 'AJUSTE_SIN_APROBADA', 'detalle' => "La nota {$a['numero']} está sobre una propuesta que no está aprobada."];
+            }
+        }
+        foreach (Db::todas('SELECT DISTINCT propuesta_id FROM factura_ajuste') as $x) {
+            if (self::saldo((int) $x['propuesta_id']) < 0) {
+                $prob[] = ['codigo' => 'SALDO_NEGATIVO', 'detalle' => "La propuesta {$x['propuesta_id']} quedó con saldo negativo."];
+            }
+        }
         return $prob;
     }
 
@@ -400,6 +685,7 @@ final class Facturacion
     {
         return [
             'id'               => (int) $p['id'],
+            'numero'           => $p['numero'] ?? null,
             'cliente_id'       => (int) $p['cliente_id'],
             'cliente'          => $p['cliente'],
             'desde'            => $p['desde'],

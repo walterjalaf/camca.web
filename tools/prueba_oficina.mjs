@@ -466,6 +466,36 @@ if (sem.firma) {
   await adm.click('button[data-fac="confirmar-descarte"]');
   await adm.waitForFunction(() => /descartada/.test(document.querySelector('#facturacion tr[data-propuesta]')?.innerText ?? ''), null, { timeout: 8000 });
   ok(await adm.locator('button[data-fac="elegir"]').count() > 0, 'descartada, su trabajo vuelve a estar por facturar');
+
+  // F3.4: se vuelve a armar, se aprueba y se corrige con una nota de crédito.
+  await adm.locator('button[data-fac="elegir"]').first().click();
+  await adm.waitForSelector('button[data-fac="armar"]', { timeout: 8000 });
+  await adm.click('button[data-fac="armar"]');
+  await adm.waitForSelector('#facturacion button[data-fac="aprobar"]', { timeout: 8000 });
+  await adm.click('#facturacion button[data-fac="ver"] >> nth=0');
+  await adm.waitForSelector('#facturacion .fac-detalle table', { timeout: 8000 });
+  ok(await adm.locator('#facturacion .fac-detalle button[data-fac="quitar"]').count() > 0, 'un borrador ofrece quitar líneas');
+  await adm.click('#facturacion button[data-fac="aprobar"]');
+  await adm.waitForFunction(() => /PF-A-\d{6}/.test(document.querySelector('#facturacion tr[data-propuesta]')?.innerText ?? ''), null, { timeout: 8000 });
+  const filaAp = await adm.innerText('#facturacion tr[data-propuesta]');
+  ok(/aprobada/.test(filaAp) && !/Descartar|Aprobar/.test(filaAp), 'aprobada: toma número PF-A y ya no ofrece ni aprobar ni descartar',
+     (filaAp.match(/PF-A-\d+/) ?? [''])[0]);
+  await adm.click('#facturacion tr[data-propuesta] button[data-fac="ver"]');
+  await adm.waitForSelector('#aj-form', { timeout: 8000 });
+  ok(await adm.locator('#facturacion .fac-detalle button[data-fac="quitar"]').count() === 0, 'y no ofrece quitar líneas: se corrige con notas');
+  await adm.fill('#aj-desc', 'Descuento acordado');
+  await adm.fill('#aj-importe', '5.000,555');
+  await adm.fill('#aj-motivo', 'Acuerdo comercial');
+  await adm.click('button[data-fac="ajustar"]');
+  await adm.waitForSelector('#fac-error:not([hidden])', { timeout: 5000 });
+  ok(/15\.000,00/.test(await adm.textContent('#fac-error')), 'un importe mal escrito se frena antes de mandarlo');
+  await adm.fill('#aj-importe', '5.000');
+  await adm.click('button[data-fac="ajustar"]');
+  await adm.waitForFunction(() => /NC-A-\d{6}/.test(document.querySelector('#facturacion .fac-ajustes')?.innerText ?? ''), null, { timeout: 8000 });
+  const aj = await adm.innerText('#facturacion .fac-ajustes');
+  ok(/NC-A-000001/.test(aj) && /\$ 6\.050,00/.test(aj) && /Queda por cobrar/.test(aj),
+     'la NC sale con su número, $ 5.000 + IVA = $ 6.050, y el saldo a la vista', (aj.match(/Queda por cobrar: [^\n]*/) ?? [''])[0]);
+  await adm.screenshot({ path: path.join(SALIDA, 'oficina-facturacion-aprobada-1280.png'), fullPage: true });
 } else {
   console.log('  (sin sodium no hay trabajo certificado que facturar)');
 }

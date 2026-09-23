@@ -94,7 +94,11 @@ final class Numerador
         // acá queda afuera de la auditoría sin que nadie lo note: pasó.
         $fuente = '(SELECT tipo, serie, numero_seq FROM registro WHERE numero_seq IS NOT NULL
                     UNION ALL
-                    SELECT \'REM\' AS tipo, serie, numero_seq FROM remito) AS emitidos';
+                    SELECT \'REM\' AS tipo, serie, numero_seq FROM remito
+                    UNION ALL
+                    SELECT \'PF\' AS tipo, serie, numero_seq FROM factura_propuesta WHERE numero_seq IS NOT NULL
+                    UNION ALL
+                    SELECT IF(tipo = \'credito\', \'NC\', \'ND\') AS tipo, serie, numero_seq FROM factura_ajuste) AS emitidos';
 
         $series = Db::todas(
             "SELECT tipo, serie,

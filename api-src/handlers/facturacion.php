@@ -10,6 +10,9 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *   GET  /api/v1/facturacion/{id}                             una propuesta con sus líneas
  *   POST /api/v1/facturacion                                  la arma {cliente_id, desde, hasta}
  *   POST /api/v1/facturacion/descartar                        descarta un borrador {id, motivo}
+ *   POST /api/v1/facturacion/aprobar                          aprueba un borrador {id} (F3.4)
+ *   POST /api/v1/facturacion/quitar                           saca una línea de un borrador {id, orden, motivo}
+ *   POST /api/v1/facturacion/ajuste                           NC o ND sobre una aprobada {propuesta_id, tipo, motivo, lineas}
  */
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -43,6 +46,31 @@ if ($ultimo === 'descartar') {
     $motivo = $v->texto('motivo', 1, 255);
     $v->fin();
     Http::ok(Facturacion::descartar($id, $motivo, Policy::id()));
+}
+
+if ($ultimo === 'aprobar') {
+    $v = new Validar($datos);
+    $id = $v->entero('id', 1, PHP_INT_MAX);
+    $v->fin();
+    Http::ok(Facturacion::aprobar($id, Policy::id()));
+}
+if ($ultimo === 'quitar') {
+    $v = new Validar($datos);
+    $id = $v->entero('id', 1, PHP_INT_MAX);
+    $orden = $v->entero('orden', 1, 100000);
+    $motivo = $v->texto('motivo', 1, 255);
+    $v->fin();
+    Http::ok(Facturacion::quitarLinea($id, $orden, $motivo, Policy::id()));
+}
+if ($ultimo === 'ajuste') {
+    $lineas = is_array($datos['lineas'] ?? null) ? $datos['lineas'] : [];
+    unset($datos['lineas']);
+    $v = new Validar($datos);
+    $id = $v->entero('propuesta_id', 1, PHP_INT_MAX);
+    $tipo = $v->texto('tipo', 1, 10);
+    $motivo = $v->texto('motivo', 1, 255);
+    $v->fin();
+    Http::creado(Facturacion::ajustar($id, $tipo, $motivo, $lineas, Policy::id()));
 }
 
 $v = new Validar($datos);
