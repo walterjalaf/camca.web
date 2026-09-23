@@ -33,6 +33,7 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div class="pestanas-grupo pestanas-grupo--ocasional" role="group" aria-label="De vez en cuando">
       <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
       <button type="button" class="pestana" data-vista="tarifas" aria-pressed="false">Tarifas</button>
+      <button type="button" class="pestana" data-vista="facturacion" aria-pressed="false">Facturación</button>
       <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
       <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
     </div>
@@ -140,6 +141,12 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="tarifas"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Facturación (F3.3): a quién hay que facturarle, la vista previa y las
+       propuestas. Sólo entra trabajo certificado. -->
+  <section data-panel="facturacion" hidden>
+    <div id="facturacion"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
     <div class="app-tarjeta tarjeta-filtro">
@@ -230,6 +237,9 @@ import AppLayout from '@layouts/AppLayout.astro';
   .tar-cabeza .app-btn { width: auto; }
   .tar-cot-tabla { min-width: 0; max-width: 480px; margin-top: 14px; }
   .tar-total td { font-weight: 700; border-bottom: 0; }
+  .fac-totales { min-width: 0; max-width: 480px; margin: 14px 0 0 auto; }
+  .fac-omitidos { margin-top: 14px; }
+  .fac-detalle > td { background: var(--app-sup-2); }
   .cli-lista { margin: 8px 0 0; padding-left: 18px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }

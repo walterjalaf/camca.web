@@ -43,7 +43,9 @@ final class Trabajo
         // Verificado -> ejecutado es el rechazo del supervisor: falta evidencia.
         'verificado'   => ['certificado', 'ejecutado', 'anulado'],
         'certificado'  => ['facturable', 'anulado'],
-        'facturable'   => ['facturado', 'verificado', 'anulado'],
+        // Facturable -> certificado: la propuesta que lo tomaba se descartó
+        // (F3.3). Es un retroceso, así que lleva motivo.
+        'facturable'   => ['facturado', 'certificado', 'verificado', 'anulado'],
         'facturado'    => [],
         'reprogramado' => ['planificado', 'anulado'],
         'anulado'      => [],

@@ -134,7 +134,7 @@ $ok($redundantesRechazadas === count(Trabajo::ESTADOS),
 
 $legales = 0;
 foreach (Trabajo::TRANSICIONES as $d => $hs) $legales += count($hs);
-$ok($legales === 25, 'y el grafo declara ' . $legales . ' transiciones permitidas', (string) $legales);
+$ok($legales === 26, 'y el grafo declara ' . $legales . ' transiciones permitidas', (string) $legales);
 
 // ===========================================================================
 $titulo('3. El camino feliz y su historial');

@@ -185,3 +185,17 @@ base podría cargar su propia clave y volver a firmar la historia entera.
 La página no se indexa, no entra al sitemap, no manda el código en el
 `Referer` y el endpoint tiene un límite por IP: con 50 bits al azar no hay nada
 que recorrer, pero tampoco hay por qué dejar intentarlo.
+
+## S12 · Qué se factura y con qué IVA
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Qué servicio es cada visita de ruta para el tarifario; (b) la alícuota de IVA y qué comprobante corresponde a cada cliente; (c) si la factura va por visita o agrupada |
+| **Se asumió** | (a) Toda visita de ruta es **limpieza y mantenimiento** (`limpieza`): es lo único que ejecuta hoy la app de campo. (b) **IVA 21 %** sobre el neto, calculado **una sola vez** sobre la suma y redondeado al centavo; comprobante **A** si el cliente es responsable inscripto, **B** en cualquier otro caso. Las tarifas son **sin IVA**. (c) **Una línea por visita**, cada una con su remito: el mínimo de la tarifa es por visita y agruparlas escondería dónde se aplicó |
+| **Por qué** | Es el caso general de un servicio gravado en Argentina. Una sola fuente de verdad para el IVA (la suma) evita que la factura y el export difieran en un centavo por redondear línea a línea |
+| **Cómo se revierte** | (a) `Facturacion::SERVICIO_VISITA`, o un servicio por parada cuando la app registre entregas y retiros. (b) `facturacion.iva_pb` en `camca_priv/config.php` (2100 = 21 %); la alícuota queda guardada en cada propuesta, así que cambiarla no toca las ya armadas. (c) La tabla `factura_linea_remito` ya admite varios remitos por línea |
+| **Lo introduce** | F3.3 |
+
+La propuesta **no es la factura**: es lo que la oficina revisa y aprueba (F3.4)
+antes de pasarlo al sistema contable (F3.5). La emisión fiscal ante ARCA sigue
+fuera de alcance (S6).

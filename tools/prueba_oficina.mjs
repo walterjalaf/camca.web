@@ -421,6 +421,54 @@ await page.click('.pestana[data-vista="tarifas"]');
 await page.waitForSelector('#tarifas tr[data-tarifa]', { timeout: 10000 });
 ok(await page.locator('button[data-tar="nueva"], button[data-tar="cerrar"]').count() === 0,
    'la coordinación ve y cotiza, pero no carga ni cierra precios');
+
+titulo('6c. Facturación (F3.3)');
+if (sem.firma) {
+  await adm.click('.pestana[data-vista="facturacion"]');
+  await adm.waitForSelector('button[data-fac="elegir"]', { timeout: 10000 });
+  const cliFac = (await adm.locator('button[data-fac="elegir"]').first().locator('xpath=ancestor::tr').locator('td b').innerText()).trim();
+  ok(cliFac !== '', 'lo certificado del día aparece en «Por facturar», con su cliente', cliFac);
+  await adm.locator('button[data-fac="elegir"]').first().click();
+  await adm.waitForFunction(() => /falta|Neto/.test(document.getElementById('fac-previa')?.innerText ?? ''), null, { timeout: 8000 });
+  if (/le falta/.test(await adm.innerText('#fac-previa'))) {
+    ok(await adm.locator('button[data-fac="armar"]').count() === 0, 'a un cliente sin datos fiscales no se le ofrece armar, y se dice qué falta');
+    // Se completan sus datos desde Clientes, como lo haría la oficina.
+    await adm.click('.pestana[data-vista="clientes"]');
+    await adm.waitForSelector('#clientes table', { timeout: 10000 });
+    const exacto = new RegExp('^' + cliFac.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '$');
+    await adm.locator('#clientes tbody tr').filter({ has: adm.locator('td:first-child b', { hasText: exacto }) })
+      .locator('button[data-cli="editar"]').click();
+    await adm.fill('#cli-razon', cliFac + ' S.A.');
+    await adm.fill('#cli-cuit', '30-71792648-6');
+    await adm.selectOption('#cli-iva', 'responsable_inscripto');
+    await adm.click('button[data-cli="guardar"]');
+    await adm.waitForSelector('#cli-form', { state: 'detached', timeout: 8000 });
+    await adm.click('.pestana[data-vista="facturacion"]');
+    await adm.locator('button[data-fac="elegir"]').first().click();
+  }
+  await adm.waitForSelector('button[data-fac="armar"]', { timeout: 8000 });
+  const previa = await adm.innerText('#fac-previa');
+  ok(/Neto/.test(previa) && /IVA 21 %/.test(previa) && /factura A/.test(previa),
+     'la vista previa muestra las líneas, el neto, el IVA y el tipo de factura', (previa.match(/Total[^\n]*\n?[^\n]*/) ?? [''])[0].replace(/\s+/g, ' '));
+  await adm.click('button[data-fac="armar"]');
+  await adm.waitForSelector('#facturacion tr[data-propuesta]', { timeout: 8000 });
+  ok(/borrador/.test(await adm.innerText('#facturacion tr[data-propuesta]')), 'se arma, y queda como borrador');
+  ok(await adm.locator('button[data-fac="elegir"]').count() === 0, 'y ese trabajo ya no está «por facturar»');
+  await adm.click('#facturacion tr[data-propuesta] button[data-fac="ver"]');
+  await adm.waitForSelector('#facturacion .fac-detalle table', { timeout: 8000 });
+  ok(/REM-A-\d{6}/.test(await adm.innerText('#facturacion .fac-detalle')), 'cada línea dice de qué remito sale');
+  await adm.screenshot({ path: path.join(SALIDA, 'oficina-facturacion-1280.png'), fullPage: true });
+  await adm.click('#facturacion tr[data-propuesta] button[data-fac="descartar"]');
+  await adm.click('button[data-fac="confirmar-descarte"]');
+  await adm.waitForSelector('#fac-error:not([hidden])', { timeout: 5000 });
+  ok(true, 'descartar sin motivo no se puede');
+  await adm.fill('#fac-motivo', 'Prueba de la pantalla');
+  await adm.click('button[data-fac="confirmar-descarte"]');
+  await adm.waitForFunction(() => /descartada/.test(document.querySelector('#facturacion tr[data-propuesta]')?.innerText ?? ''), null, { timeout: 8000 });
+  ok(await adm.locator('button[data-fac="elegir"]').count() > 0, 'descartada, su trabajo vuelve a estar por facturar');
+} else {
+  console.log('  (sin sodium no hay trabajo certificado que facturar)');
+}
 await ctxAdm.close();
 
 titulo('7. En un teléfono');

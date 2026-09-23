@@ -61,6 +61,7 @@ require_once __DIR__ . '/Auditoria.php';
 require_once __DIR__ . '/Ancla.php';
 require_once __DIR__ . '/Cliente.php';
 require_once __DIR__ . '/Tarifa.php';
+require_once __DIR__ . '/Facturacion.php';
 require_once __DIR__ . '/Mailer.php';
 require_once __DIR__ . '/Remito.php';
 

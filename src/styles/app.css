@@ -495,7 +495,7 @@ a { color: var(--app-acento); }
 }
 /* Las cifras se alinean a la derecha y con cifras de ancho fijo: una columna
    de kilometros que baila al actualizarse se lee mal y se compara peor. */
-.tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---- Iconos ----
    SVG propio, no emoji. Un emoji no hereda currentColor, no se sienta sobre

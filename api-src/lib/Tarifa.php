@@ -241,6 +241,12 @@ final class Tarifa
         }
     }
 
+    /** Una fecha AAAA-MM-DD que exista. La usan también la facturación y sus filtros. */
+    public static function fechaValida(mixed $v, string $campo): string
+    {
+        return self::fecha($v, $campo);
+    }
+
     private static function fecha(mixed $v, string $campo): string
     {
         $s = (string) $v;

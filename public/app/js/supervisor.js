@@ -949,10 +949,183 @@ async function accionTarifa(b) {
   }
 }
 
+// ------------------------------------------------------------------
+// Facturación (F3.3)
+//
+// Se abre por la pregunta de todos los meses: ¿a quién hay que facturarle?
+// Después, la vista previa (qué entra, qué queda afuera y por qué) y recién
+// ahí armar. Nada entra que no esté certificado; eso lo garantiza el
+// servidor, la pantalla sólo lo muestra.
+// ------------------------------------------------------------------
+let facDatos = null;
+const ESTADO_PROP = {
+  borrador: '<span class="sello sello--aviso">borrador</span>',
+  aprobada: '<span class="sello sello--ok">aprobada</span>',
+  descartada: '<span class="sello sello--gris">descartada</span>',
+};
+
+async function cargarFacturacion() {
+  $('facturacion').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const [f, t] = await Promise.all([api.pedir('/facturacion'), tarifasDatos ? null : api.pedir('/tarifas')]);
+    if (t) tarifasDatos = t;
+    facDatos = f;
+    marcarConexion(true, 'conectado');
+    pintarFacturacion();
+  } catch (e) {
+    error('facturacion', e);
+  }
+}
+
+function primeroDelMes() { return fechaArt().slice(0, 8) + '01'; }
+
+function pintarFacturacion() {
+  const d = facDatos;
+  const porFacturar = d.por_facturar.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Cliente</th><th class="num">Remitos certificados</th>' +
+      '<th>Desde</th><th>Hasta</th><th></th></tr></thead><tbody>' +
+      d.por_facturar.map((p) => '<tr><td><b>' + esc(p.cliente) + '</b></td><td class="num">' + p.remitos + '</td>' +
+        '<td class="trabajo-doc">' + fechaCorta(p.desde) + '</td><td class="trabajo-doc">' + fechaCorta(p.hasta) + '</td>' +
+        '<td><button class="app-btn" type="button" data-fac="elegir" data-cliente="' + p.cliente_id + '" data-desde="' + p.desde +
+        '" data-hasta="' + p.hasta + '">Ver la propuesta</button></td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<p class="app-nota">No hay trabajo certificado esperando factura.</p>';
+
+  const propuestas = d.propuestas.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th class="num">N.º</th><th>Cliente</th><th>Período</th>' +
+      '<th>Estado</th><th class="num">Neto</th><th class="num">IVA</th><th class="num">Total</th><th></th></tr></thead><tbody>' +
+      d.propuestas.map((p) => '<tr data-propuesta="' + p.id + '"><td class="num">' + p.id + '</td>' +
+        '<td><b>' + esc(p.cliente) + '</b><div class="cli-falta">' + fmt.plural(p.lineas_n, 'línea', 'líneas') + ' · tipo ' + esc(p.tipo_comprobante) + '</div></td>' +
+        '<td class="trabajo-doc">' + fechaCorta(p.desde) + ' → ' + fechaCorta(p.hasta) + '</td>' +
+        '<td>' + (ESTADO_PROP[p.estado] ?? esc(p.estado)) + '</td>' +
+        '<td class="num">' + fmt.pesos(p.neto_cent) + '</td><td class="num">' + fmt.pesos(p.iva_cent) + '</td>' +
+        '<td class="num"><b>' + fmt.pesos(p.total_cent) + '</b></td>' +
+        '<td><div class="trabajo-acciones"><button class="app-btn" type="button" data-fac="ver" data-id="' + p.id + '">Ver</button>' +
+        (soyAdmin && p.estado === 'borrador' ? '<button class="app-btn" type="button" data-fac="descartar" data-id="' + p.id + '">Descartar</button>' : '') +
+        '</div></td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<p class="app-nota">Todavía no se armó ninguna propuesta.</p>';
+
+  const clientes = tarifasDatos?.clientes ?? [];
+  $('facturacion').innerHTML =
+    '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Por facturar</p>' + porFacturar + '</div>' +
+    '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Vista previa</p>' +
+    '<form class="cli-form" id="fac-form">' +
+      '<div class="app-campo"><label for="fac-cliente">Cliente</label><select id="fac-cliente">' +
+        clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="fac-desde">Desde</label><input id="fac-desde" type="date" value="' + primeroDelMes() + '" /></div>' +
+      '<div class="app-campo"><label for="fac-hasta">Hasta</label><input id="fac-hasta" type="date" value="' + fechaArt() + '" /></div>' +
+    '</form>' +
+    '<div class="cli-acciones"><button class="app-btn" type="button" data-fac="previa">Ver qué entra</button></div>' +
+    '<div id="fac-previa" role="status" aria-live="polite"></div></div>' +
+    '<div class="app-tarjeta"><p class="app-titulo">Propuestas</p>' + propuestas + '</div>';
+}
+
+function tablaLineas(lineas) {
+  return '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Fecha</th><th>Detalle</th><th class="num">Cantidad</th>' +
+    '<th class="num">Unitario</th><th class="num">Importe</th></tr></thead><tbody>' +
+    lineas.map((l) => '<tr><td class="trabajo-doc">' + fechaCorta(l.fecha) + '</td><td>' + esc(l.descripcion) +
+      (l.minimo_aplicado ? ' <span class="sello sello--gris">mínimo por visita</span>' : '') + '</td>' +
+      '<td class="num">' + l.cantidad + '</td><td class="num">' + fmt.pesos(l.unitario_cent) + '</td>' +
+      '<td class="num">' + fmt.pesos(l.neto_cent) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+}
+
+function totales(p) {
+  const pct = (p.iva_alicuota_pb / 100).toLocaleString('es-AR');
+  return '<table class="tabla fac-totales"><tbody>' +
+    '<tr><td>Neto</td><td class="num">' + fmt.pesos(p.neto_cent) + '</td></tr>' +
+    '<tr><td>IVA ' + pct + ' %</td><td class="num">' + fmt.pesos(p.iva_cent) + '</td></tr>' +
+    '<tr class="tar-total"><td>Total (' + (p.tipo_comprobante === 'A' ? 'factura A, IVA discriminado' : 'factura B') + ')</td>' +
+    '<td class="num">' + fmt.pesos(p.total_cent) + '</td></tr></tbody></table>';
+}
+
+function listaOmitidos(om) {
+  return om.length
+    ? '<div class="aviso aviso--decision fac-omitidos"><div><b>' + fmt.plural(om.length, 'remito queda afuera', 'remitos quedan afuera') + '</b>' +
+      '<ul class="cli-lista">' + om.map((o) => '<li>' + esc(o.remito) + ' (' + fechaCorta(o.fecha) + '): ' + esc(o.motivo) + '</li>').join('') + '</ul></div></div>'
+    : '';
+}
+
+async function accionFacturacion(b) {
+  const a = b.dataset.fac;
+  const out = $('fac-previa');
+  if (a === 'elegir') {
+    $('fac-cliente').value = b.dataset.cliente;
+    $('fac-desde').value = b.dataset.desde;
+    $('fac-hasta').value = b.dataset.hasta;
+    $('fac-form').scrollIntoView({ block: 'start' });
+    return accionFacturacion({ dataset: { fac: 'previa' } });
+  }
+  if (a === 'previa') {
+    out.innerHTML = '<p class="app-nota">Calculando…</p>';
+    const q = new URLSearchParams({ cliente_id: $('fac-cliente').value, desde: $('fac-desde').value, hasta: $('fac-hasta').value });
+    try {
+      const p = await api.pedir('/facturacion/previa?' + q.toString());
+      out.innerHTML =
+        (p.falta.length ? '<div class="aviso aviso--bloqueo fac-omitidos"><div><b>Al cliente le falta ' + esc(p.falta.join(', ')) + '.</b> ' +
+          'Sin eso no se le puede facturar: se completa en Clientes.</div></div>' : '') +
+        (p.lineas.length ? tablaLineas(p.lineas) + totales(p) : '<p class="app-nota">No hay trabajo certificado sin facturar en ese período.</p>') +
+        listaOmitidos(p.omitidos) +
+        (soyAdmin && p.lineas.length && !p.falta.length
+          ? '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-fac="armar">Armar la propuesta</button></div>' : '') +
+        '<p class="trabajo-error" id="fac-error" role="alert" hidden></p>';
+    } catch (e) {
+      out.innerHTML = '<p class="trabajo-error" role="alert">' + esc(e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.')) + '</p>';
+    }
+    return;
+  }
+  if (a === 'ver') {
+    const fila = b.closest('tr');
+    const abierta = fila.nextElementSibling?.classList.contains('fac-detalle');
+    document.querySelectorAll('#facturacion .fac-detalle').forEach((x) => x.remove());
+    if (abierta) return;
+    try {
+      const p = await api.pedir('/facturacion/' + b.dataset.id);
+      fila.insertAdjacentHTML('afterend', '<tr class="fac-detalle"><td colspan="8">' + tablaLineas(p.lineas) + totales(p) +
+        listaOmitidos(p.omitidos) + (p.descartada_motivo ? '<p class="app-nota">Descartada: ' + esc(p.descartada_motivo) + '</p>' : '') + '</td></tr>');
+    } catch (e) { error('facturacion', e); }
+    return;
+  }
+  if (a === 'descartar') {
+    const fila = b.closest('tr');
+    document.querySelectorAll('#facturacion .fac-detalle').forEach((x) => x.remove());
+    fila.insertAdjacentHTML('afterend', '<tr class="fac-detalle"><td colspan="8"><div class="app-campo"><label for="fac-motivo">Por qué se descarta</label>' +
+      '<input id="fac-motivo" maxlength="255" /></div><p class="app-nota">Sus remitos vuelven a quedar por facturar.</p>' +
+      '<p class="trabajo-error" id="fac-error" role="alert" hidden></p>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--peligro" type="button" data-fac="confirmar-descarte" data-id="' + b.dataset.id + '">Descartar la propuesta</button></div></td></tr>');
+    $('fac-motivo').focus();
+    return;
+  }
+
+  b.disabled = true;
+  try {
+    if (a === 'armar') {
+      await api.pedir('/facturacion', { metodo: 'POST', cuerpo: {
+        cliente_id: Number($('fac-cliente').value), desde: $('fac-desde').value, hasta: $('fac-hasta').value } });
+    } else if (a === 'confirmar-descarte') {
+      const motivo = $('fac-motivo').value.trim();
+      if (!motivo) { b.disabled = false; mostrarErrorFac('Hace falta decir por qué se descarta.'); $('fac-motivo').focus(); return; }
+      await api.pedir('/facturacion/descartar', { metodo: 'POST', cuerpo: { id: Number(b.dataset.id), motivo } });
+    }
+    await cargarFacturacion();
+  } catch (e) {
+    b.disabled = false;
+    mostrarErrorFac(e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.'));
+  }
+}
+
+function mostrarErrorFac(texto) {
+  const p = $('fac-error');
+  if (!p) return;
+  p.textContent = texto;
+  p.hidden = false;
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
-  clientes: cargarClientes, tarifas: cargarTarifas,
+  clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion,
 };
 const yaCargado = new Set();
 
@@ -1029,6 +1202,10 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  $('facturacion').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-fac]');
+    if (b) accionFacturacion(b);
+  });
   for (const id of ['tarifas', 'tar-panel']) {
     $(id).addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-tar]');

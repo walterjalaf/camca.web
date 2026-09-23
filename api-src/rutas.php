@@ -83,6 +83,14 @@ return [
     'POST /tarifa'         => ['handler' => 'tarifas', 'roles' => [Policy::ADMIN]],
     'POST /tarifa/cerrar'  => ['handler' => 'tarifas', 'roles' => [Policy::ADMIN]],
 
+    // --- Propuesta de facturación (F3.3) ---
+    // Mirarla, la oficina; armarla y descartarla, administración: mueve plata.
+    'GET /facturacion'            => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
+    'GET /facturacion/previa'     => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
+    'GET /facturacion/{id}'       => ['handler' => 'facturacion', 'roles' => [Policy::SUPERVISOR]],
+    'POST /facturacion'           => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
+    'POST /facturacion/descartar' => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

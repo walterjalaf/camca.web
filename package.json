@@ -31,7 +31,8 @@
     "prueba:ancla": "php -d extension=sodium tools/prueba_ancla.php",
     "aceptacion:obj2": "node tools/aceptacion_obj2.mjs",
     "prueba:clientes": "php tools/prueba_clientes.php",
-    "prueba:tarifas": "php tools/prueba_tarifas.php"
+    "prueba:tarifas": "php tools/prueba_tarifas.php",
+    "prueba:facturacion": "php tools/prueba_facturacion.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",
