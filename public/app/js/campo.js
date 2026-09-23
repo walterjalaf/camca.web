@@ -298,6 +298,9 @@ function pintarParadas(j) {
     if (hecha && p.origen === 'manual') etiquetas.push('<span class="etiqueta etiqueta--gris">marcada a mano</span>');
     if (p.fotos) etiquetas.push('<span class="etiqueta etiqueta--gris">' + p.fotos + (p.fotos === 1 ? ' foto' : ' fotos') + '</span>');
     if (p.firmada) etiquetas.push('<span class="etiqueta">firmada</span>');
+    // Un rechazo del cliente se ve en la tarjeta: el chofer tiene que poder
+    // decírselo a la oficina sin abrir nada.
+    if (p.conformidad === 'rechazado') etiquetas.push('<span class="etiqueta etiqueta--aviso">no conforme</span>');
     if (p.ambiguo) etiquetas.push('<span class="etiqueta etiqueta--decision">confirmar</span>');
 
     // La coordenada sospechosa se avisa: sin esto el chofer cree que el GPS
@@ -400,6 +403,7 @@ async function manejar(accion, orden) {
       arribo_utc: p.arribo_utc,
       firmada: r.firmada,
       fotos: r.fotos,
+      conformidad: r.conformidad?.resultado ?? null,
     });
     await cola.encolar('parada_cerrada', {
       cantidad_real: r.cantidad_real,
@@ -409,22 +413,27 @@ async function manejar(accion, orden) {
       firmada: r.firmada,
       fotos: r.fotos,
       adjuntos: r.adjuntos.map((a) => a.uuid),
-    }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+      conformidad: r.conformidad,
+    }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda: p.ronda ?? 0 });
   }
 
   if (accion === 'no-hecha') {
     const motivo = await pedirMotivo(p);
     if (motivo === null) return;
-    await aplicarLocal(p, { estado: 'no_ejecutada', motivo, origen: 'manual' });
+    await aplicarLocal(p, { estado: 'no_ejecutada', motivo, origen: 'manual', conformidad: null });
     await cola.encolar('parada_no_ejecutada', { motivo },
-      { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+      { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda: p.ronda ?? 0 });
   }
 
   if (accion === 'reabrir') {
-    await aplicarLocal(p, { estado: 'planificada', cantidad_real: null, motivo: null, arribo_utc: null, origen: 'ninguno', bloqueada: true });
+    // La reapertura viaja con la ronda en la que ocurrió, y todo lo que venga
+    // después de ella va en la siguiente: así el servidor no confunde el
+    // segundo cierre con un reenvío del primero.
+    const ronda = p.ronda ?? 0;
+    await aplicarLocal(p, { estado: 'planificada', cantidad_real: null, motivo: null, arribo_utc: null, origen: 'ninguno', bloqueada: true, ronda: ronda + 1, conformidad: null, firmada: false });
     // El GPS no la vuelve a tildar hoy: el chofer ya dijo que no la hizo.
     geocerca.olvidar(orden);
-    await cola.encolar('parada_reabierta', {}, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+    await cola.encolar('parada_reabierta', {}, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda });
   }
 
   pintar();
@@ -461,7 +470,7 @@ async function alTildarAutomatico(parada, info) {
     precision_m: info.precision_m,
     edad_fix_seg: info.edad_fix_seg,
     ambiguo: info.ambiguo,
-  }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden });
+  }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda: p.ronda ?? 0 });
 
   pintar();
   if (navigator.vibrate) navigator.vibrate(120);

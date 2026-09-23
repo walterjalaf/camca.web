@@ -52,6 +52,10 @@ export async function encolar(tipo, datos, opciones = {}) {
     jornada_id: opciones.jornada_id ?? null,
     sitio_id: opciones.sitio_id ?? null,
     parada_orden: opciones.parada_orden ?? null,
+    // Cuantas veces se reabrio la parada antes de este evento. Es parte de la
+    // clave de negocio del servidor: sin ella, cerrar una parada reabierta se
+    // tomaba como duplicado del primer cierre y se perdia.
+    ronda: opciones.ronda ?? 0,
     // Hora del telefono. El servidor guarda ademas su propio desfase para que
     // un reloj corrido se pueda detectar en vez de descubrirse en una auditoria.
     ocurrido_ms: Date.now(),

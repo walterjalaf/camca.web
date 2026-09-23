@@ -24,18 +24,22 @@ if ($metodo === 'POST') {
     $motivo = $v->texto('motivo', 3, 255, false);
     $v->fin();
 
-    $alineados = [];
     // Verificar un trabajo que el chofer ya cerró como hecho no puede exigirle
     // a la oficina que antes lo pase a mano por en_curso y ejecutado: eso lo
     // dijo el campo. Se alinea por mover(), así cada paso queda en la historia.
-    if ($hacia === 'verificado') {
-        $alineados = Trabajo::alinearConCampo($paradaId, Policy::id());
-    }
-
-    $r = Trabajo::mover($paradaId, $hacia, [
-        'usuario_id' => Policy::id(),
-        'motivo'     => $motivo,
-    ]);
+    //
+    // TODO en una transacción: si la verificación se rechaza (por ejemplo,
+    // porque la firma todavía no llegó), los pasos de alineación se deshacen
+    // con ella. Si no, el endpoint contestaría «no» y el trabajo quedaría
+    // igual movido dos casilleros.
+    [$alineados, $r] = Db::txReintentable(static function () use ($paradaId, $hacia, $motivo): array {
+        $alineados = $hacia === 'verificado' ? Trabajo::alinearConCampo($paradaId, Policy::id()) : [];
+        $r = Trabajo::mover($paradaId, $hacia, [
+            'usuario_id' => Policy::id(),
+            'motivo'     => $motivo,
+        ]);
+        return [$alineados, $r];
+    });
 
     Http::ok([
         'movimiento' => $r,

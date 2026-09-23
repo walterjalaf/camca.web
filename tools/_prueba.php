@@ -309,6 +309,54 @@ PHP);
                 'json' => is_array($dec) ? $dec : null];
     }
 
+    /**
+     * Sube un adjunto por el carril lento, de una sola vez, como lo hace
+     * sync.js: metadatos en la cabecera X-Camca-Adjunto y los bytes crudos.
+     */
+    public static function adjunto(string $token, array $meta, string $bytes): array
+    {
+        $meta += ['bytes' => strlen($bytes), 'offset' => 0, 'sha256' => hash('sha256', $bytes)];
+        $ch = curl_init(self::servidor() . '/api/v1/sync/adjunto');
+        curl_setopt_array($ch, [
+            CURLOPT_CUSTOMREQUEST  => 'POST',
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HTTPHEADER     => [
+                'Authorization: Bearer ' . $token,
+                'Content-Type: application/octet-stream',
+                'X-Camca-Adjunto: ' . json_encode($meta),
+            ],
+            CURLOPT_POSTFIELDS     => $bytes,
+            CURLOPT_TIMEOUT        => 30,
+        ]);
+        $cuerpo = (string) curl_exec($ch);
+        $estado = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        curl_close($ch);
+        return ['estado' => $estado, 'cuerpo' => $cuerpo, 'json' => json_decode($cuerpo, true)];
+    }
+
+    /** Un evento del lote de sync, con uuid nuevo y hora de ahora. */
+    public static function evento(string $tipo, int $jornadaId, ?int $orden, array $datos, int $ronda = 0, ?string $uuid = null): array
+    {
+        $ev = [
+            'uuid'         => $uuid ?? self::uuid(),
+            'tipo'         => $tipo,
+            'jornada_id'   => $jornadaId,
+            'parada_orden' => $orden,
+            'ocurrido_ms'  => (int) (microtime(true) * 1000),
+            'datos'        => $datos,
+        ];
+        if ($ronda !== -1) $ev['ronda'] = $ronda;   // -1: un teléfono viejo, que no la manda
+        return $ev;
+    }
+
+    public static function uuid(): string
+    {
+        $b = random_bytes(16);
+        $b[6] = chr((ord($b[6]) & 0x0f) | 0x40);
+        $b[8] = chr((ord($b[8]) & 0x3f) | 0x80);
+        return vsprintf('%s%s-%s-%s-%s-%s%s%s', str_split(bin2hex($b), 4));
+    }
+
     /** Las líneas del log del servidor con un 500. Cero es lo único aceptable. */
     public static function errores500(): int
     {

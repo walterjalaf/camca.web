@@ -251,9 +251,156 @@ final class Remito
                 'vehiculo' => $v['vehiculo'] ?? null,
             ],
             'evidencias' => $evidencias,
-            // F2.2 la completa con lo que dijo el cliente en el campo.
-            'conformidad' => null,
+            'conformidad' => self::conformidad($paradaId),
         ];
+    }
+
+    /**
+     * Lo que dijo el cliente en el sitio (F2.2), tal como llegó del teléfono.
+     *
+     * Es lo único del remito que no sale del R28: no es un dato de la
+     * ejecución sino un acto del cliente. Se congela acá, al emitir, con la
+     * huella de su firma. Una conformidad cuya firma todavía no llegó no se
+     * congela: el remito no sale hasta que llegue (FIRMA_PENDIENTE).
+     */
+    private static function conformidad(int $paradaId): ?array
+    {
+        $c = Db::una(
+            'SELECT resultado, receptor_nombre, receptor_documento, observaciones, motivo_rechazo,
+                    firma_uuid, ocurrido_utc
+               FROM conformidad WHERE parada_id = :p AND vigente = 1
+              ORDER BY id DESC LIMIT 1',
+            [':p' => $paradaId]
+        );
+        if ($c === null) return null;
+
+        $firma = null;
+        if ($c['firma_uuid'] !== null) {
+            $ev = Db::una('SELECT uuid, sha256, completa FROM evidencia WHERE uuid = :u', [':u' => $c['firma_uuid']]);
+            if ($ev === null || (int) $ev['completa'] !== 1) {
+                throw new ErrorConflicto(
+                    'La firma del cliente todavía no terminó de llegar desde el teléfono. ' .
+                    'El remito sale cuando llegue: sin ella, la conformidad no tiene respaldo.',
+                    'FIRMA_PENDIENTE'
+                );
+            }
+            $firma = ['uuid' => (string) $ev['uuid'], 'sha256' => (string) $ev['sha256']];
+        }
+
+        $t = strtotime((string) $c['ocurrido_utc'] . ' UTC');
+
+        return [
+            'resultado'          => (string) $c['resultado'],
+            'receptor_nombre'    => $c['receptor_nombre'],
+            'receptor_documento' => $c['receptor_documento'],
+            'observaciones'      => $c['observaciones'],
+            'motivo_rechazo'     => $c['motivo_rechazo'],
+            'firma'              => $firma,
+            'hora'               => $t === false ? null : gmdate('H:i', $t - 3 * 3600),
+        ];
+    }
+
+    // ------------------------------------------------------------------
+    // La firma, dibujada sin confiar en el archivo
+    // ------------------------------------------------------------------
+
+    /**
+     * Lee el SVG de la firma y devuelve SOLO sus trazos, si el archivo sigue
+     * siendo el que se congeló.
+     *
+     * El SVG viene del teléfono: nunca se incrusta tal cual. Un SVG puede
+     * traer scripts, y el remito se sirve desde el mismo origen que la app.
+     * Se extraen los números de los caminos (M, Q, L, que es lo único que
+     * produce firma.js) y se dibujan de nuevo. Cualquier otra cosa se ignora.
+     *
+     * @return array{ok: bool, motivo?: string, ancho?: float, alto?: float, caminos?: array}
+     */
+    private static function trazosFirma(array $firma): array
+    {
+        $ruta = Db::col('SELECT ruta_relativa FROM evidencia WHERE uuid = :u', [':u' => $firma['uuid']]);
+        $raiz = (string) Config::get('rutas.evidencias', Config::priv() . '/evidencias');
+        $archivo = $raiz . '/' . (string) $ruta;
+        if ($ruta === null || $ruta === false || !is_file($archivo)) {
+            return ['ok' => false, 'motivo' => 'El archivo de la firma no está disponible en el servidor.'];
+        }
+        $svg = (string) file_get_contents($archivo);
+        if (!hash_equals($firma['sha256'], hash('sha256', $svg))) {
+            return ['ok' => false, 'motivo' => 'El archivo de la firma NO coincide con la huella con que se emitió este remito.'];
+        }
+
+        if (!preg_match('/viewBox="0 0 ([\d.]+) ([\d.]+)"/', $svg, $vb)) {
+            return ['ok' => false, 'motivo' => 'La firma no tiene un formato reconocible.'];
+        }
+        preg_match_all('/<path\b[^>]*\bd="([MQL0-9.,\s-]+)"/', $svg, $m);
+        $caminos = [];
+        foreach ($m[1] as $d) {
+            preg_match_all('/([MQL])([^MQL]*)/', $d, $cmds, PREG_SET_ORDER);
+            $camino = [];
+            foreach ($cmds as [, $op, $args]) {
+                $n = array_map('floatval', preg_split('/[\s,]+/', trim($args)) ?: []);
+                $esperados = $op === 'Q' ? 4 : 2;
+                if (count($n) !== $esperados) continue 2;   // camino raro: se descarta entero
+                $camino[] = array_merge([$op], $n);
+            }
+            if ($camino !== []) $caminos[] = $camino;
+        }
+        if ($caminos === []) return ['ok' => false, 'motivo' => 'La firma no tiene trazos legibles.'];
+
+        return ['ok' => true, 'ancho' => (float) $vb[1], 'alto' => (float) $vb[2], 'caminos' => $caminos];
+    }
+
+    /** Los trazos como SVG en línea, reconstruido: sólo caminos y números. */
+    private static function firmaSvg(array $t): string
+    {
+        $d = '';
+        foreach ($t['caminos'] as $camino) {
+            foreach ($camino as $c) {
+                $op = array_shift($c);
+                $d .= $op . implode(' ', array_map(static fn($v) => rtrim(rtrim(sprintf('%.2f', $v), '0'), '.'), $c));
+            }
+        }
+        return sprintf(
+            '<svg class="firma" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" role="img" aria-label="Firma de quien recibió">' .
+            '<path d="%s" fill="none" stroke="#1b2a24" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+            rtrim(rtrim(sprintf('%.2f', $t['ancho']), '0'), '.'),
+            rtrim(rtrim(sprintf('%.2f', $t['alto']), '0'), '.'),
+            $d
+        );
+    }
+
+    /**
+     * Los trazos como operadores de PDF, escalados a $anchoPt. Las curvas
+     * cuadráticas del SVG se pasan a cúbicas, que es lo que PDF sabe dibujar.
+     */
+    private static function firmaPdf(array $t, float $anchoPt): array
+    {
+        $k = $anchoPt / max(1.0, $t['ancho']);
+        $altoPt = $t['alto'] * $k;
+        $X = static fn(float $x) => sprintf('%.2f', $x * $k);
+        $Y = static fn(float $y) => sprintf('%.2f', $altoPt - $y * $k);   // el SVG crece hacia abajo
+
+        $ops = "0.106 0.165 0.141 RG 1.2 w 1 J 1 j\n";
+        foreach ($t['caminos'] as $camino) {
+            $px = 0.0; $py = 0.0;
+            foreach ($camino as $c) {
+                if ($c[0] === 'M') {
+                    $ops .= $X($c[1]) . ' ' . $Y($c[2]) . " m\n";
+                    [$px, $py] = [$c[1], $c[2]];
+                } elseif ($c[0] === 'L') {
+                    $ops .= $X($c[1]) . ' ' . $Y($c[2]) . " l\n";
+                    [$px, $py] = [$c[1], $c[2]];
+                } else {
+                    // Q (x1,y1 x,y) → C con los dos puntos de control a 2/3.
+                    [, $x1, $y1, $x, $y] = $c;
+                    $c1x = $px + 2 / 3 * ($x1 - $px); $c1y = $py + 2 / 3 * ($y1 - $py);
+                    $c2x = $x + 2 / 3 * ($x1 - $x);   $c2y = $y + 2 / 3 * ($y1 - $y);
+                    $ops .= $X($c1x) . ' ' . $Y($c1y) . ' ' . $X($c2x) . ' ' . $Y($c2y) . ' ' . $X($x) . ' ' . $Y($y) . " c\n";
+                    [$px, $py] = [$x, $y];
+                }
+            }
+            $ops .= "S\n";
+        }
+        return ['ops' => $ops, 'alto' => $altoPt];
     }
 
     private static function claveViva(int $paradaId): string
@@ -487,7 +634,33 @@ HTML;
             return '<section class="bloque conformidad" data-resultado="pendiente"><h2>Conformidad del cliente</h2>' .
                 '<p>El cliente no dejó conformidad en el sitio.</p></section>';
         }
-        return '';
+
+        $rechazo = $c['resultado'] === 'rechazado';
+        $filas = [
+            ['Resultado', $rechazo ? 'NO CONFORME' : 'Conforme'],
+            ['Motivo', $rechazo ? ($c['motivo_rechazo'] ?? 'Sin motivo informado') : null],
+            ['Recibió', $c['receptor_nombre'] ?? 'Sin aclaración'],
+            ['DNI o cargo', $c['receptor_documento'] ?? null],
+            ['Observaciones', $c['observaciones'] ?? null],
+            ['Hora', $c['hora'] ?? null],
+        ];
+        $tabla = '';
+        foreach ($filas as [$et, $val]) {
+            if ($val === null || $val === '') continue;
+            $tabla .= '<tr><th>' . $e($et) . '</th><td>' . $e($val) . '</td></tr>';
+        }
+
+        if ($c['firma'] === null) {
+            $firma = '<p class="pie-nota">Sin firma.</p>';
+        } else {
+            $t = self::trazosFirma($c['firma']);
+            $firma = $t['ok']
+                ? '<div class="firma-caja">' . self::firmaSvg($t) . '</div>'
+                : '<p class="firma-alerta">' . $e($t['motivo']) . '</p>';
+        }
+
+        return '<section class="bloque conformidad" data-resultado="' . $e($c['resultado']) . '">' .
+            '<h2>Conformidad del cliente</h2><table class="campos">' . $tabla . '</table>' . $firma . '</section>';
     }
 
     public static function pdf(int $remitoId): string
@@ -577,7 +750,29 @@ HTML;
         $pdf->linea(0.4);
         if ($c === null) {
             $pdf->texto('El cliente no dejó conformidad en el sitio.', 10);
+            return;
         }
+
+        $rechazo = $c['resultado'] === 'rechazado';
+        $pdf->fila('Resultado', $rechazo ? 'NO CONFORME' : 'Conforme');
+        if ($rechazo) $pdf->fila('Motivo', (string) ($c['motivo_rechazo'] ?? 'Sin motivo informado'));
+        $pdf->fila('Recibió', (string) ($c['receptor_nombre'] ?? 'Sin aclaración'));
+        if (!empty($c['receptor_documento'])) $pdf->fila('DNI o cargo', (string) $c['receptor_documento']);
+        if (!empty($c['observaciones'])) $pdf->fila('Observaciones', (string) $c['observaciones']);
+        if (!empty($c['hora'])) $pdf->fila('Hora', (string) $c['hora']);
+
+        if ($c['firma'] === null) {
+            $pdf->texto('Sin firma.', 9);
+            return;
+        }
+        $t = self::trazosFirma($c['firma']);
+        if (!$t['ok']) {
+            $pdf->texto((string) $t['motivo'], 9, true);
+            return;
+        }
+        $g = self::firmaPdf($t, 200.0);
+        $pdf->espacio(4);
+        $pdf->grafico(200.0, $g['alto'], $g['ops'], Pdf::margen() + 175.0);
     }
 
     private static function cantidad(mixed $n): string
@@ -605,6 +800,10 @@ table.items th, table.items td { text-align: left; padding: .15cm .2cm .15cm 0; 
 table.items th { font-size: 9.5pt; color: #4a5852; font-weight: 600; }
 table.items .num { text-align: right; font-variant-numeric: tabular-nums; }
 .conformidad[data-resultado="rechazado"] h2 { color: #8c241c; border-bottom-color: #8c241c; }
+.conformidad[data-resultado="rechazado"] table.campos tr:first-child td { color: #8c241c; font-weight: 700; }
+.firma-caja { margin: .2cm 0 0 6.5cm; width: 7cm; border-bottom: 1px solid #17201b; }
+.firma-caja svg.firma { display: block; width: 100%; height: auto; }
+.firma-alerta { color: #8c241c; font-weight: 700; }
 CSS;
     }
 }

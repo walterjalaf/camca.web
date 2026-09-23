@@ -499,6 +499,116 @@ ok(cancelado.oculta, 'cancelar la cierra');
 ok(cancelado.foco === 'btn-otro-telefono', 'y devuelve el foco al boton que la abrio', cancelado.foco);
 ok(dialogos === 0, 'sin un solo dialogo nativo en toda la corrida', dialogos + ' dialogos');
 
+// ============================================================ 8. Conformidad
+// F2.2: lo que el cliente dice en el sitio, SIN SENIAL. No hay servidor en
+// esta prueba: lo que se mira es que el dialogo pida lo que tiene que pedir y
+// que lo que queda en la cola del telefono sea exactamente lo que despues
+// va a llegar al remito.
+console.log('\n8. Conformidad del cliente, sin senial');
+await page.setViewportSize({ width: 390, height: 844 });
+await sembrar(jornada({ id: 8, total: 6, hechas: 0, motivo: 0, kmReal: null, kmFuente: null }), []);
+
+const abrirCierre = async (orden) => {
+  await page.click(`.parada[data-orden="${orden}"] [data-accion="hecha"]`);
+  await page.waitForSelector('#dialogo:not([hidden])', { timeout: 4000 });
+};
+const firmar = async () => {
+  // Con 844 px de alto el lienzo puede quedar debajo del pliegue del dialogo,
+  // y un evento de mouse fuera del viewport no le llega a nadie.
+  await page.locator('#dlg-firma').scrollIntoViewIfNeeded();
+  const caja = await page.locator('#dlg-firma').boundingBox();
+  await page.mouse.move(caja.x + 30, caja.y + caja.height * 0.7);
+  await page.mouse.down();
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(caja.x + 30 + i * 18, caja.y + caja.height * (0.7 - Math.sin(i / 2) * 0.3), { steps: 2 });
+  }
+  await page.mouse.up();
+};
+const errorDlg = () => page.textContent('#dlg-error');
+const cerrado = () => page.waitForSelector('#dialogo', { state: 'hidden', timeout: 4000 }).then(() => true, () => false);
+
+await abrirCierre(1);
+let conf = await page.evaluate(() => ({
+  pulsado: document.querySelector('[data-conf][aria-pressed="true"]')?.dataset.conf,
+  datosOcultos: document.getElementById('dlg-conf-datos').hidden,
+}));
+ok(conf.pulsado === 'nadie' && conf.datosOcultos,
+   'por defecto «no habia quien firme», sin campos a la vista: sin receptor siguen siendo dos toques');
+
+await page.click('[data-conf="conforme"]');
+ok(!(await page.isHidden('#dlg-conf-datos')), 'al elegir «Conforme» aparecen aclaracion, documento y firma');
+const lienzo = await page.locator('#dlg-firma').boundingBox();
+ok(lienzo && lienzo.width > 200 && lienzo.height > 80,
+   'y el lienzo de la firma tiene tamano de verdad (un canvas armado oculto mide 0)',
+   lienzo ? Math.round(lienzo.width) + '×' + Math.round(lienzo.height) : 'sin caja');
+
+await page.click('#dlg-confirmar');
+ok(/aclaraci/i.test(await errorDlg()), '«Conforme» sin nombre no se acepta', await errorDlg());
+await page.fill('#dlg-firmante', 'María Gómez');
+await page.click('#dlg-confirmar');
+ok(/firma/i.test(await errorDlg()), 'ni sin firma', await errorDlg());
+await firmar();
+await page.fill('#dlg-receptor-doc', 'DNI 30.123.456');
+await page.fill('#dlg-observaciones', 'Todo limpio');
+await page.locator('#dialogo .dialogo-caja').screenshot({ path: path.join(SALIDA, 'campo-conformidad-390.png') });
+await page.click('#dlg-confirmar');
+ok(await cerrado(), 'con nombre y firma, se confirma');
+
+await abrirCierre(2);
+await page.click('[data-conf="rechazado"]');
+ok(!(await page.isHidden('#dlg-conf-motivo')), '«No conforme» pide el motivo');
+await page.click('#dlg-confirmar');
+ok(/por qu/i.test(await errorDlg()), 'y sin motivo no se acepta', await errorDlg());
+await page.fill('#dlg-firmante', 'Capataz');
+await page.fill('#dlg-motivo-rechazo', 'Faltó reponer papel');
+await page.click('#dlg-confirmar');
+ok(await cerrado(), 'con motivo, se confirma (sin firma: el que rechaza puede no querer firmar)');
+
+await abrirCierre(3);
+await page.click('[data-conf="conforme"]');
+await firmar();
+await page.click('[data-conf="nadie"]');
+await page.click('#dlg-confirmar');
+ok(/firma cargada/i.test(await errorDlg()), 'una firma con «no habia quien firme» es una contradiccion, y se dice', await errorDlg());
+await page.click('#dlg-cancelar');
+
+// Reabrir la 1 y volver a cerrarla sin receptor.
+await page.click('.parada[data-orden="1"] [data-accion="reabrir"]');
+await page.waitForTimeout(250);
+await abrirCierre(1);
+await page.click('#dlg-confirmar');
+ok(await cerrado(), 'reabierta y vuelta a cerrar sin receptor: dos toques');
+
+const cola8 = await page.evaluate(async () => {
+  const cola = await import('/app/js/cola.js');
+  const db = await import('/app/js/db.js');
+  const ev = (await cola.pendientes()).filter((r) => r.jornada_id === 8);
+  const adj = await db.todos('adjuntos', 'estado', 'pendiente');
+  return {
+    eventos: ev.map((r) => ({ tipo: r.tipo, orden: r.parada_orden, ronda: r.ronda, conf: r.datos?.conformidad ?? null })),
+    firmas: adj.filter((a) => a.tipo === 'firma').map((a) => a.uuid),
+    tarjeta2: document.querySelector('.parada[data-orden="2"]')?.innerText ?? '',
+  };
+});
+const cierres = cola8.eventos.filter((e) => e.tipo === 'parada_cerrada');
+const c1 = cierres.find((e) => e.orden === 1 && e.ronda === 0);
+const c2 = cierres.find((e) => e.orden === 2);
+const c1b = cierres.find((e) => e.orden === 1 && e.ronda === 1);
+const reab = cola8.eventos.find((e) => e.tipo === 'parada_reabierta' && e.orden === 1);
+ok(c1?.conf?.resultado === 'conforme' && c1.conf.receptor_nombre === 'María Gómez' &&
+   c1.conf.receptor_documento === 'DNI 30.123.456' && c1.conf.observaciones === 'Todo limpio',
+   'en la cola: el cierre de la 1 con la conformidad completa', JSON.stringify(c1?.conf ?? null).slice(0, 90));
+ok(c1?.conf?.firma_uuid && cola8.firmas.includes(c1.conf.firma_uuid),
+   'y su firma_uuid apunta a la firma que espera en la cola de adjuntos');
+ok(c2?.conf?.resultado === 'rechazado' && c2.conf.motivo_rechazo === 'Faltó reponer papel' && c2.conf.firma_uuid === null,
+   'el rechazo de la 2, con su motivo y sin firma', JSON.stringify(c2?.conf ?? null).slice(0, 90));
+ok(/no conforme/i.test(cola8.tarjeta2), 'la tarjeta de la 2 muestra «no conforme» sin abrir nada');
+ok(reab?.ronda === 0 && c1b?.conf === null,
+   'la reapertura viaja en la ronda 0 y el segundo cierre en la 1, sin conformidad',
+   'reabierta ' + reab?.ronda + ' · segundo cierre ' + c1b?.ronda);
+ok(dialogos === 0, 'sin dialogos nativos en la conformidad', dialogos + ' dialogos');
+await page.setViewportSize({ width: 1280, height: 1000 });
+
 // ---------------------------------------------------------------- capturas
 // El bloque 7 dejo el navegador en la pantalla de entrada: se vuelve a la
 // hoja de ruta antes de capturar.

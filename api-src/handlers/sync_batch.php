@@ -12,8 +12,10 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *
  * IDEMPOTENCIA DOBLE. El mismo lote reenviado tres veces produce UNA fila:
  *   - uuid: clave tecnica, UNIQUE.
- *   - (jornada, orden de parada, tipo): clave de negocio, por si el cliente
- *     perdio el uuid y regenero el evento.
+ *   - (jornada, orden de parada, tipo, ronda): clave de negocio, por si el
+ *     cliente perdio el uuid y regenero el evento. La ronda es cuantas veces
+ *     se reabrio la parada (ver 0017): sin ella, cerrar una parada reabierta
+ *     se descartaba como duplicado y nunca se aplicaba.
  * Se responde que paso con CADA uuid para que el cliente sepa exactamente que
  * puede sacar de la cola. Nunca se borra nada que el servidor no haya nombrado.
  *
@@ -57,6 +59,8 @@ foreach ($eventos as $ev) {
     $jornadaId = isset($ev['jornada_id']) ? (int) $ev['jornada_id'] : null;
     $orden     = isset($ev['parada_orden']) ? (int) $ev['parada_orden'] : null;
     $sitioId   = isset($ev['sitio_id']) ? (int) $ev['sitio_id'] : null;
+    // Un telefono viejo no la manda: es la ronda 0, que es lo que siempre fue.
+    $ronda     = isset($ev['ronda']) ? max(0, min(999, (int) $ev['ronda'])) : 0;
 
     // Hora del telefono y desfase respecto del servidor. Se guardan los dos:
     // un reloj corrido tiene que poder verse, no descubrirse en una auditoria.
@@ -65,15 +69,16 @@ foreach ($eventos as $ev) {
     $ocurridoUtc = gmdate('Y-m-d H:i:s', intdiv($ocurridoMs, 1000));
 
     try {
-        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $sitioId, $ocurridoUtc, $delta, $dispositivoId) {
+        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId) {
             Db::q(
-                'INSERT INTO evento_sync (uuid, jornada_id, sitio_id, parada_orden, dispositivo_id, tipo, payload, ocurrido_utc, recibido_utc, delta_reloj_ms)
-                 VALUES (:u, :j, :s, :o, :d, :t, :p, :oc, UTC_TIMESTAMP(), :dr)',
+                'INSERT INTO evento_sync (uuid, jornada_id, sitio_id, parada_orden, ronda, dispositivo_id, tipo, payload, ocurrido_utc, recibido_utc, delta_reloj_ms)
+                 VALUES (:u, :j, :s, :o, :r, :d, :t, :p, :oc, UTC_TIMESTAMP(), :dr)',
                 [
                     ':u'  => $uuid,
                     ':j'  => $jornadaId,
                     ':s'  => $sitioId,
                     ':o'  => $orden,
+                    ':r'  => $ronda,
                     ':d'  => $dispositivoId,
                     ':t'  => $tipo,
                     ':p'  => json_encode($ev['datos'] ?? [], JSON_UNESCAPED_UNICODE),
@@ -81,7 +86,9 @@ foreach ($eventos as $ev) {
                     ':dr' => $delta,
                 ]
             );
-            camca_aplicar_evento($tipo, $jornadaId, $orden, $ev['datos'] ?? [], $ocurridoUtc);
+            camca_aplicar_evento($tipo, $jornadaId, $orden, $ev['datos'] ?? [], $ocurridoUtc, [
+                'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId,
+            ]);
         });
         $aceptados[] = $uuid;
     } catch (PDOException $e) {
@@ -107,7 +114,7 @@ foreach ($eventos as $ev) {
  * En Fase 0 no hay certificacion, asi que el terreno gana siempre salvo que la
  * parada este bloqueada (destildada a mano).
  */
-function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array $datos, string $ocurridoUtc): void
+function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array $datos, string $ocurridoUtc, array $evento = []): void
 {
     if ($jornadaId === null || $orden === null) return;
 
@@ -142,6 +149,7 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                     ':id' => $p['id'],
                 ]
             );
+            camca_registrar_conformidad((int) $p['id'], (int) $jornadaId, $datos, $ocurridoUtc, $evento);
             break;
 
         case 'parada_no_ejecutada':
@@ -158,6 +166,9 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                     ':id' => $p['id'],
                 ]
             );
+            // Si la parada estaba cerrada como hecha y con conformidad, ya no
+            // lo está: esa conformidad era sobre un trabajo que no se hizo.
+            Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $p['id']]);
             break;
 
         case 'parada_reabierta':
@@ -170,6 +181,10 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                   WHERE id = :id',
                 [':e' => 'planificada', ':o' => 'ninguno', ':id' => $p['id']]
             );
+            // La conformidad era sobre el cierre que se acaba de deshacer. Deja
+            // de valer, pero queda: que un cliente haya firmado conforme sobre
+            // una parada que después se reabrió es un hecho, no un error.
+            Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $p['id']]);
             break;
 
         case 'arribo':
@@ -189,6 +204,52 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
             );
             break;
     }
+}
+
+/**
+ * La conformidad del cliente que vino con el cierre de la parada (F2.2).
+ *
+ * Se guarda lo que llegó, sin inventar: un «conforme» sin firma o un rechazo
+ * sin motivo se guardan así y el remito los imprime así. El teléfono ya exige
+ * las dos cosas; si alguna falta, que se vea en el papel es mejor que
+ * descartar lo que el cliente sí dijo.
+ */
+function camca_registrar_conformidad(int $paradaId, int $jornadaId, array $datos, string $ocurridoUtc, array $evento): void
+{
+    $c = $datos['conformidad'] ?? null;
+    if (!is_array($c) || !in_array($c['resultado'] ?? null, ['conforme', 'rechazado'], true)) return;
+    if (!isset($evento['uuid'])) return;
+
+    $texto = static function (mixed $v, int $max): ?string {
+        if (!is_string($v)) return null;
+        $v = trim(preg_replace('/\s+/u', ' ', $v) ?? '');
+        return $v === '' ? null : mb_substr($v, 0, $max);
+    };
+    $firma = is_string($c['firma_uuid'] ?? null) && preg_match('/^[0-9a-f-]{36}$/', strtolower($c['firma_uuid']))
+        ? strtolower($c['firma_uuid']) : null;
+
+    // Un cierre nuevo reemplaza a la conformidad del anterior.
+    Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $paradaId]);
+    Db::q(
+        'INSERT INTO conformidad
+            (parada_id, jornada_id, evento_uuid, ronda, resultado, receptor_nombre, receptor_documento,
+             observaciones, motivo_rechazo, firma_uuid, vigente, ocurrido_utc, recibido_utc, dispositivo_id)
+         VALUES (:p, :j, :u, :r, :res, :n, :d, :o, :m, :f, 1, :oc, UTC_TIMESTAMP(), :disp)',
+        [
+            ':p'    => $paradaId,
+            ':j'    => $jornadaId,
+            ':u'    => $evento['uuid'],
+            ':r'    => (int) ($evento['ronda'] ?? 0),
+            ':res'  => $c['resultado'],
+            ':n'    => $texto($c['receptor_nombre'] ?? null, 120),
+            ':d'    => $texto($c['receptor_documento'] ?? null, 30),
+            ':o'    => $texto($c['observaciones'] ?? null, 500),
+            ':m'    => $c['resultado'] === 'rechazado' ? $texto($c['motivo_rechazo'] ?? null, 255) : null,
+            ':f'    => $firma,
+            ':oc'   => $ocurridoUtc,
+            ':disp' => $evento['dispositivo_id'] ?? null,
+        ]
+    );
 }
 
 // Si la jornada quedo con todas sus paradas resueltas, se marca en curso o

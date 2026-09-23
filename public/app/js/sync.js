@@ -81,6 +81,7 @@ async function carrilEventos() {
       jornada_id: r.jornada_id,
       sitio_id: r.sitio_id,
       parada_orden: r.parada_orden,
+      ronda: r.ronda ?? 0,
       ocurrido_ms: r.ocurrido_ms,
     }));
 

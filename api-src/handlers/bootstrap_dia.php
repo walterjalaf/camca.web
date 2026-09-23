@@ -59,7 +59,10 @@ $paradas = Db::todas(
             s.id AS sitio_id, s.codigo, s.nombre, s.direccion, s.lat, s.lon,
             s.radio_m, s.permanencia_seg, s.geo_calidad, s.geo_nota,
             c.nombre AS cliente,
-            pp.responsable
+            pp.responsable,
+            (SELECT COUNT(*) FROM evento_sync es
+              WHERE es.jornada_id = pe.jornada_id AND es.parada_orden = pe.orden
+                AND es.tipo = 'parada_reabierta') AS ronda
        FROM parada_ejecucion pe
        JOIN sitio s ON s.id = pe.sitio_id
        LEFT JOIN cliente c ON c.id = s.cliente_id
@@ -97,6 +100,9 @@ foreach ($paradas as $p) {
         // vez de dejar que el chofer crea que el GPS esta roto.
         'geo_calidad'     => $p['geo_calidad'],
         'geo_nota'        => $p['geo_nota'],
+        // Cuántas veces se reabrió. El teléfono la manda en cada evento de la
+        // parada (ver 0017); un teléfono que se reinstala la retoma de acá.
+        'ronda'           => (int) $p['ronda'],
     ];
 }
 

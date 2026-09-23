@@ -229,6 +229,26 @@ final class Trabajo
                 );
             }
 
+            // La firma de la conformidad viaja por el carril lento: el evento
+            // de cierre puede estar en el servidor y la firma todavía en el
+            // teléfono, SIN fila en `evidencia` (la fila nace con el primer
+            // trozo). Contar las incompletas no la ve. Verificar ahí es emitir
+            // después un remito «conforme» sin la firma que lo sostiene.
+            $firmaPendiente = Db::col(
+                "SELECT c.firma_uuid FROM conformidad c
+                  WHERE c.parada_id = :p AND c.vigente = 1 AND c.firma_uuid IS NOT NULL
+                    AND NOT EXISTS (SELECT 1 FROM evidencia e WHERE e.uuid = c.firma_uuid AND e.completa = 1)
+                  LIMIT 1",
+                [':p' => (int) $p['id']]
+            );
+            if ($firmaPendiente !== null && $firmaPendiente !== false) {
+                throw new ErrorConflicto(
+                    'La firma del cliente todavía no terminó de llegar desde el teléfono. ' .
+                    'Hay que esperar a que sincronice: verificar ahora dejaría la conformidad sin su firma.',
+                    'FIRMA_PENDIENTE'
+                );
+            }
+
             // Y tiene que haber ALGO que respalde el trabajo.
             //
             // Contar sólo las evidencias incompletas daba cero cuando no hay

@@ -132,6 +132,35 @@ final class Pdf
         $this->y -= $pt;
     }
 
+    /**
+     * Un bloque gráfico: operadores de PDF en coordenadas LOCALES del bloque
+     * (origen abajo a la izquierda, en puntos), ubicado en el flujo del texto.
+     *
+     * Es lo mínimo para dibujar la firma del receptor (trazos) y el QR de
+     * verificación (cuadrados) sin meter imágenes en el PDF, que es lo que
+     * esta clase se prometió no hacer.
+     *
+     * @param float|null $x  borde izquierdo; por defecto el margen
+     */
+    public function grafico(float $ancho, float $alto, string $ops, ?float $x = null): void
+    {
+        $this->asegurar($alto + 4);
+        $this->y -= $alto;
+        $x ??= self::MARGEN_X;
+        $this->actual .= sprintf("q 1 0 0 1 %.2f %.2f cm\n%s\nQ\n", $x, $this->y, $ops);
+    }
+
+    /** Ancho útil de la página, para ubicar gráficos a la derecha. */
+    public static function anchoUtil(): float
+    {
+        return self::ANCHO - 2 * self::MARGEN_X;
+    }
+
+    public static function margen(): float
+    {
+        return self::MARGEN_X;
+    }
+
     /** Devuelve el archivo PDF completo. */
     public function salida(): string
     {

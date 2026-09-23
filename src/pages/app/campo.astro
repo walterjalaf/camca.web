@@ -129,17 +129,42 @@ import AppLayout from '@layouts/AppLayout.astro';
             <input id="dlg-cantidad" type="number" inputmode="numeric" min="0" max="99" step="1" />
           </div>
 
-          <p class="app-titulo">Firma de quien recibe</p>
-          <div class="app-campo" style="margin-bottom:10px">
-            <label for="dlg-firmante">Nombre de quien firma <span style="font-weight:400;text-transform:none">(opcional)</span></label>
-            <input id="dlg-firmante" type="text" autocomplete="off" />
+          <!-- Conformidad del cliente (F2.2). Lo que el cliente dice en el
+               sitio, sin señal: conforme o no, quién es, y por qué no. Por
+               defecto «no había quien firme», que es lo más común en una obra:
+               así cerrar una parada sin receptor sigue costando dos toques, y
+               una conformidad nunca queda cargada por descuido. -->
+          <p class="app-titulo" id="dlg-conf-titulo">Conformidad del cliente</p>
+          <div class="conf-opciones" role="group" aria-labelledby="dlg-conf-titulo">
+            <button type="button" class="motivo-chip" data-conf="conforme" aria-pressed="false">Conforme</button>
+            <button type="button" class="motivo-chip" data-conf="rechazado" aria-pressed="false">No conforme</button>
+            <button type="button" class="motivo-chip" data-conf="nadie" aria-pressed="true">No había quien firme</button>
           </div>
-          <div class="firma-marco">
-            <canvas id="dlg-firma"></canvas>
-            <div class="firma-linea"></div>
-            <div class="firma-pie">Firmá acá</div>
+
+          <div id="dlg-conf-datos" hidden>
+            <div class="app-campo conf-campo">
+              <label for="dlg-firmante">Aclaración: nombre de quien recibe</label>
+              <input id="dlg-firmante" type="text" autocomplete="off" maxlength="120" />
+            </div>
+            <div class="app-campo conf-campo">
+              <label for="dlg-receptor-doc">DNI o cargo <span class="conf-opcional">(opcional)</span></label>
+              <input id="dlg-receptor-doc" type="text" autocomplete="off" maxlength="30" />
+            </div>
+            <div class="app-campo conf-campo" id="dlg-conf-motivo" hidden>
+              <label for="dlg-motivo-rechazo">¿Por qué no está conforme?</label>
+              <textarea id="dlg-motivo-rechazo" rows="2" maxlength="255"></textarea>
+            </div>
+            <div class="app-campo conf-campo">
+              <label for="dlg-observaciones">Observaciones <span class="conf-opcional">(opcional)</span></label>
+              <textarea id="dlg-observaciones" rows="2" maxlength="500"></textarea>
+            </div>
+            <div class="firma-marco">
+              <canvas id="dlg-firma"></canvas>
+              <div class="firma-linea"></div>
+              <div class="firma-pie">Firmá acá</div>
+            </div>
+            <button class="app-btn conf-borrar" id="dlg-limpiar-firma" type="button" disabled>Borrar firma</button>
           </div>
-          <button class="app-btn" id="dlg-limpiar-firma" type="button" style="margin-top:10px" disabled>Borrar firma</button>
         </div>
       </div>
 
@@ -218,6 +243,13 @@ import AppLayout from '@layouts/AppLayout.astro';
 
   .mapa-precision { fill: rgba(46, 108, 168, .16); stroke: rgba(46, 108, 168, .45); stroke-width: 2; }
   .mapa-punto { fill: #2e6ca8; stroke: #fff; stroke-width: 3; }
+
+  /* Conformidad: tres opciones como botones grandes, igual que los motivos
+     frecuentes. Con una mano y guantes, un radio de 16 px no se acierta. */
+  .conf-opciones { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+  .conf-campo { margin-bottom: 10px; }
+  .conf-opcional { font-weight: 400; text-transform: none; }
+  .conf-borrar { margin-top: 10px; }
 
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .dia-tab {

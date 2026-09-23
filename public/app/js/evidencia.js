@@ -1,5 +1,5 @@
 // ============================================================
-// Dialogo de cierre de parada: cantidad, fotos y firma del cliente.
+// Dialogo de cierre de parada: cantidad, fotos y conformidad del cliente.
 //
 // Reemplaza los prompt() que habia antes. Un prompt() nativo no deja poner
 // varias cosas a la vez, no valida, no muestra lo que ya cargaste, y en el
@@ -40,6 +40,9 @@ export function cerrarParada(parada, contexto = {}) {
     $('dlg-miniaturas').innerHTML = '';
     $('dlg-camara-error').textContent = '';
     $('dlg-firmante').value = '';
+    $('dlg-receptor-doc').value = '';
+    $('dlg-motivo-rechazo').value = '';
+    $('dlg-observaciones').value = '';
 
     // EL BOTON SE REARMA ACA, EN CADA APERTURA.
     //
@@ -62,14 +65,63 @@ export function cerrarParada(parada, contexto = {}) {
     // cliente firma, no ve nada, y vuelve a firmar o se niega.
     $('dialogo').hidden = false;
 
-    const canvas = $('dlg-firma');
-    estado.pad = new PadFirma(canvas, {
-      alCambiar: (hay) => { $('dlg-limpiar-firma').disabled = !hay; },
-    });
-    estado.pad.limpiar();
+    // El pad de firma NO se arma acá: vive adentro del bloque de conformidad,
+    // que arranca oculto, y un canvas oculto mide 0×0 (ver arriba). Se arma
+    // la primera vez que ese bloque se muestra.
+    elegirConformidad('nadie');
 
     $('dlg-cantidad').focus();
   });
+}
+
+/**
+ * Conformidad del cliente: 'conforme', 'rechazado' o 'nadie' (no había quien
+ * firme). Muestra lo que cada opción necesita y nada más.
+ */
+function elegirConformidad(valor) {
+  if (!estado) return;
+  estado.conformidad = valor;
+  for (const b of document.querySelectorAll('[data-conf]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.conf === valor));
+  }
+  const conDatos = valor !== 'nadie';
+  $('dlg-conf-datos').hidden = !conDatos;
+  $('dlg-conf-motivo').hidden = valor !== 'rechazado';
+  $('dlg-error').textContent = '';
+
+  if (conDatos && !estado.pad) {
+    estado.pad = new PadFirma($('dlg-firma'), {
+      alCambiar: (hay) => {
+        $('dlg-limpiar-firma').disabled = !hay;
+        // Un aviso de «falta la firma» que sigue ahí después de firmar hace
+        // pensar que la firma no tomó, y el cliente firma de nuevo.
+        if (hay) $('dlg-error').textContent = '';
+      },
+    });
+    estado.pad.limpiar();
+  }
+}
+
+/**
+ * Lo que falta para poder confirmar, dicho en castellano. Null si está bien.
+ *
+ * «Conforme» sin firma o sin nombre no es una conformidad: es un casillero
+ * tildado, y es exactamente lo que después el cliente niega haber dado.
+ */
+function faltaEnConformidad() {
+  const hayFirma = !!estado.pad?.hayFirma();
+  const nombre = $('dlg-firmante').value.trim();
+  if (estado.conformidad === 'conforme') {
+    if (!nombre) return 'Falta la aclaración: el nombre de quien recibe.';
+    if (!hayFirma) return 'Falta la firma de quien recibe.';
+  }
+  if (estado.conformidad === 'rechazado' && !$('dlg-motivo-rechazo').value.trim()) {
+    return 'Anotá por qué no está conforme: es lo primero que se va a preguntar.';
+  }
+  if (estado.conformidad === 'nadie' && hayFirma) {
+    return 'Hay una firma cargada: elegí «Conforme» o «No conforme».';
+  }
+  return null;
 }
 
 function cerrarDialogo(resultado) {
@@ -213,7 +265,13 @@ export function montarDialogo() {
     }
   });
 
-  // --- Firma ---
+  // Corregir cualquier campo borra el aviso de lo que faltaba.
+  $('dialogo')?.addEventListener('input', () => { $('dlg-error').textContent = ''; });
+
+  // --- Conformidad y firma ---
+  for (const b of document.querySelectorAll('[data-conf]')) {
+    b.addEventListener('click', () => elegirConformidad(b.dataset.conf));
+  }
   $('dlg-limpiar-firma')?.addEventListener('click', () => estado?.pad?.limpiar());
 
   // --- Cerrar ---
@@ -231,6 +289,12 @@ export function montarDialogo() {
     const cantidad = parseInt($('dlg-cantidad').value, 10);
     if (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99) {
       $('dlg-error').textContent = 'La cantidad tiene que ser un número entre 0 y 99.';
+      return;
+    }
+
+    const falta = faltaEnConformidad();
+    if (falta) {
+      $('dlg-error').textContent = falta;
       return;
     }
 
@@ -252,7 +316,8 @@ export function montarDialogo() {
       }
 
       let firma = null;
-      if (estado.pad.hayFirma()) {
+      let firmaUuid = null;
+      if (estado.conformidad !== 'nadie' && estado.pad?.hayFirma()) {
         firma = await estado.pad.aBlob({
           firmante: $('dlg-firmante').value.trim() || parada.responsable || '',
           sitio: parada.nombre,
@@ -263,14 +328,26 @@ export function montarDialogo() {
           sha256: firma.sha256,
         });
         adjuntos.push({ uuid, tipo: 'firma' });
+        firmaUuid = uuid;
       }
+
+      const texto = (id) => $(id).value.trim() || null;
+      const conformidad = estado.conformidad === 'nadie' ? null : {
+        resultado: estado.conformidad,
+        receptor_nombre: texto('dlg-firmante'),
+        receptor_documento: texto('dlg-receptor-doc'),
+        observaciones: texto('dlg-observaciones'),
+        motivo_rechazo: estado.conformidad === 'rechazado' ? texto('dlg-motivo-rechazo') : null,
+        firma_uuid: firmaUuid,
+      };
 
       cerrarDialogo({
         cantidad_real: cantidad,
-        firmante: $('dlg-firmante').value.trim() || null,
+        firmante: conformidad ? conformidad.receptor_nombre : null,
         firmada: !!firma,
         fotos: estado?.fotos.length ?? 0,
         adjuntos,
+        conformidad,
       });
     } catch (e) {
       $('dlg-error').textContent = 'No se pudo guardar: ' + e.message;
