@@ -657,6 +657,7 @@ final class Remito
         $marca = $r['estado'] === 'anulado' ? '<div class="marca">ANULADO</div>' : '';
         $leyendaFiscal = (string) Config::get('remito.leyenda', 'Remito de servicio. Documento no válido como factura.');
         $css = Documento::css() . self::cssExtra();
+        $logo = Documento::logo();
 
         return <<<HTML
 <!doctype html>
@@ -671,6 +672,7 @@ final class Remito
 <article class="hoja" data-estado="{$e($r['estado'])}" data-conformidad="{$e($r['conformidad'])}">
   <header class="cabeza">
     <div>
+      {$logo}
       <p class="emisor">{$e($emisor['razon_social'] ?? '')}</p>
       <p class="emisor-dato">CUIT {$e($emisor['cuit'] ?? '')} · {$e($emisor['domicilio'] ?? '')}</p>
     </div>
@@ -757,12 +759,13 @@ HTML;
         $emisor = $r['emisor'];
 
         $pdf = new Pdf();
+        $pdf->grafico(26, 26, Documento::cuboPdf(26));
         $pdf->texto((string) ($emisor['razon_social'] ?? ''), 15, true);
         $pdf->texto('CUIT ' . ($emisor['cuit'] ?? '') . '  ' . ($emisor['domicilio'] ?? ''), 9);
         $pdf->textoDerecha('Remito de servicio', 10);
         $pdf->textoDerecha($r['numero'], 17, true);
         $pdf->textoDerecha(Documento::fecha($r['fecha']), 9);
-        $pdf->linea(1.2);
+        $pdf->linea(1.2, Documento::VERDE_PDF);
 
         if ($r['estado'] === 'anulado') {
             $pdf->espacio(4);

@@ -116,14 +116,15 @@ final class Pdf
         }
     }
 
-    public function linea(float $grosor = 0.6): void
+    /** @param string|null $rgb color del trazo como "r g b" de 0 a 1; negro si no se dice */
+    public function linea(float $grosor = 0.6, ?string $rgb = null): void
     {
         $this->asegurar(6);
         $this->y -= 4;
-        $this->actual .= sprintf(
+        $this->actual .= ($rgb !== null ? $rgb . " RG\n" : '') . sprintf(
             "%.2f w %.2f %.2f m %.2f %.2f l S\n",
             $grosor, self::MARGEN_X, $this->y, self::ANCHO - self::MARGEN_X, $this->y
-        );
+        ) . ($rgb !== null ? "0 G\n" : '');
         $this->y -= 4;
     }
 

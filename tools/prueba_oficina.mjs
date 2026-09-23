@@ -249,6 +249,7 @@ ok(rp.status() === 200 && (rp.headers()['content-type'] ?? '').includes('applica
 const d = await descarga;
 ok(d !== null, 'el navegador lo entrega al usuario (acá, como descarga)', d ? d.suggestedFilename() : 'sin descarga');
 const bytesPdf = d ? fs.readFileSync(await d.path()) : Buffer.alloc(0);
+if (d) fs.writeFileSync(path.join(SALIDA, 'remito.pdf'), bytesPdf);
 ok(bytesPdf.subarray(0, 8).toString() === '%PDF-1.4' && bytesPdf.toString('latin1').trimEnd().endsWith('%%EOF'),
    'y lo que recibió es el PDF entero', bytesPdf.length + ' bytes');
 

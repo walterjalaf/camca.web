@@ -98,6 +98,7 @@ final class Documento
             'Lo que se certifica es el remito.';
 
         $css = self::css();
+        $logo = self::logo();
 
         return <<<HTML
 <!doctype html>
@@ -112,6 +113,7 @@ final class Documento
 <article class="hoja" data-estado="{$e($r['estado'])}">
   <header class="cabeza">
     <div>
+      {$logo}
       <p class="emisor">{$e($emisor['razon_social'] ?? '')}</p>
       <p class="emisor-dato">CUIT {$e($emisor['cuit'] ?? '')} · {$e($emisor['domicilio'] ?? '')}</p>
     </div>
@@ -153,12 +155,13 @@ HTML
 
         $pdf = new Pdf();
 
+        $pdf->grafico(26, 26, self::cuboPdf(26));
         $pdf->texto((string) ($emisor['razon_social'] ?? ''), 15, true);
         $pdf->texto('CUIT ' . ($emisor['cuit'] ?? '') . '  ' . ($emisor['domicilio'] ?? ''), 9);
         $pdf->textoDerecha((string) ($r['esquema']['titulo'] ?? $r['tipo']), 10);
         $pdf->textoDerecha((string) ($r['numero'] ?? 'SIN NUMERO'), 17, true);
         $pdf->textoDerecha('Formulario ' . $r['formulario']['tipo'] . ' v' . $r['formulario']['version'], 9);
-        $pdf->linea(1.2);
+        $pdf->linea(1.2, self::VERDE_PDF);
 
         if ($r['estado'] !== 'emitido') {
             $pdf->espacio(4);
@@ -271,30 +274,73 @@ HTML
      * pantalla. Sin colores de fondo en los bloques, que la mitad de las
      * impresoras de oficina no imprimen y la otra mitad sacan en gris sucio.
      */
+    /**
+     * La marca CAMCA en SVG, dentro del documento: el cubo de tres caras y el
+     * logotipo. Sin archivos ni fuentes externas, porque el documento se abre
+     * como blob (no hay rutas relativas) y tiene que verse igual impreso,
+     * guardado o reenviado por mail dentro de cinco años.
+     */
+    /** El verde bosque de la marca (#0B3B24) como color de trazo de PDF. */
+    public const VERDE_PDF = '0.043 0.231 0.141';
+
+    public static function logo(): string
+    {
+        return '<svg class="logo" viewBox="0 0 210 64" width="118" height="36" role="img" aria-label="CAMCA">'
+            . '<polygon points="32,2 60,16 32,30 4,16" fill="#9C8D7C"/>'
+            . '<polygon points="4,16 32,30 32,60 4,46" fill="#FFFFFF" stroke="#DDD8CD" stroke-width="1"/>'
+            . '<polygon points="60,16 32,30 32,60 60,46" fill="#2E7D53"/>'
+            . '<text x="76" y="42" font-family="Georgia, \'Times New Roman\', serif" font-size="34" letter-spacing="3" fill="#0B3B24">CAMCA</text>'
+            . '</svg>';
+    }
+
+    /**
+     * El mismo cubo, en operadores de PDF (origen abajo a la izquierda). El
+     * logotipo va como texto al lado: el PDF no incrusta fuentes.
+     */
+    public static function cuboPdf(float $lado): string
+    {
+        $k = $lado / 60.0;
+        $p = static fn(array $pts): string => implode(' ', array_map(
+            static fn($i, $xy) => sprintf('%.2f %.2f %s', $xy[0] * $k, (62 - $xy[1]) * $k, $i === 0 ? 'm' : 'l'),
+            array_keys($pts), $pts)) . ' h f';
+        return "0.612 0.553 0.486 rg " . $p([[32, 2], [60, 16], [32, 30], [4, 16]]) . "
+"
+             . "0.867 0.847 0.804 rg " . $p([[4, 16], [32, 30], [32, 60], [4, 46]]) . "
+"
+             . "0.180 0.490 0.325 rg " . $p([[60, 16], [32, 30], [32, 60], [60, 46]]) . "
+"
+             . "0 g";
+    }
+
     public static function css(): string
     {
         return <<<'CSS'
 * { box-sizing: border-box; }
 body {
-  margin: 0; background: #f4f2ee; color: #17201b;
+  margin: 0; background: #f7f5f0; color: #17201b;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
   font-family: "Helvetica Neue", Arial, sans-serif; font-size: 11pt; line-height: 1.45;
 }
 .hoja {
   position: relative; background: #fff; width: 21cm; min-height: 29.7cm;
   margin: 1cm auto; padding: 1.6cm 1.8cm; border: 1px solid #ddd8cd;
 }
+/* La cabeza cierra con la regla verde de la marca y, arriba de ella, el filete
+   terracota de la cordillera: el mismo remate que la barra de la app. */
 .cabeza { display: flex; justify-content: space-between; gap: 1cm; align-items: flex-start;
-          border-bottom: 2px solid #17201b; padding-bottom: .5cm; margin-bottom: .7cm; }
-.emisor { font-size: 14pt; font-weight: 700; margin: 0; }
+          border-bottom: 2px solid #0B3B24; padding-bottom: .5cm; margin-bottom: .7cm;
+          background: linear-gradient(#C97D4A, #C97D4A) left bottom 3px / 100% 1px no-repeat; }
+.logo { display: block; margin: 0 0 .25cm; }
+.emisor { font-size: 14pt; font-weight: 700; margin: 0; color: #0B3B24; }
 .emisor-dato { font-size: 9.5pt; color: #4a5852; margin: .1cm 0 0; }
 .identificacion { text-align: right; }
-.tipo { font-size: 10pt; text-transform: uppercase; letter-spacing: .06em; color: #4a5852; margin: 0; }
-.numero { font-size: 18pt; font-weight: 700; margin: .1cm 0; font-variant-numeric: tabular-nums; }
+.tipo { font-size: 10.5pt; font-weight: 600; color: #2E7D53; margin: 0; }
+.numero { font-size: 18pt; font-weight: 700; margin: .1cm 0; font-variant-numeric: tabular-nums; color: #0B3B24; }
 .version { font-size: 9pt; color: #4a5852; margin: 0; }
 
 .bloque { margin-bottom: .6cm; break-inside: avoid; }
-.bloque h2 { font-size: 10pt; text-transform: uppercase; letter-spacing: .06em;
-             color: #4a5852; margin: 0 0 .2cm; border-bottom: 1px solid #ddd8cd; padding-bottom: .1cm; }
+.bloque h2 { font-size: 11pt; font-weight: 700; color: #0B3B24;
+             margin: 0 0 .2cm; border-bottom: 1px solid #ddd8cd; padding-bottom: .1cm; }
 table.campos { width: 100%; border-collapse: collapse; }
 table.campos th { width: 6.5cm; text-align: left; font-weight: 600; color: #4a5852;
                   padding: .13cm .3cm .13cm 0; vertical-align: top; font-size: 10pt; }
