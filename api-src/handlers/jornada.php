@@ -106,9 +106,17 @@ $salida = array_map(static function ($j) {
     // esto, un supervisor archiva como cerrado un dia al que le faltan doce
     // fotos que todavia viven adentro de un telefono.
     $alertas = [];
-    if ($pendientes > 0)  $alertas[] = "$pendientes paradas sin resolver";
-    if ($incompletas > 0) $alertas[] = "$incompletas evidencias sin terminar de subir";
-    if ((int) $j['ambiguas'] > 0) $alertas[] = ((int) $j['ambiguas']) . ' paradas marcadas como ambiguas (el GPS no pudo distinguirlas)';
+    $plural = static fn(int $n, string $uno, string $varios): string => $n . ' ' . ($n === 1 ? $uno : $varios);
+    if ($pendientes > 0) {
+        $alertas[] = $plural($pendientes, 'parada sin resolver', 'paradas sin resolver');
+    }
+    if ($incompletas > 0) {
+        $alertas[] = $plural($incompletas, 'evidencia sin terminar de subir', 'evidencias sin terminar de subir');
+    }
+    if ((int) $j['ambiguas'] > 0) {
+        $alertas[] = $plural((int) $j['ambiguas'], 'parada marcada como ambigua', 'paradas marcadas como ambiguas')
+            . ' (el GPS no pudo distinguirlas)';
+    }
 
     return [
         'id'        => (int) $j['id'],

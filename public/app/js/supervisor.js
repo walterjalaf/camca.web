@@ -1,0 +1,264 @@
+// ============================================================
+// Panel de oficina.
+//
+// A diferencia de la app de campo, esta pantalla NO es offline-first: se usa
+// desde una computadora con red. Si no hay conexión lo dice y no finge.
+//
+// El criterio que ordena todo: la pantalla nunca muestra un día como cerrado
+// si le falta algo. Un tilde verde sobre una jornada con doce fotos todavía
+// adentro de un teléfono es peor que no mostrar nada, porque alguien la
+// archiva y el faltante aparece semanas después.
+// ============================================================
+
+import * as api from './api.js';
+import * as sesion from './sesion.js';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// El estado interno no se muestra crudo: "en_curso" no le dice nada a quien
+// coordina, y "cerrada" contra "cerrada_confirmada" es justamente la distincion
+// que importa (una tiene evidencias sin subir y la otra no).
+const ESTADOS = {
+  planificada: 'planificada',
+  en_curso: 'en curso',
+  cerrada: 'cerrada, con evidencias subiendo',
+  cerrada_confirmada: 'cerrada y confirmada',
+};
+
+const fechaArt = (d = new Date()) =>
+  new Date(d.getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+
+function horaLocal(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso.replace(' ', 'T') + (iso.endsWith('Z') ? '' : 'Z'));
+  return d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
+function marcarConexion(ok, texto) {
+  window.dispatchEvent(new CustomEvent('camca:estado', {
+    detail: { estado: ok ? 'en-linea' : 'error', texto },
+  }));
+}
+
+function error(contenedor, e) {
+  marcarConexion(false, e?.esAuth ? 'sesión vencida' : 'sin conexión');
+  const msg = e?.esAuth
+    ? 'Tu sesión venció. Volvé a entrar.'
+    : e?.estado === 0
+      ? 'Sin conexión con el servidor.'
+      : (e?.message || 'No se pudo cargar.');
+  $(contenedor).innerHTML = '<div class="app-tarjeta"><p class="app-titulo">No se pudo cargar</p>' +
+    '<p class="app-nota">' + esc(msg) + '</p></div>';
+}
+
+// ------------------------------------------------------------------
+// Cierre del día
+// ------------------------------------------------------------------
+async function cargarJornadas() {
+  const fecha = $('fecha').value || fechaArt();
+  $('jornadas').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/jornadas?fecha=' + encodeURIComponent(fecha));
+    marcarConexion(true, 'conectado');
+    pintarJornadas(d);
+  } catch (e) {
+    error('jornadas', e);
+  }
+}
+
+function pintarJornadas(d) {
+  if (!d.jornadas.length) {
+    $('jornadas').innerHTML = '<div class="app-tarjeta"><p class="app-titulo">Sin jornadas</p>' +
+      '<p class="app-nota">No hay ninguna ruta planificada para esa fecha.</p></div>';
+    return;
+  }
+
+  const cabecera = d.resumen.con_alertas > 0
+    ? '<div class="app-pendientes" style="margin-bottom:16px">' +
+      d.resumen.con_alertas + ' de ' + d.resumen.jornadas +
+      (d.resumen.jornadas === 1 ? ' jornada tiene' : ' jornadas tienen') +
+      ' algo sin resolver. No las des por cerradas todavía.</div>'
+    : '';
+
+  $('jornadas').innerHTML = cabecera + d.jornadas.map((j) => {
+    const sello = j.confiable
+      ? '<span class="sello sello--ok">completa</span>'
+      : '<span class="sello sello--aviso">falta algo</span>';
+
+    // Los km se presentan por lo que son. Sin odómetro es una estimación por
+    // posiciones, y el haversine infla por ruido de GPS: decirle "real" a eso
+    // es mentir en un número que puede terminar en una discusión de factura.
+    const km = j.km_real === null
+      ? j.km_estimado + ' km estimados'
+      : (j.km_fuente === 'odometro'
+          ? j.km_real.toFixed(1) + ' km (odómetro)'
+          : j.km_real.toFixed(1) + ' km (aproximado por posiciones)');
+
+    return '<article class="app-tarjeta jornada">' +
+      '<div class="jornada-cabeza">' +
+        '<div><p class="app-titulo" style="margin:0">' + esc(j.ruta) + '</p>' +
+        '<p class="app-nota">' + esc(j.chofer || 'sin chofer asignado') + ' · ' + esc(ESTADOS[j.estado] ?? j.estado) + '</p></div>' +
+        sello +
+      '</div>' +
+      '<div class="jornada-cifras">' +
+        '<div class="cifra"><b>' + j.hechas + '</b><span>hechas</span></div>' +
+        '<div class="cifra"><b>' + j.no_hechas + '</b><span>no hechas</span></div>' +
+        '<div class="cifra"><b>' + j.pendientes + '</b><span>sin resolver</span></div>' +
+        '<div class="cifra"><b>' + j.evidencias.ok + '</b><span>evidencias</span></div>' +
+      '</div>' +
+      '<p class="app-nota">' + esc(km) +
+        (j.cerrada ? ' · cerrada ' + horaLocal(j.cerrada) : '') + '</p>' +
+      (j.alertas.length
+        ? '<ul class="alertas">' + j.alertas.map((a) => '<li>' + esc(a) + '</li>').join('') + '</ul>'
+        : '') +
+    '</article>';
+  }).join('');
+}
+
+// ------------------------------------------------------------------
+// Flota
+// ------------------------------------------------------------------
+async function cargarFlota() {
+  $('flota').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/flota');
+    marcarConexion(true, 'conectado');
+    pintarFlota(d);
+  } catch (e) {
+    error('flota', e);
+  }
+}
+
+function pintarFlota(d) {
+  // Si el enlace con Wialon está caído se dice, en vez de mostrar posiciones
+  // viejas como si fueran actuales.
+  const aviso = d.rastreo_vivo
+    ? ''
+    : '<div class="app-pendientes" style="margin-bottom:16px">El rastreo de flota no está respondiendo' +
+      (d.ultimo_error ? ': ' + esc(d.ultimo_error) : '') +
+      '. Las posiciones de abajo pueden estar viejas.</div>';
+
+  if (!d.unidades.length) {
+    $('flota').innerHTML = aviso + '<div class="app-tarjeta"><p class="app-titulo">Sin unidades</p>' +
+      '<p class="app-nota">Todavía no se registró ninguna unidad. Revisá el token de Wialon en el servidor.</p></div>';
+    return;
+  }
+
+  $('flota').innerHTML = aviso + '<div class="app-tarjeta"><div class="tabla-envoltorio"><table class="tabla">' +
+    '<thead><tr><th>Unidad</th><th>Patente</th><th>Última posición</th><th class="num">Antigüedad</th>' +
+    '<th class="num">Velocidad</th><th>Odómetro</th></tr></thead><tbody>' +
+    d.unidades.map((u) => {
+      const vieja = u.senial_vieja
+        ? '<span class="sello sello--aviso">' + u.edad_min + ' min</span>'
+        : (u.edad_min === null ? '—' : u.edad_min + ' min');
+      const pos = u.lat === null ? '—'
+        : '<a href="https://www.google.com/maps/search/?api=1&query=' + u.lat + ',' + u.lon +
+          '" target="_blank" rel="noopener">' + u.lat.toFixed(5) + ', ' + u.lon.toFixed(5) + '</a>';
+      const odo = u.reporta_odo === null ? 'sin datos aún' : (u.reporta_odo ? 'sí' : 'no reporta');
+      return '<tr><td><b>' + esc(u.nombre) + '</b></td><td>' + esc(u.patente || '—') + '</td>' +
+        '<td>' + pos + '</td><td class="num">' + vieja + '</td>' +
+        '<td class="num">' + (u.velocidad === null ? '—' : u.velocidad + ' km/h') + '</td>' +
+        '<td>' + odo + '</td></tr>';
+    }).join('') +
+    '</tbody></table></div></div>';
+}
+
+// ------------------------------------------------------------------
+// Consultas del sitio
+// ------------------------------------------------------------------
+async function cargarConsultas() {
+  $('consultas').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/consultas');
+    marcarConexion(true, 'conectado');
+    pintarConsultas(d);
+  } catch (e) {
+    error('consultas', e);
+  }
+}
+
+function pintarConsultas(d) {
+  const c = d.conteos;
+  const total = Object.values(c).reduce((a, b) => a + b, 0);
+  $('consultas-resumen').textContent = total === 0
+    ? 'Todavía no entró ninguna consulta por el formulario del sitio.'
+    : total + ' consultas · ' + (c.enviado || 0) + ' avisadas por mail · ' +
+      (c.fallido || 0) + ' sin poder avisar · ' + (c.spam || 0) + ' marcadas como spam';
+
+  if (!d.consultas.length) {
+    $('consultas').innerHTML = '';
+    return;
+  }
+
+  $('consultas').innerHTML = '<div class="app-tarjeta">' + d.consultas.map((q) => {
+    const sello = {
+      enviado: '<span class="sello sello--ok">avisada</span>',
+      pendiente: '<span class="sello sello--aviso">sin avisar</span>',
+      // Fallido NO significa perdida: la consulta está guardada, lo que falló
+      // fue el mail. Se dice así para que nadie crea que hay que pedirla de nuevo.
+      fallido: '<span class="sello sello--mal">guardada, mail no salió</span>',
+      spam: '<span class="sello sello--aviso">posible spam</span>',
+    }[q.estado] ?? '';
+
+    const contacto = [
+      q.email ? '<a href="mailto:' + esc(q.email) + '">' + esc(q.email) + '</a>' : null,
+      q.telefono ? '<a href="tel:' + esc(q.telefono) + '">' + esc(q.telefono) + '</a>' : null,
+    ].filter(Boolean).join(' · ');
+
+    return '<div class="consulta">' +
+      '<div class="consulta-cabeza"><b>' + esc(q.nombre) + '</b>' + sello +
+      '<span class="consulta-contacto">' + horaLocal(q.creado) + '</span></div>' +
+      '<p class="consulta-contacto">' + contacto +
+        (q.empresa ? ' · ' + esc(q.empresa) : '') +
+        (q.servicio ? ' · ' + esc(q.servicio) : '') + '</p>' +
+      '<p class="consulta-mensaje">' + esc(q.mensaje) + '</p>' +
+      (q.error ? '<p class="consulta-contacto" style="color:var(--app-error)">Error del envío: ' + esc(q.error) + '</p>' : '') +
+    '</div>';
+  }).join('') + '</div>';
+}
+
+// ------------------------------------------------------------------
+// Pestañas
+// ------------------------------------------------------------------
+const cargadores = { jornadas: cargarJornadas, flota: cargarFlota, consultas: cargarConsultas };
+const yaCargado = new Set();
+
+function mostrar(vista) {
+  for (const b of document.querySelectorAll('.pestana')) {
+    b.setAttribute('aria-pressed', String(b.dataset.vista === vista));
+  }
+  for (const s of document.querySelectorAll('[data-panel]')) {
+    s.hidden = s.dataset.panel !== vista;
+  }
+  // Se carga al entrar la primera vez, no todo junto al abrir: no tiene
+  // sentido pedirle al servidor tres cosas de las que se va a mirar una.
+  if (!yaCargado.has(vista)) {
+    yaCargado.add(vista);
+    cargadores[vista]?.();
+  }
+  history.replaceState(null, '', '#' + vista);
+}
+
+// ------------------------------------------------------------------
+(async function arrancar() {
+  const u = await sesion.usuario();
+  if (!u) { location.replace('/app/'); return; }
+  if (u.rol !== 'supervisor' && u.rol !== 'admin') {
+    // Un chofer que llega acá por un enlace viejo va a su pantalla, sin un
+    // error que no puede resolver.
+    location.replace('/app/campo/');
+    return;
+  }
+
+  $('fecha').value = fechaArt();
+  $('fecha').addEventListener('change', cargarJornadas);
+  $('btn-hoy').addEventListener('click', () => { $('fecha').value = fechaArt(); cargarJornadas(); });
+
+  for (const b of document.querySelectorAll('.pestana')) {
+    b.addEventListener('click', () => mostrar(b.dataset.vista));
+  }
+
+  const inicial = (location.hash || '#jornadas').slice(1);
+  mostrar(cargadores[inicial] ? inicial : 'jornadas');
+})();

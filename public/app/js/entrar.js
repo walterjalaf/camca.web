@@ -18,6 +18,7 @@ const pantallas = {
   cargando: $('pantalla-cargando'),
   enrolar: $('pantalla-enrolar'),
   pin: $('pantalla-pin'),
+  oficina: $('pantalla-oficina'),
 };
 
 function mostrar(cual) {
@@ -187,6 +188,57 @@ $('btn-otro-telefono')?.addEventListener('click', async () => {
 });
 
 // ------------------------------------------------------------------
+// Oficina (supervisor y administracion)
+// ------------------------------------------------------------------
+$('form-oficina')?.addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  error('error-oficina', '');
+
+  const boton = ev.target.querySelector('button[type=submit]');
+  boton.disabled = true;
+  boton.textContent = 'Entrando…';
+
+  try {
+    const datos = await api.pedir('/auth/clave', {
+      metodo: 'POST',
+      sinSesion: true,
+      cuerpo: { email: $('email').value.trim(), clave: $('clave').value },
+    });
+    // La oficina no enrola dispositivo: guarda la sesion y entra. Por eso NO
+    // se usa sesion.establecer(), que exige el secreto del dispositivo.
+    await guardarSesionOficina(datos);
+    location.href = '/app/supervisor/';
+  } catch (e) {
+    error('error-oficina', e.estado === 401
+      ? 'Email o contraseña incorrectos.'
+      : (e.message || 'No se pudo entrar.'));
+    boton.disabled = false;
+    boton.textContent = 'Entrar';
+  }
+});
+
+async function guardarSesionOficina(datos) {
+  const { guardar } = await import('/app/js/db.js');
+  await guardar('meta', {
+    token: datos.token,
+    csrf: datos.csrf,
+    usuario: datos.usuario,
+    establecida_ms: Date.now(),
+    ultimo_online_ms: Date.now(),
+  }, 'sesion');
+}
+
+function alternarModo(aOficina) {
+  mostrar(aOficina ? 'oficina' : (pantallas.pin.hidden === false ? 'pin' : 'enrolar'));
+  $('btn-modo').textContent = aOficina ? 'Entrar como chofer' : 'Entrar a la oficina';
+  $('btn-modo').dataset.oficina = String(aOficina);
+}
+
+$('btn-modo')?.addEventListener('click', () => {
+  alternarModo($('btn-modo').dataset.oficina !== 'true');
+});
+
+// ------------------------------------------------------------------
 // Arranque
 // ------------------------------------------------------------------
 (async function arrancar() {
@@ -194,6 +246,16 @@ $('btn-otro-telefono')?.addEventListener('click', async () => {
     await refrescarPendientes();
 
     if (!navigator.onLine) $('aviso-offline').hidden = false;
+
+    // Sesion de oficina ya iniciada: va derecho al panel.
+    const actual = await sesion.actual();
+    if (actual && !actual.secreto && actual.usuario &&
+        (actual.usuario.rol === 'supervisor' || actual.usuario.rol === 'admin')) {
+      location.replace('/app/supervisor/');
+      return;
+    }
+
+    $('cambiar-modo').hidden = false;
 
     if (await sesion.hayDispositivo()) {
       const u = await sesion.usuario();

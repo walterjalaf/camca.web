@@ -1,0 +1,103 @@
+---
+/**
+ * /app/supervisor/ — Panel de oficina.
+ *
+ * Es la pantalla de escritorio de la plataforma. Tres cosas, en el orden en
+ * que le importan a quien coordina:
+ *
+ *  1. CIERRE DEL DÍA — qué se hizo y, sobre todo, QUÉ FALTA. Un día con doce
+ *     fotos todavía adentro de un teléfono no está cerrado, y la pantalla lo
+ *     dice con todas las letras en vez de mostrar un tilde verde.
+ *  2. FLOTA — última posición conocida, con la edad del dato. Una posición de
+ *     hace media hora no dice dónde está el camión: dice dónde estaba.
+ *  3. CONSULTAS DEL SITIO — existen acá porque hasta ahora se perdían todas.
+ *
+ * En Fase 0 el mapa de flota en vivo queda fuera de alcance: se muestra la
+ * última posición como dato, con enlace a Google Maps.
+ */
+import AppLayout from '@layouts/AppLayout.astro';
+---
+
+<AppLayout title="Panel de operaciones">
+  <nav class="pestanas" id="pestanas">
+    <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
+    <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
+    <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
+  </nav>
+
+  <!-- Cierre del día -->
+  <section data-panel="jornadas">
+    <div class="app-tarjeta" style="margin-bottom:16px">
+      <div class="filtro-fecha">
+        <div class="app-campo">
+          <label for="fecha">Fecha</label>
+          <input id="fecha" type="date" />
+        </div>
+        <button class="app-btn" id="btn-hoy" type="button">Hoy</button>
+      </div>
+    </div>
+    <div id="jornadas"><p class="app-nota">Cargando…</p></div>
+  </section>
+
+  <!-- Flota -->
+  <section data-panel="flota" hidden>
+    <div id="flota"><p class="app-nota">Cargando…</p></div>
+  </section>
+
+  <!-- Consultas -->
+  <section data-panel="consultas" hidden>
+    <div class="app-tarjeta" style="margin-bottom:16px">
+      <p class="app-nota" id="consultas-resumen">Cargando…</p>
+    </div>
+    <div id="consultas"></div>
+  </section>
+</AppLayout>
+
+<style is:global>
+  .pestanas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .pestana {
+    min-height: 44px; padding: 10px 18px; border-radius: 99px;
+    border: 2px solid var(--app-linea); background: #fff; color: var(--app-texto-suave);
+    font-family: var(--font-display); font-weight: 700; font-size: 14px;
+    text-transform: uppercase; letter-spacing: .03em; cursor: pointer;
+  }
+  .pestana[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
+
+  .filtro-fecha { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
+  .filtro-fecha .app-campo { margin: 0; }
+  .filtro-fecha .app-btn { min-width: 110px; }
+
+  /* Estado de una jornada: verde si es confiable, ámbar si le falta algo.
+     Nunca verde con pendientes: eso haría que alguien la archive como cerrada. */
+  .jornada { margin-bottom: 14px; }
+  .jornada-cabeza { display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+  .jornada-cifras { display: flex; gap: 20px; flex-wrap: wrap; margin: 12px 0; }
+  .cifra { min-width: 90px; }
+  .cifra b { display: block; font-family: var(--font-display); font-size: 26px; line-height: 1; color: var(--app-acento-fuerte); }
+  .cifra span { font-size: 12.5px; color: var(--app-texto-suave); text-transform: uppercase; letter-spacing: .04em; }
+
+  .sello { display: inline-block; padding: 4px 10px; border-radius: 99px; font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+  .sello--ok    { background: #e3f1e9; color: #1d5638; }
+  .sello--aviso { background: #fdf3e0; color: #7a5713; }
+  .sello--mal   { background: #fbeae8; color: #8c241c; }
+
+  .alertas { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+  .alertas li { font-size: 14.5px; color: #7a5713; background: #fdf3e0; border: 1px solid #e6c98d; border-radius: 8px; padding: 8px 10px; }
+
+  .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
+  .consulta:last-child { border-bottom: 0; }
+  .consulta-cabeza { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .consulta-cabeza b { font-size: 16px; }
+  .consulta-mensaje { margin: 8px 0 0; white-space: pre-wrap; font-size: 15px; }
+  .consulta-contacto { font-size: 14px; color: var(--app-texto-suave); }
+  .consulta-contacto a { font-weight: 600; }
+</style>
+
+<script is:inline type="module">
+  import('/app/js/supervisor.js').catch((e) => {
+    console.error('[camca] no se pudo cargar supervisor.js', e);
+    document.getElementById('jornadas').innerHTML =
+      '<div class="app-tarjeta"><p class="app-titulo">No se pudo abrir el panel</p>' +
+      '<p class="app-nota">Recargá la página. Si sigue igual, avisá a CIAF.</p></div>';
+  });
+</script>

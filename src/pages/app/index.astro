@@ -93,6 +93,31 @@ import AppLayout from '@layouts/AppLayout.astro';
     </button>
   </section>
 
+  <!-- ESTADO 3: oficina (supervisor / administración) -->
+  <section class="app-tarjeta" id="pantalla-oficina" hidden>
+    <p class="app-titulo">Entrar a la oficina</p>
+    <p class="app-nota">Para coordinación y administración.</p>
+
+    <form id="form-oficina" style="margin-top:14px; display:grid; gap:14px">
+      <div class="app-campo">
+        <label for="email">Email</label>
+        <input id="email" name="email" type="email" autocomplete="username" required />
+      </div>
+      <div class="app-campo">
+        <label for="clave">Contraseña</label>
+        <input id="clave" name="clave" type="password" autocomplete="current-password" required />
+      </div>
+      <p class="app-nota" id="error-oficina" role="alert" style="color:var(--app-error)"></p>
+      <button class="app-btn app-btn--principal" type="submit">Entrar</button>
+    </form>
+  </section>
+
+  <!-- El chofer y la oficina entran distinto a propósito: tipear un email con
+       guantes a 3.000 m es inviable, por eso el chofer usa PIN. -->
+  <section class="app-tarjeta" id="cambiar-modo" hidden>
+    <button class="app-btn" id="btn-modo" type="button">Entrar a la oficina</button>
+  </section>
+
   <section class="app-tarjeta" id="pantalla-cargando">
     <p class="app-nota">Abriendo…</p>
   </section>

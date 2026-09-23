@@ -43,4 +43,5 @@ return [
     // --- Supervisión ---
     'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
     'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],
+    'GET /consultas'     => ['handler' => 'consultas', 'roles' => [Policy::SUPERVISOR]],
 ];
