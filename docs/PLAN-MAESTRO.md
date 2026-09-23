@@ -138,11 +138,11 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 70 | — |
+| Fase 1 | 112 | 82 | — |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **170** | **24,3 %** → hito: **30 %** |
+| **Total** | **700** | **182** | **26,0 %** → hito: **30 %** |
 
 Pasos cerrados:
 
@@ -153,7 +153,7 @@ Pasos cerrados:
 | F1.3 | 12 | `065b5ba` | `npm run prueba:flujo`: la matriz ENTERA de 10×10 estados, los invariantes con el campo, la puerta de certificado cerrada sin firma, y la carrera entre dos conexiones reales con lock de InnoDB |
 | F1.4 | 6 | `aa89258` | `npm run prueba:numeracion`: 50 emisiones en 50 procesos concurrentes dan 50 numeros consecutivos y unicos; el detector de huecos encuentra uno fabricado a mano |> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
 | F1.5 | 16 | `ba6d242` | `npm run prueba:conciliacion`: 41 comprobaciones — el motor de permanencia del servidor, las cinco clases, que sin cobertura NO se inventa una contradiccion, coordenadas gemelas, e idempotencia sobre la ruta del lunes real |> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
-| F1.6 | 16 | (este commit) | `npm run prueba:desvios`: una jornada sembrada con diez desvios conocidos da exactamente esos diez, y una jornada correcta da cero |> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
-> obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
+| F1.6 | 16 | `f9c2f43` | `npm run prueba:desvios`: una jornada sembrada con diez desvios conocidos da exactamente esos diez, y una jornada correcta da cero |> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
+| F1.7 | 12 | (este commit) | `npm run prueba:documento`: 39 comprobaciones — HTML A4 autocontenido y PDF valido, los dos desde el registro congelado; corregir la jornada y publicar una v2 del formulario deja los dos archivos identicos byte a byte |> obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
 > aviso, jerarquía de evidencia, iconos propios) sobre el que se montan las
 > pantallas de la Fase 1.

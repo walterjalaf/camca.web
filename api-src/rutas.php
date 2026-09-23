@@ -48,4 +48,10 @@ return [
     // más bajo que el del resto a propósito.
     'GET /desvios'       => ['handler' => 'desvios', 'roles' => [Policy::SUPERVISOR],
                              'limite' => ['usuario' => [240, 3600]]],
+
+    // --- Documentos R23 / R28 ---
+    // Emitir consume numeracion correlativa, asi que no lo puede disparar un
+    // chofer desde el telefono: es un acto administrativo.
+    'POST /registro'       => ['handler' => 'registro', 'roles' => [Policy::SUPERVISOR]],
+    'GET /registro/{id}'   => ['handler' => 'registro', 'roles' => [Policy::SUPERVISOR]],
 ];

@@ -52,6 +52,8 @@ require_once __DIR__ . '/Numerador.php';
 require_once __DIR__ . '/Formulario.php';
 require_once __DIR__ . '/Conciliador.php';
 require_once __DIR__ . '/Desvios.php';
+require_once __DIR__ . '/Pdf.php';
+require_once __DIR__ . '/Documento.php';
 
 // Versión desplegada: la escribe el postbuild. El healthcheck del pipeline
 // compara este valor contra el sha del commit para saber si el deploy entró.

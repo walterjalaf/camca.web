@@ -60,7 +60,7 @@ const R23 = {
       campos: [
         {
           clave: 'cliente', etiqueta: 'Cliente', tipo: 'texto', requerido: false, origen: 'cliente.nombre',
-          nota: 'Provisorio hasta que CAMCA normalice el maestro de clientes (paso F3.1).',
+          nota: 'Razón social provisoria: el maestro de clientes todavía se está normalizando.',
         },
         { clave: 'sitio', etiqueta: 'Sitio', tipo: 'texto', requerido: true, origen: 'sitio.nombre' },
         { clave: 'direccion', etiqueta: 'Dirección', tipo: 'texto', requerido: false, origen: 'sitio.direccion' },
@@ -78,7 +78,7 @@ const R23 = {
         {
           clave: 'servicio', etiqueta: 'Servicio', tipo: 'opcion', requerido: true,
           opciones: SERVICIOS, predeterminado: SERVICIOS[0],
-          nota: 'En el dataset actual toda la operación es mantenimiento; las otras opciones quedan previstas.',
+          nota: 'Las demás opciones quedan previstas para entrega y retiro de unidades.',
         },
         { clave: 'cantidad_plan', etiqueta: 'Cantidad planificada', tipo: 'entero', requerido: true, origen: 'parada.cantidad_plan', unidad: 'baños' },
         { clave: 'observaciones', etiqueta: 'Observaciones', tipo: 'texto_largo', requerido: false },
@@ -104,7 +104,7 @@ const R28 = {
         { clave: 'orden', etiqueta: 'Orden en la hoja de ruta', tipo: 'entero', requerido: true, origen: 'parada.orden' },
         {
           clave: 'r23_numero', etiqueta: 'Orden de trabajo (R23)', tipo: 'texto', requerido: false, origen: 'jornada.r23_numero',
-          nota: 'Queda vacío hasta que F1.4 asigne numeración.',
+          nota: 'Se completa cuando la orden de trabajo se emite por separado.',
         },
       ],
     },
