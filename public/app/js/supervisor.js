@@ -290,7 +290,7 @@ async function cargarTrabajos() {
 const verificable = (t) => t.estado === 'ejecutada' &&
   ['planificado', 'asignado', 'en_curso', 'ejecutado'].includes(t.flujo);
 
-function pintarTrabajos() {
+function pintarResumen() {
   const n = (f) => trabajos.filter(f).length;
   const porVerificar = n(verificable);
   $('trb-verificar-todas').disabled = porVerificar === 0;
@@ -299,6 +299,10 @@ function pintarTrabajos() {
     porVerificar + ' por verificar · ' +
     n((t) => t.flujo === 'verificado' && !t.remito) + ' verificados sin remito · ' +
     n((t) => t.remito) + ' con remito';
+}
+
+function pintarTrabajos() {
+  pintarResumen();
 
   if (!trabajos.length) {
     $('trabajos').innerHTML = '<div class="app-tarjeta"><p class="app-titulo">Sin trabajos</p>' +
@@ -361,7 +365,7 @@ function filaTrabajo(t) {
       ? esc(t.remito.numero) + ' ' + (CONFORMIDAD[t.remito.conformidad] ?? '') +
         (t.remito.firma === 'ninguna' ? ' <span class="sello sello--gris">sin firma digital</span>' : '')
       : '—') + '</td>' +
-    '<td><div class="trabajo-acciones">' + acciones.join('') + '</div><p class="trabajo-error" hidden></p></td>' +
+    '<td><div class="trabajo-acciones">' + acciones.join('') + '</div><p class="trabajo-error" role="alert" hidden></p></td>' +
   '</tr>';
 }
 
@@ -401,11 +405,48 @@ async function accionTrabajo(boton) {
     } else if (accion === 'certificar') {
       await api.pedir('/trabajo/mover', { metodo: 'POST', cuerpo: { parada_id: paradaId, hacia: 'certificado' } });
     }
-    await cargarTrabajos();
+    await refrescarFila(paradaId, accion);
   } catch (e) {
     boton.disabled = false;
     errorEnFila(paradaId, e);
   }
+}
+
+const HECHO = { verificar: 'verificado', remito: 'con remito emitido', certificar: 'certificado' };
+
+// Después de una acción se cambia SOLO su fila. Antes se repintaba la tabla
+// entera con «Cargando…» de por medio: la página saltaba, el foco se perdía
+// en el body y quien cierra un día con cuarenta paradas tenía que volver a
+// buscar dónde estaba después de cada click.
+async function refrescarFila(paradaId, accion) {
+  const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('fecha').value || fechaArt()));
+  trabajos = d.trabajos;
+  firmaAlg = d.firma;
+  const t = trabajos.find((x) => x.id === paradaId);
+  const fila = document.querySelector('[data-fila="' + paradaId + '"]');
+  if (!t || !fila) { pintarTrabajos(); return; }
+  fila.outerHTML = filaTrabajo(t);
+  pintarResumen();
+  anunciar('Parada ' + t.orden + ' · ' + t.sitio + ': ' + (HECHO[accion] ?? 'actualizada') +
+    (t.remito && accion === 'remito' ? ' (' + t.remito.numero + ')' : '') + '.');
+  // El foco va a lo que sigue en esa misma parada (emitir después de
+  // verificar, certificar después de emitir); si no queda nada, a la próxima
+  // parada que tenga algo por hacer.
+  const nueva = document.querySelector('[data-fila="' + paradaId + '"]');
+  const siguiente = nueva?.querySelector('button[data-accion]:not([data-accion="abrir"])') ??
+    [...document.querySelectorAll('#trabajos tr[data-fila]')]
+      .slice([...document.querySelectorAll('#trabajos tr[data-fila]')].indexOf(nueva) + 1)
+      .map((f) => f.querySelector('button[data-accion]:not([data-accion="abrir"])')).find(Boolean) ??
+    nueva?.querySelector('button[data-accion]');
+  siguiente?.focus();
+}
+
+function anunciar(texto) {
+  const r = $('trb-estado');
+  r.textContent = '';
+  // Vaciar y volver a escribir: si el texto se repite, el lector de pantalla
+  // no lo anuncia de nuevo.
+  requestAnimationFrame(() => { r.textContent = texto; });
 }
 
 async function verificarTodas() {
@@ -421,8 +462,15 @@ async function verificarTodas() {
       fallas.push([t.id, e]);
     }
   }
-  await cargarTrabajos();
+  const total = trabajos.filter(verificable).length;
+  const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('fecha').value || fechaArt()));
+  trabajos = d.trabajos;
+  firmaAlg = d.firma;
+  pintarTrabajos();
   for (const [id, e] of fallas) errorEnFila(id, e);
+  anunciar((total - fallas.length) + ' de ' + total + ' verificadas' +
+    (fallas.length ? '; ' + fallas.length + ' no se pudieron, el motivo está en su fila.' : '.'));
+  document.querySelector('#trabajos button[data-accion="remito"]')?.focus();
 }
 
 // ------------------------------------------------------------------

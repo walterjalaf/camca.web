@@ -68,6 +68,7 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div class="app-tarjeta tarjeta-filtro trb-cabeza">
       <p class="app-nota" id="trb-resumen"></p>
       <button class="app-btn app-btn--principal" id="trb-verificar-todas" type="button" disabled>Verificar las hechas</button>
+      <p class="app-nota trb-estado" id="trb-estado" role="status" aria-live="polite"></p>
     </div>
     <div id="trabajos"><p class="app-nota">Cargando…</p></div>
   </section>
@@ -158,6 +159,8 @@ import AppLayout from '@layouts/AppLayout.astro';
   .filtro-fecha .app-btn { min-width: 110px; }
   .trb-cabeza { display: flex; gap: 12px 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
   .trb-cabeza .app-btn { width: auto; }
+  .trb-estado { flex-basis: 100%; color: var(--app-ok-txt); font-weight: 600; }
+  .trb-estado:empty { display: none; }
   .jornada-ir { width: auto; margin-top: 10px; min-height: 44px; font-size: 14.5px; }
   /* La jornada a la que se llegó desde una alerta del cierre. */
   .jornada[data-destacada] { border-color: var(--app-aviso-borde); box-shadow: 0 0 0 1px var(--app-aviso-borde); }

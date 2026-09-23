@@ -217,6 +217,13 @@ const textoFila = await page.locator(`tr[data-fila="${sem.paradas[0]}"]`).innerT
 ok(/REM-A-000001/.test(textoFila), 'la fila muestra el número del remito', (textoFila.match(/REM-A-\d+/) ?? ['—'])[0]);
 ok(/R28-A-\d{6}/.test(textoFila), 'y el del R28 que se emitió con él', (textoFila.match(/R28-A-\d+/) ?? ['—'])[0]);
 ok(/conforme/i.test(textoFila), 'con la conformidad del cliente a la vista');
+await page.waitForFunction(() => /REM-A-000001/.test(document.getElementById('trb-estado')?.textContent ?? ''), null, { timeout: 5000 }).catch(() => {});
+ok(/REM-A-000001/.test(await page.textContent('#trb-estado')), 'y lo anuncia en la región de estado', await page.textContent('#trb-estado'));
+const foco = await page.evaluate(() => {
+  const a = document.activeElement;
+  return a?.dataset?.accion ? a.dataset.accion + '@' + a.closest('tr')?.dataset.fila : a?.tagName;
+});
+ok(/^(certificar|remito)@\d+$/.test(foco), 'el foco queda en la acción siguiente, no en el body', foco);
 
 const [pestanaRemito] = await Promise.all([
   ctx.waitForEvent('page'),
