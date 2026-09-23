@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 170 | 75,6 % |
+| Fase 3 | 225 | 190 | 84,4 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **507** | **72,4 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **527** | **75,3 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -171,6 +171,7 @@ Rama `plataforma-fase4`.
 | F3.5 | 20 | `e898089` | `npm run prueba:exportacion`: el CSV bajado por HTTP y releído sin float cuadra al centavo fila por fila y en la fila de control (total del período con las NC restando = lo que queda por cobrar); el borrador no sale; una razón social con fórmula, «;» y comillas vuelve entera y escapada, y ninguna celda del archivo empieza con = + o @. `npm run prueba:oficina` §6c: se baja desde la pantalla |
 | F3.6 | 25 | `4e5725b` | `npm run prueba:recursos`: licencia vencida ayer → «vencido», apto a 5 días → «urgente», a 20 → «próximo», seguro faltante → «falta»; el chofer queda inhabilitado hasta renovar, y la renovada deja la anterior como historia. Un activo no está en dos lugares: la base rechaza un INSERT de una segunda ubicación abierta, y ocho movimientos simultáneos del mismo baño dejan una sola abierta y una historia sin solapes. Una persona en dos cuadrillas se rechaza. `npm run prueba:oficina` §6d: desde la pantalla |
 | F3.7 | 25 | `a7830d8` | `npm run prueba:asignacion`: doble asignación rechazada por cuadrilla, camioneta, ruta y persona (Ana cambió de cuadrilla y aun así no trabaja dos veces el mismo día; la base lo rechaza también por SQL directo); de 6 coordinadores por la misma camioneta, uno. Campaña «Los Azules» de 4 días planificada con 3 baños reservados; otra que se pisa un día con un baño o dos días con la camioneta se rechaza sin crear ninguno de sus días, diciendo cuáles; la licencia que vence el tercer día se advierte desde ese día. `npm run prueba:oficina` §6e: desde la pantalla |
+| F3.8 | 20 | `3a5af10` | `npm run prueba:flota`: el cron real contra un Wialon simulado; lo que el simulado mueve, el panel lo muestra, con el rastro y la cuadrilla del día. `grep` del token en `dist/`: cero en 185 archivos, y tampoco aparece en las respuestas, los logs, la auditoría ni el error de un token rechazado; el JS del panel no conoce la dirección de Wialon y la CSP no lo deja salir. `npm run prueba:oficina` §6f: posición nueva sin recargar la página |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
