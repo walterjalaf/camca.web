@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 120 | 53,3 % |
+| Fase 3 | 225 | 145 | 64,4 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **457** | **65,3 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **482** | **68,9 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -169,6 +169,7 @@ Rama `plataforma-fase4`.
 | F3.3 | 45 | `08fa80c` | `npm run prueba:facturacion`: tres días reales de trabajo certificado de verdad (Ed25519, conformidad firmada); sólo entra lo certificado; Σ líneas = neto y total = neto + IVA al centavo; períodos que se pisan no comparten remitos; descartar devuelve exactamente esos remitos; lo del cliente fusionado entra en el que quedó; de 8 procesos a la vez uno solo arma la propuesta; 40 pasos al azar con las tres propiedades verificadas sobre toda la base después de cada uno; el verificador ve un centavo de más y una línea sin remito, y la base rechaza un total que no cierra. `npm run prueba:oficina` §6c: desde la pantalla |
 | F3.4 | 20 | `036be2a` | `npm run prueba:aprobacion`: quitar, descartar y reaprobar una propuesta aprobada → 409 `PROPUESTA_APROBADA` y **tres eslabones de auditoría** con la acción y el usuario; la propuesta queda idéntica. Un espacio en una descripción o el nombre del cliente cambiado por la base rompen la huella y el verificador lo señala. NC y ND con número propio e IVA exacto; saldo = total − NC + ND; una NC que dejaría saldo negativo se rechaza, y de 6 NC simultáneas por todo el saldo se emite una. PF/NC/ND sin huecos en la auditoría de numeración. `npm run prueba:oficina` §6c: aprobar y emitir una NC desde la pantalla |
 | F3.5 | 20 | `e898089` | `npm run prueba:exportacion`: el CSV bajado por HTTP y releído sin float cuadra al centavo fila por fila y en la fila de control (total del período con las NC restando = lo que queda por cobrar); el borrador no sale; una razón social con fórmula, «;» y comillas vuelve entera y escapada, y ninguna celda del archivo empieza con = + o @. `npm run prueba:oficina` §6c: se baja desde la pantalla |
+| F3.6 | 25 | `4e5725b` | `npm run prueba:recursos`: licencia vencida ayer → «vencido», apto a 5 días → «urgente», a 20 → «próximo», seguro faltante → «falta»; el chofer queda inhabilitado hasta renovar, y la renovada deja la anterior como historia. Un activo no está en dos lugares: la base rechaza un INSERT de una segunda ubicación abierta, y ocho movimientos simultáneos del mismo baño dejan una sola abierta y una historia sin solapes. Una persona en dos cuadrillas se rechaza. `npm run prueba:oficina` §6d: desde la pantalla |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
