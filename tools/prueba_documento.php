@@ -59,7 +59,7 @@ exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($api . '/cli/migrar.php')
 $ok($codigo === 0, 'aplican todas', 'código ' . $codigo);
 
 define('CAMCA_BOOT', true);
-foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador',
+foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador', 'Firma', 'Certificacion', 'Remito',
           'Formulario', 'Conciliador', 'Desvios', 'Pdf', 'Documento'] as $m) {
     require_once $api . '/lib/' . $m . '.php';
 }

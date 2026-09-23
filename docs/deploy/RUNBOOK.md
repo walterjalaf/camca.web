@@ -21,7 +21,7 @@ Nada de esto está verificado todavía. Cada renglón tiene que quedar con un
 | Qué | Dónde | Por qué importa |
 |---|---|---|
 | PHP habilitado y versión | Sitio web → Configuración PHP | Todo el backend. Se necesita 8.1+ |
-| Extensiones: `pdo_mysql`, `curl`, `openssl`, `mbstring`, `fileinfo`, `zlib` | igual | `curl` es Wialon; `openssl` es el backup cifrado |
+| Extensiones: `pdo_mysql`, `curl`, `openssl`, `mbstring`, `fileinfo`, `zlib`, **`sodium`** | igual | `curl` es Wialon; `openssl` es el backup cifrado; **`sodium` es la firma Ed25519 de los remitos (F2.3)**: sin ella el sistema funciona, pero no certifica (S10) |
 | `disable_functions` | probe (abajo) | Si `shell_exec` está deshabilitado, no hay `mysqldump`: el backup va en PHP puro |
 | `open_basedir` | probe | Si PHP está encerrado en `public_html`, **no se puede usar `camca_priv/`** y hay que activar el plan B |
 | MySQL creado + usuario | Bases de datos → MySQL | La base de la plataforma |
@@ -163,7 +163,12 @@ Tiene que decir `"schema_version": 9` y `"ok": true`.
 30   3 * * *  php .../api/cli/planificar_dia.php     # 00:30 ART
 */2  * * * *  php .../api/cli/gps_poll.php
 30   5 * * *  php .../api/cli/backup.php             # 02:30 ART
+0    6 * * *  php .../api/cli/verificar_cadena.php   # 03:00 ART, después del backup
 ```
+
+`verificar_cadena.php` recorre las cadenas de remitos y de auditoría y sale con
+código 1 si algo no coincide, diciendo qué remito y qué eslabón. Su latido
+aparece en `/api/v1/health`; si deja de latir, el health lo marca.
 
 > Los horarios de cron en hPanel suelen interpretarse en **UTC**. ART es UTC−3:
 > 02:30 ART = **05:30 UTC**. Verificarlo con un cron de prueba que escriba

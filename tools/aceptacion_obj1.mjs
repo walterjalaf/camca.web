@@ -71,7 +71,7 @@ let _n = 0;
 function phpCodigo(cuerpo, env = {}) {
   const archivo = path.join(PRIV, 'tmp_' + (++_n) + '.php');
   const libs = ['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash',
-                'Trabajo', 'Numerador', 'Formulario', 'Conciliador', 'Desvios', 'Pdf', 'Documento'];
+                'Trabajo', 'Numerador', 'Firma', 'Certificacion', 'Remito', 'Formulario', 'Conciliador', 'Desvios', 'Pdf', 'Documento'];
   const cabecera = [
     '<?php',
     "define('CAMCA_BOOT', true);",

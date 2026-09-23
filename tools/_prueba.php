@@ -95,6 +95,28 @@ final class Prueba
         require_once self::$api . '/lib/bootstrap.php';
     }
 
+    /**
+     * Pone o saca la clave de firma de la carpeta privada, donde Firma la
+     * busca por defecto. El servidor de prueba relee todo en cada pedido, así
+     * que el cambio vale para lo que se pida por HTTP desde ese momento.
+     */
+    public static function clave(bool $activa): ?string
+    {
+        $ruta = self::$priv . '/firma_ed25519.key';
+        $guardada = $ruta . '.guardada';
+        if ($activa) {
+            if (is_file($guardada)) rename($guardada, $ruta);
+            if (!is_file($ruta)) {
+                if (!function_exists('sodium_crypto_sign_keypair')) return null;
+                file_put_contents($ruta, base64_encode(sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair())));
+            }
+            $sk = base64_decode(trim((string) file_get_contents($ruta)));
+            return base64_encode(sodium_crypto_sign_publickey_from_secretkey($sk));
+        }
+        if (is_file($ruta)) rename($ruta, $guardada);
+        return null;
+    }
+
     public static function escribirConfig(array $extra = []): void
     {
         $base = [

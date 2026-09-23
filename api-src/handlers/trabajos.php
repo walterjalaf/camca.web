@@ -28,7 +28,7 @@ if ($metodo === 'POST') {
     // a la oficina que antes lo pase a mano por en_curso y ejecutado: eso lo
     // dijo el campo. Se alinea por mover(), así cada paso queda en la historia.
     //
-    // TODO en una transacción: si la verificación se rechaza (por ejemplo,
+    // Todo va en una transacción: si la verificación se rechaza (por ejemplo,
     // porque la firma todavía no llegó), los pasos de alineación se deshacen
     // con ella. Si no, el endpoint contestaría «no» y el trabajo quedaría
     // igual movido dos casilleros.
@@ -67,7 +67,9 @@ $paradas = Db::todas(
             (SELECT g.numero FROM registro g WHERE g.unico_activo = CONCAT('R28-', pe.id)) AS r28_numero,
             (SELECT m.id FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_id,
             (SELECT m.numero FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_numero,
-            (SELECT m.conformidad FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_conformidad
+            (SELECT m.conformidad FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_conformidad,
+            (SELECT e.firma_alg FROM remito_eslabon e JOIN remito m ON m.id = e.remito_id
+              WHERE m.unico_activo = CONCAT('REM-', pe.id) AND e.tipo = 'emision') AS remito_firma
        FROM parada_ejecucion pe
        JOIN jornada j        ON j.id = pe.jornada_id
        JOIN ruta_plantilla r ON r.id = j.ruta_id
@@ -97,6 +99,7 @@ $salida = array_map(static function (array $p): array {
         'r28'    => $p['r28_id'] === null ? null : ['id' => (int) $p['r28_id'], 'numero' => $p['r28_numero']],
         'remito' => $p['remito_id'] === null ? null : [
             'id' => (int) $p['remito_id'], 'numero' => $p['remito_numero'], 'conformidad' => $p['remito_conformidad'],
+            'firma' => $p['remito_firma'] ?? 'ninguna',
         ],
         // Lo que la pantalla puede ofrecer. Sale de la misma tabla que usa
         // mover(): la pantalla no puede ofrecer un camino que el servidor
@@ -107,6 +110,9 @@ $salida = array_map(static function (array $p): array {
 
 Http::ok([
     'fecha'    => $fecha,
+    // La pantalla ofrece «Certificar» sólo si hay con qué: sin clave de
+    // firma, el botón no existe, en vez de existir y fallar siempre.
+    'firma'    => Firma::alg(),
     'trabajos' => $salida,
     'resumen'  => array_count_values(array_column($salida, 'flujo')),
 ]);

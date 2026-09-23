@@ -24,6 +24,7 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 |---|---|---|---|
 | H5 | **Aceptación con un chofer y una camioneta**: media ruta del lunes en modo avión, 6 paradas en ≤3 toques cada una, foto y firma en al menos 3 | CAMCA + CIAF | Es el paso 19. Criterio completo en el plan y en `RUNBOOK.md` |
 | H6 | **Custodia de la clave privada del backup** | Dirección de CAMCA | La clave se genera con `php tools/generar_claves_backup.php` en la computadora de quien la va a custodiar, **nunca en el servidor**. Recomendación: dos copias en manos distintas más una impresa. Hay que anotar quién tiene cada una y desde cuándo. Un backup cifrado cuya clave nadie sabe dónde está es un archivo de ruido aleatorio con nombre de backup |
+| H16 | **Clave de firma de los remitos** | Dirección de CAMCA + CIAF | Se genera con `php -d extension=sodium tools/generar_clave_firma.php` en una computadora de confianza y se sube a `camca_priv/`. A diferencia de la del backup, **tiene que vivir en el servidor** (firma sola). Hay que guardar una copia fuera del servidor y anotar su id: si se pierde, los remitos ya firmados siguen verificando **sólo** si su pública queda listada en `firma.claves_publicas`. Sin esta clave la plataforma no certifica (S10) |
 
 ## Datos que sólo se corrigen en el terreno
 

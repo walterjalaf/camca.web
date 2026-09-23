@@ -59,7 +59,7 @@ $ok($codigo === 0, 'las migraciones aplican', 'código ' . $codigo);
 if ($codigo !== 0) { echo implode("\n", $salida) . PHP_EOL; }
 
 define('CAMCA_BOOT', true);
-foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador', 'Formulario'] as $m) {
+foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador', 'Firma', 'Certificacion', 'Remito', 'Formulario'] as $m) {
     require_once $api . '/lib/' . $m . '.php';
 }
 
@@ -80,7 +80,7 @@ $worker = <<<'PHP'
 $api = $argv[1];
 $id  = (int) $argv[2];
 define('CAMCA_BOOT', true);
-foreach (['Errores','Config','Log','Db','Sesion','Policy','Hash','Trabajo','Numerador','Formulario'] as $m) {
+foreach (['Errores','Config','Log','Db','Sesion','Policy','Hash','Trabajo','Numerador', 'Firma', 'Certificacion', 'Remito', 'Formulario'] as $m) {
     require_once $api . '/lib/' . $m . '.php';
 }
 try {

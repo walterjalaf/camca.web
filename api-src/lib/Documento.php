@@ -89,13 +89,13 @@ final class Documento
               $e(self::fechaHora($r['anulado'])) . '. El número NO se reutiliza.</p></section>'
             : '';
 
-        // Mientras firma_alg sea 'ninguna' NO se le llama certificado, ni acá
-        // ni en ningún lado. Decirlo en el papel es más importante que en el
-        // código: el papel es el que se le muestra al cliente.
-        $firma = (string) Config::get('firma.alg', 'ninguna');
-        $leyendaFirma = $firma === 'ninguna'
-            ? 'Documento generado por la plataforma. Todavía no lleva firma criptográfica: no es un certificado.'
-            : 'Firmado digitalmente (' . $e($firma) . ').';
+        // Un R23 o un R28 NO se firman uno por uno: lo que se firma y se
+        // certifica es el remito (F2.3). Antes esta leyenda miraba la
+        // configuración y, con la firma activada, un R28 habría dicho
+        // «firmado digitalmente» sin llevar firma alguna. El papel dice lo que
+        // el papel es, no lo que la instalación puede hacer.
+        $leyendaFirma = 'Registro interno de la plataforma. No lleva firma criptográfica: no es un certificado. ' .
+            'Lo que se certifica es el remito.';
 
         $css = self::css();
 
@@ -207,12 +207,10 @@ HTML
             $pdf->texto('El numero NO se reutiliza.', 8);
         }
 
-        $firma = (string) Config::get('firma.alg', 'ninguna');
         $pdf->espacio(10);
         $pdf->linea(0.4);
-        $pdf->texto($firma === 'ninguna'
-            ? 'Documento generado por la plataforma. Todavia no lleva firma criptografica: no es un certificado.'
-            : 'Firmado digitalmente (' . $firma . ').', 9);
+        $pdf->texto('Registro interno de la plataforma. No lleva firma criptografica: no es un certificado. ' .
+                    'Lo que se certifica es el remito.', 9);
         $pdf->texto('Huella del contenido: ' . substr($r['sha'], 0, 32) .
                     '   Emitido ' . self::fechaHora($r['emitido']), 8);
 

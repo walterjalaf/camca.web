@@ -61,7 +61,7 @@ $ok($codigo === 0, 'aplican todas', 'código ' . $codigo);
 if ($codigo !== 0) { echo implode("\n", $salida) . PHP_EOL; }
 
 define('CAMCA_BOOT', true);
-foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador', 'Formulario', 'Conciliador'] as $m) {
+foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Numerador', 'Firma', 'Certificacion', 'Remito', 'Formulario', 'Conciliador'] as $m) {
     require_once $api . '/lib/' . $m . '.php';
 }
 

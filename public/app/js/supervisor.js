@@ -267,6 +267,7 @@ const CONFORMIDAD = {
 };
 
 let trabajos = [];
+let firmaAlg = 'ninguna';
 
 async function cargarTrabajos() {
   $('trabajos').innerHTML = '<p class="app-nota">Cargando…</p>';
@@ -274,6 +275,7 @@ async function cargarTrabajos() {
     const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('trb-fecha').value || fechaArt()));
     marcarConexion(true, 'conectado');
     trabajos = d.trabajos;
+    firmaAlg = d.firma;
     pintarTrabajos();
   } catch (e) {
     error('trabajos', e);
@@ -326,6 +328,13 @@ function filaTrabajo(t) {
   if (t.flujo === 'verificado' && !t.remito) {
     acciones.push('<button class="app-btn app-btn--principal" type="button" data-accion="remito" data-parada="' + t.id + '">Emitir remito</button>');
   }
+  // Certificar sólo se ofrece cuando puede salir bien: hay clave de firma,
+  // el remito está firmado y el cliente estuvo conforme. El servidor lo
+  // vuelve a comprobar todo; esto es para no ofrecer un botón que siempre falla.
+  if (t.flujo === 'verificado' && t.remito?.conformidad === 'conforme' &&
+      t.remito.firma !== 'ninguna' && firmaAlg !== 'ninguna') {
+    acciones.push('<button class="app-btn app-btn--principal" type="button" data-accion="certificar" data-parada="' + t.id + '">Certificar</button>');
+  }
   if (t.r28) {
     acciones.push('<button class="app-btn" type="button" data-accion="abrir" data-ruta="/registro/' + t.r28.id + '?formato=html">R28</button>');
   }
@@ -344,7 +353,10 @@ function filaTrabajo(t) {
     '<td>' + campo + '</td>' +
     '<td>' + esc(FLUJO[t.flujo] ?? t.flujo) + '</td>' +
     '<td class="trabajo-doc">' + (t.r28 ? esc(t.r28.numero) : '—') + '</td>' +
-    '<td class="trabajo-doc">' + (t.remito ? esc(t.remito.numero) + ' ' + (CONFORMIDAD[t.remito.conformidad] ?? '') : '—') + '</td>' +
+    '<td class="trabajo-doc">' + (t.remito
+      ? esc(t.remito.numero) + ' ' + (CONFORMIDAD[t.remito.conformidad] ?? '') +
+        (t.remito.firma === 'ninguna' ? ' <span class="sello sello--gris">sin firma digital</span>' : '')
+      : '—') + '</td>' +
     '<td><div class="trabajo-acciones">' + acciones.join('') + '</div><p class="trabajo-error" hidden></p></td>' +
   '</tr>';
 }
@@ -382,6 +394,8 @@ async function accionTrabajo(boton) {
       await api.pedir('/trabajo/mover', { metodo: 'POST', cuerpo: { parada_id: paradaId, hacia: 'verificado' } });
     } else if (accion === 'remito') {
       await api.pedir('/remito', { metodo: 'POST', cuerpo: { parada_id: paradaId } });
+    } else if (accion === 'certificar') {
+      await api.pedir('/trabajo/mover', { metodo: 'POST', cuerpo: { parada_id: paradaId, hacia: 'certificado' } });
     }
     await cargarTrabajos();
   } catch (e) {

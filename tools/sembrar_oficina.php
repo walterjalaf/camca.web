@@ -28,7 +28,15 @@ $dia = (int) gmdate('N', strtotime($hoy . ' 12:00:00 UTC'));
 $paradas = Prueba::jornada(800, $hoy, $dia);
 
 Prueba::evidencia($paradas[0], 'foto', 'bytes de una foto de prueba');
-Prueba::evidencia($paradas[0], 'firma', '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0L10 10"/></svg>');
+$firma = Prueba::evidencia($paradas[0], 'firma',
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 140"><path d="M20,100Q60,20 100,80Q140,130 180,60L300,40"/></svg>');
+// La primera parada, con la conformidad que deja el teléfono (F2.2).
+Db::q("INSERT INTO conformidad (parada_id, jornada_id, evento_uuid, resultado, receptor_nombre, receptor_documento,
+                                firma_uuid, vigente, ocurrido_utc, recibido_utc)
+       VALUES (:p, 800, UUID(), 'conforme', 'María Gómez', 'DNI 30.123.456', :f, 1, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
+      [':p' => $paradas[0], ':f' => $firma['uuid']]);
+// Con sodium, la clave de firma: así el panel puede certificar (F2.3).
+$conFirma = Prueba::clave(true) !== null;
 $noHecha = end($paradas);
 Db::q("UPDATE parada_ejecucion SET estado = 'no_ejecutada', cantidad_real = NULL, motivo = 'Portón cerrado'
         WHERE id = :p", [':p' => $noHecha]);
@@ -44,4 +52,5 @@ echo json_encode([
     'clave'    => 'clave-de-prueba-12',
     'paradas'  => $paradas,
     'no_hecha' => $noHecha,
+    'firma'    => $conFirma,
 ], JSON_UNESCAPED_SLASHES), PHP_EOL;

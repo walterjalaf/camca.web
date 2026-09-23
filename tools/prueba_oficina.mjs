@@ -173,7 +173,7 @@ await page.waitForFunction((id) => document.querySelector(`tr[data-fila="${id}"]
 const textoFila = await page.locator(`tr[data-fila="${sem.paradas[0]}"]`).innerText();
 ok(/REM-A-000001/.test(textoFila), 'la fila muestra el número del remito', (textoFila.match(/REM-A-\d+/) ?? ['—'])[0]);
 ok(/R28-A-\d{6}/.test(textoFila), 'y el del R28 que se emitió con él', (textoFila.match(/R28-A-\d+/) ?? ['—'])[0]);
-ok(/sin conformidad/i.test(textoFila), 'con la conformidad a la vista');
+ok(/conforme/i.test(textoFila), 'con la conformidad del cliente a la vista');
 
 const [pestanaRemito] = await Promise.all([
   ctx.waitForEvent('page'),
@@ -202,7 +202,32 @@ const bytesPdf = d ? fs.readFileSync(await d.path()) : Buffer.alloc(0);
 ok(bytesPdf.subarray(0, 8).toString() === '%PDF-1.4' && bytesPdf.toString('latin1').trimEnd().endsWith('%%EOF'),
    'y lo que recibió es el PDF entero', bytesPdf.length + ' bytes');
 
-titulo('5. En un teléfono');
+titulo('5. Certificar (F2.3)');
+if (sem.firma) {
+  const boton = page.locator(`tr[data-fila="${sem.paradas[0]}"] button[data-accion="certificar"]`);
+  ok(await boton.count() === 1, 'con clave de firma y el cliente conforme, se ofrece certificar');
+  const sinConf = page.locator(`tr[data-fila="${sem.paradas[1]}"] button[data-accion="certificar"]`);
+  ok(await sinConf.count() === 0, 'una parada sin conformidad no lo ofrece');
+  await boton.click();
+  await page.waitForFunction((id) => /certificado/.test(document.querySelector(`tr[data-fila="${id}"]`)?.children[3]?.innerText ?? ''),
+    sem.paradas[0], { timeout: 15000 }).catch(() => {});
+  const circuito = await page.locator(`tr[data-fila="${sem.paradas[0]}"] td`).nth(3).innerText();
+  ok(circuito.trim() === 'certificado', 'y el trabajo queda certificado', circuito.trim());
+  const [pc] = await Promise.all([
+    ctx.waitForEvent('page'),
+    page.locator(`tr[data-fila="${sem.paradas[0]}"] button[data-accion="abrir"]`, { hasText: 'Remito' }).click(),
+  ]);
+  await pc.waitForLoadState('load');
+  await pc.waitForFunction(() => document.body && document.body.innerText.length > 50, null, { timeout: 10000 });
+  const t = await pc.innerText('body');
+  ok(/remito certificado/i.test(t) && /María Gómez/.test(t), 'el papel dice «Remito certificado» y quién conformó');
+  await pc.screenshot({ path: path.join(SALIDA, 'remito-certificado-1280.png'), fullPage: true });
+  await pc.close();
+} else {
+  console.log('  (sin sodium en este PHP: la certificación no se puede probar acá)');
+}
+
+titulo('6. En un teléfono');
 await page.setViewportSize({ width: 390, height: 844 });
 await esperar(300);
 const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -211,7 +236,7 @@ await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-390.png'), f
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-1280.png'), fullPage: true });
 
-titulo('6. Nada se rompió por el camino');
+titulo('7. Nada se rompió por el camino');
 ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos', erroresJs.slice(0, 3).join(' | '));
 const log = logServidor.join('');
 const e500 = (log.match(/\[500\]/g) ?? []).length;

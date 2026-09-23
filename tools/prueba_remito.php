@@ -177,7 +177,10 @@ $ok(str_contains($h, 'no dejó conformidad'), 'sin conformidad, lo dice en vez d
 $ok(!str_contains($h, '<script') && !preg_match('/<link[^>]+href=["\']http/i', $h),
     'sin JavaScript ni recursos externos');
 $ok(str_contains($h, '@page') && str_contains($h, 'A4'), 'con CSS de impresión A4');
-$ok(!preg_match('/certificad/i', $h), 'y no se llama «certificado» (todavía no hay firma)');
+// Sin clave de firma (esta prueba no la pone), el papel no se llama
+// certificado: lo dice al revés, con todas las letras.
+$ok(!str_contains($h, 'Remito certificado') && str_contains($h, 'no es un certificado'),
+    'y sin clave de firma no se llama «certificado»: dice que NO lo es');
 
 $ok(str_starts_with($pdfAntes, '%PDF-1.4') && str_ends_with(trim($pdfAntes), '%%EOF'), 'el PDF es un PDF',
     strlen($pdfAntes) . ' bytes');

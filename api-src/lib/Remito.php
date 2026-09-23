@@ -113,18 +113,20 @@ final class Remito
 
                 Db::q(
                     'INSERT INTO remito
-                        (numero, numero_seq, serie, estado, conformidad,
+                        (numero, numero_seq, codigo_verificacion, serie, estado, conformidad,
                          parada_id, jornada_id, cliente_id, sitio_id, registro_id, fecha,
                          datos_json, datos_sha, emisor_json, emitido_utc, emitido_por,
                          unico_activo, creado_utc)
                      VALUES
-                        (:numero, :seq, :serie, :estado, :conf,
+                        (:numero, :seq, :codigo, :serie, :estado, :conf,
                          :parada, :jornada, :cliente, :sitio, :registro, :fecha,
-                         :datos, :sha, :emisor, UTC_TIMESTAMP(), :por,
+                         :datos, :sha, :emisor, :emitido, :por,
                          :vivo, UTC_TIMESTAMP())',
                     [
                         ':numero'   => $numero,
                         ':seq'      => $seq,
+                        ':codigo'   => Certificacion::nuevoCodigo(),
+                        ':emitido'  => gmdate('Y-m-d H:i:s'),
                         ':serie'    => $serie,
                         ':estado'   => 'emitido',
                         ':conf'     => $datos['conformidad']['resultado'] ?? 'pendiente',
@@ -141,7 +143,17 @@ final class Remito
                         ':vivo'     => $clave,
                     ]
                 );
-                return ['id' => Db::insertarId(), 'numero' => $numero, 'seq' => $seq];
+                $id = Db::insertarId();
+
+                // El eslabón en la MISMA transacción: un remito que existe sin
+                // su eslabón es justo lo que la cadena tiene que impedir. Se
+                // arma leyendo la fila recién guardada, para encadenar lo que
+                // quedó en la base y no lo que se creía mandar.
+                $fila = Db::una('SELECT * FROM remito WHERE id = :id', [':id' => $id]);
+                $esl = Certificacion::eslabonar($id, 'emision', Certificacion::contenidoEmision($fila));
+
+                return ['id' => $id, 'numero' => $numero, 'seq' => $seq, 'eslabon' => $esl,
+                        'codigo' => $fila['codigo_verificacion']];
             });
         } catch (PDOException $e) {
             if (Db::esDuplicado($e)) {
@@ -167,6 +179,9 @@ final class Remito
             'r28'         => ['id' => $r28['id'], 'numero' => $r28['numero']],
             'conformidad' => $datos['conformidad']['resultado'] ?? 'pendiente',
             'sha'         => $sha,
+            'codigo'      => Certificacion::codigoLegible($res['codigo']),
+            'firma_alg'   => $res['eslabon']['firma_alg'],
+            'eslabon'     => $res['eslabon']['hash'],
             'datos'       => $datos,
         ];
     }
@@ -442,13 +457,20 @@ final class Remito
             );
         }
 
-        Db::q(
-            "UPDATE remito
-                SET estado = 'anulado', anulado_utc = UTC_TIMESTAMP(), anulado_por = :u,
-                    anulado_motivo = :m, unico_activo = NULL
-              WHERE id = :id AND estado = 'emitido'",
-            [':u' => $usuarioId, ':m' => mb_substr($motivo, 0, 255), ':id' => $remitoId]
-        );
+        Db::txReintentable(static function () use ($remitoId, $usuarioId, $motivo): void {
+            $st = Db::q(
+                "UPDATE remito
+                    SET estado = 'anulado', anulado_utc = :t, anulado_por = :u,
+                        anulado_motivo = :m, unico_activo = NULL
+                  WHERE id = :id AND estado = 'emitido'",
+                [':t' => gmdate('Y-m-d H:i:s'), ':u' => $usuarioId, ':m' => mb_substr($motivo, 0, 255), ':id' => $remitoId]
+            );
+            if ($st->rowCount() !== 1) return;   // otro lo anuló recién
+            // La anulación también es un eslabón: poner el remito otra vez
+            // como vigente en la base no puede borrar que se anuló.
+            $fila = Db::una('SELECT * FROM remito WHERE id = :id', [':id' => $remitoId]);
+            Certificacion::eslabonar($remitoId, 'anulacion', Certificacion::contenidoAnulacion($fila));
+        });
 
         Hash::auditar('remito', $remitoId, 'anulado', ['numero' => $r['numero'], 'motivo' => $motivo]);
     }
@@ -494,6 +516,7 @@ final class Remito
             'motivo_anulacion' => $r['anulado_motivo'],
             'sha'         => (string) $r['datos_sha'],
             'intacto'     => $intacto,
+            'codigo'      => Certificacion::codigoLegible($r['codigo_verificacion'] ?? null),
         ];
     }
 
@@ -568,6 +591,16 @@ final class Remito
               '. El número NO se reutiliza.</p></section>'
             : '';
 
+        $cert = self::certificacion($r);
+        $certHtml = '<section class="bloque certificacion" data-nivel="' . $e($cert['nivel']) . '"><h2>' .
+            $e($cert['titulo']) . '</h2>';
+        foreach ($cert['lineas'] as $l) $certHtml .= '<p>' . $e($l) . '</p>';
+        if ($cert['huella'] !== null) {
+            $certHtml .= '<p class="pie-nota">Huella en la cadena: <code>' . $e(substr($cert['huella'], 0, 32)) . '</code>' .
+                ($cert['clave'] !== null ? ' · clave <code>' . $e($cert['clave']) . '</code>' : '') . '</p>';
+        }
+        $certHtml .= '</section>';
+
         $marca = $r['estado'] === 'anulado' ? '<div class="marca">ANULADO</div>' : '';
         $leyendaFiscal = (string) Config::get('remito.leyenda', 'Remito de servicio. Documento no válido como factura.');
         $css = Documento::css() . self::cssExtra();
@@ -609,6 +642,7 @@ final class Remito
   {$evHtml}
   <section class="bloque"><h2>Referencias</h2><table class="campos">{$refs}</table></section>
   {$anulacion}
+  {$certHtml}
 
   <footer class="pie">
     <p>{$e($leyendaFiscal)}</p>
@@ -734,6 +768,16 @@ HTML;
             ]);
         }
 
+        $cert = self::certificacion($r);
+        $pdf->espacio(6);
+        $pdf->texto(mb_strtoupper($cert['titulo'], 'UTF-8'), 9, true);
+        $pdf->linea(0.4);
+        foreach ($cert['lineas'] as $l) $pdf->texto($l, 9, $cert['nivel'] === 'alerta');
+        if ($cert['huella'] !== null) {
+            $pdf->texto('Huella en la cadena: ' . substr($cert['huella'], 0, 32) .
+                        ($cert['clave'] !== null ? '   clave ' . $cert['clave'] : ''), 8);
+        }
+
         $pdf->espacio(10);
         $pdf->linea(0.4);
         $pdf->texto((string) Config::get('remito.leyenda', 'Remito de servicio. Documento no válido como factura.'), 9);
@@ -775,6 +819,67 @@ HTML;
         $pdf->grafico(200.0, $g['alto'], $g['ops'], Pdf::margen() + 175.0);
     }
 
+    /**
+     * Qué se puede afirmar de este papel, dicho para quien lo lee.
+     *
+     * «Certificado» sólo cuando es verdad las tres veces: firmado con una
+     * clave de confianza, entero en la cadena, y con la conformidad del
+     * cliente. Un remito firmado pero rechazado es auténtico y está firmado,
+     * pero no certifica nada que el cliente haya aceptado, y el papel lo dice.
+     */
+    private static function certificacion(array $r): array
+    {
+        $v = Certificacion::verificarRemito($r['id']);
+        $codigo = $r['codigo'] !== null ? 'Código de verificación: ' . $r['codigo'] . '.' : null;
+        $base = ['huella' => $v['hash'], 'clave' => $v['firmado'] ? $v['clave_id'] : null];
+
+        if (!$v['valido']) {
+            return $base + [
+                'nivel'  => 'alerta',
+                'titulo' => 'Atención: este remito NO verifica',
+                'lineas' => array_merge($v['problemas'], ['No lo tome como constancia hasta aclararlo con CAMCA.']),
+            ];
+        }
+        if (!$v['firmado']) {
+            return $base + [
+                'nivel'  => 'sin_firma',
+                'titulo' => 'Sin firma digital',
+                'lineas' => array_filter([
+                    'Documento encadenado en la plataforma, sin firma criptográfica: no es un certificado.',
+                    $codigo,
+                ]),
+            ];
+        }
+        if ($r['estado'] === 'anulado') {
+            return $base + [
+                'nivel'  => 'anulado',
+                'titulo' => 'Firmado digitalmente · ANULADO',
+                'lineas' => array_filter(['Este remito se anuló. La anulación también está firmada en la cadena.', $codigo]),
+            ];
+        }
+        if ($r['conformidad'] !== 'conforme') {
+            return $base + [
+                'nivel'  => 'firmado',
+                'titulo' => 'Firmado digitalmente',
+                'lineas' => array_filter([
+                    'Firmado con Ed25519 y encadenado: su contenido no se puede cambiar sin que se note.',
+                    $r['conformidad'] === 'rechazado'
+                        ? 'No certifica conformidad: el cliente NO estuvo conforme.'
+                        : 'No certifica conformidad: el cliente no la dio en el sitio.',
+                    $codigo,
+                ]),
+            ];
+        }
+        return $base + [
+            'nivel'  => 'certificado',
+            'titulo' => 'Remito certificado',
+            'lineas' => array_filter([
+                'Firmado digitalmente con Ed25519 y encadenado: certifica el servicio prestado y la conformidad del cliente.',
+                $codigo,
+            ]),
+        ];
+    }
+
     private static function cantidad(mixed $n): string
     {
         return $n === null ? '—' : number_format((float) $n, 0, ',', '.');
@@ -804,6 +909,9 @@ table.items .num { text-align: right; font-variant-numeric: tabular-nums; }
 .firma-caja { margin: .2cm 0 0 6.5cm; width: 7cm; border-bottom: 1px solid #17201b; }
 .firma-caja svg.firma { display: block; width: 100%; height: auto; }
 .firma-alerta { color: #8c241c; font-weight: 700; }
+.certificacion p { margin: 0 0 .1cm; }
+.certificacion[data-nivel="certificado"] h2 { color: #1f5c3a; border-bottom-color: #1f5c3a; }
+.certificacion[data-nivel="alerta"] h2, .certificacion[data-nivel="alerta"] p { color: #8c241c; font-weight: 700; }
 CSS;
     }
 }

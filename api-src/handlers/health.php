@@ -81,6 +81,11 @@ try {
     // heartbeat todavia no existe en el primer deploy: no es un problema.
 }
 
+// Firma de remitos (F2.3). Sin sodium o sin clave no hay certificación: no
+// rompe nada, pero la oficina no puede certificar, y eso se tiene que ver acá
+// antes de que alguien lo descubra con un cliente esperando.
+$salida['firma'] = ['alg' => Firma::alg(), 'sodium' => Firma::sodium(), 'clave' => Firma::claveId()];
+
 $salida['ok'] = $problemas === [];
 if ($problemas) {
     $salida['problemas'] = $problemas;

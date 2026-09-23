@@ -54,6 +54,9 @@ require_once __DIR__ . '/Conciliador.php';
 require_once __DIR__ . '/Desvios.php';
 require_once __DIR__ . '/Pdf.php';
 require_once __DIR__ . '/Documento.php';
+require_once __DIR__ . '/Firma.php';
+require_once __DIR__ . '/Certificacion.php';
+require_once __DIR__ . '/Auditoria.php';
 require_once __DIR__ . '/Remito.php';
 
 // Versión desplegada: la escribe el postbuild. El healthcheck del pipeline

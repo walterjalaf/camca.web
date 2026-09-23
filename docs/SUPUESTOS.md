@@ -124,10 +124,10 @@ detrás sin tocar nada más.
 |---|---|
 | **Falta decidir** | Quién guarda la clave privada del backup y la de firma |
 | **Se asumió** | Se generan con las herramientas de `tools/`; la custodia queda anotada como pendiente humano |
-| **Por qué** | Es lo único que no se puede resolver desde el código: la clave privada **nunca** puede pasar por el servidor, porque entonces quien se lleve el hosting se lleva las dos mitades |
+| **Por qué** | Es lo único que no se puede resolver desde el código: la clave privada **del backup** nunca puede pasar por el servidor, porque entonces quien se lleve el hosting se lleva las dos mitades. La de **firma** es la excepción, y al revés: tiene que vivir en el servidor (ver S10) |
 | **Cómo se revierte** | Mientras no haya backups hechos con ella, se puede generar otro par. Después no: perder la privada vuelve ilegibles todos los backups cifrados con ella, sin excepción |
 | **Lo introduce** | Fase 0 paso 18; F2.3 para la clave de firma |
-| **Humano** | H6 |
+| **Humano** | H6 (backup), H16 (firma) |
 
 ## S9 · Qué clase de remito emite la plataforma
 
@@ -146,3 +146,28 @@ número y la huella del R28 del que salió. Y sólo se emite sobre trabajo
 **verificado**: alguien de la oficina tiene que haber mirado la evidencia antes
 de que exista un papel que el cliente firma. `tools/prueba_remito.php` lo
 comprueba campo por campo en los 12 remitos de una jornada real.
+
+## S10 · Con qué se firma
+
+| | |
+|---|---|
+| **Falta decidir** | Si el hosting tiene la extensión `sodium` de PHP (se confirma en el preflight, H1) |
+| **Se asumió** | Firma **Ed25519 con `sodium`**. Sin `sodium` o sin la clave en `camca_priv/`, la plataforma funciona igual —emite y encadena remitos— pero `firma_alg` queda en `'ninguna'`, el papel dice «no es un certificado» y la oficina no puede certificar |
+| **Por qué** | El plan pedía `openssl` como segunda opción, pero PHP recién trae Ed25519 por OpenSSL desde la 8.4. En una versión anterior sin `sodium` no hay con qué firmar Ed25519, y firmar con otro algoritmo en silencio cambiaría lo que el papel promete. Se prefirió negarse a certificar antes que simular |
+| **Cómo se revierte** | Si Hostinger no tiene `sodium` y sí PHP 8.4+, se agrega el camino de OpenSSL en `Firma::firmar()` y `Firma::verificar()`: la cadena, el formato de los eslabones y el verificador no cambian |
+| **Lo introduce** | F2.3 |
+| **Humano** | H1 (preflight), H16 (clave) |
+
+**Dónde vive la clave, y por qué es al revés que la del backup.** La del
+backup NO puede estar en el servidor: el servidor cifra y no tiene que poder
+descifrar. La de firma TIENE que estar: el servidor firma solo, cada vez que la
+oficina emite un remito. Por eso su protección no es la custodia sino el
+**ancla** (F2.5): la cabeza de la cadena sale firmada todos los días fuera del
+proveedor. Quien robe la clave puede firmar remitos nuevos, pero no reescribir
+los que ya se anclaron sin que el verificador lo delate.
+
+**En qué claves confía el verificador.** En la de `camca_priv/` y en las
+retiradas que liste `firma.claves_publicas` en `config.php`. **Nunca** en la
+tabla `firma_clave` de la base: si confiara en ella, cualquiera con acceso a la
+base podría cargar su propia clave y volver a firmar la historia entera.
+`tools/prueba_certificacion.php` lo prueba haciendo exactamente eso.

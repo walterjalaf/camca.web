@@ -195,6 +195,21 @@ final class Trabajo
      */
     private static function verificarInvariantes(array $p, string $hacia): void
     {
+        // Un remito vivo es un papel que el cliente ya tiene en la mano. Si el
+        // trabajo vuelve atrás o sale del circuito, ese papel queda afirmando
+        // algo que la oficina ya no sostiene. Primero se anula el remito (y si
+        // está certificado, eso es una nota de crédito, F3.4).
+        if (in_array($hacia, ['planificado', 'asignado', 'en_curso', 'ejecutado', 'reprogramado', 'anulado'], true)) {
+            $vivo = Db::col('SELECT numero FROM remito WHERE unico_activo = :v', [':v' => 'REM-' . (int) $p['id']]);
+            if ($vivo !== null && $vivo !== false) {
+                throw new ErrorConflicto(
+                    "Este trabajo tiene el remito $vivo, que el cliente ya puede tener en la mano. " .
+                    "Para llevarlo a '$hacia' primero hay que anular ese remito, con su motivo.",
+                    'REMITO_VIVO'
+                );
+            }
+        }
+
         // 'ejecutado' exige que el chofer la haya dado por HECHA.
         //
         // Antes esto sólo rechazaba 'planificada', y una parada cerrada como
@@ -275,15 +290,45 @@ final class Trabajo
 
         // R10 de la casa: mientras la firma sea 'ninguna' NO existe la
         // certificación, y no se le llama certificado a algo que no lo es.
-        // El estado está en el grafo porque el circuito es ese; la puerta se
-        // abre en F2.3, cuando haya firma Ed25519 de verdad.
+        //
+        // Desde F2.3 la puerta se abre, pero sólo si es verdad las tres
+        // veces: hay un remito vivo, el cliente estuvo CONFORME, y ese
+        // remito verifica entero en la cadena con una firma de confianza.
+        // Certificar es afirmarle al cliente algo que él aceptó; sin su
+        // conformidad no hay nada que certificar.
         if ($hacia === 'certificado') {
-            $alg = (string) Config::get('firma.alg', 'ninguna');
-            if ($alg === 'ninguna') {
+            if (Firma::alg() === 'ninguna') {
                 throw new ErrorConflicto(
                     'Todavía no hay firma criptográfica configurada, así que no hay certificación. ' .
                     'Mientras firma_alg sea "ninguna", llamarle certificado a esto sería mentir.',
                     'SIN_FIRMA'
+                );
+            }
+            $rem = Remito::deParada((int) $p['id']);
+            if ($rem === null) {
+                throw new ErrorConflicto('Este trabajo no tiene remito. Se certifica el remito que el cliente conformó: primero hay que emitirlo.', 'SIN_REMITO');
+            }
+            if ($rem['conformidad'] !== 'conforme') {
+                throw new ErrorConflicto(
+                    "El remito {$rem['numero']} " . ($rem['conformidad'] === 'rechazado'
+                        ? 'dice que el cliente NO estuvo conforme'
+                        : 'no tiene conformidad del cliente') .
+                    '. No hay nada que certificar: la certificación afirma algo que el cliente aceptó.',
+                    'SIN_CONFORMIDAD'
+                );
+            }
+            $v = Certificacion::verificarRemito($rem['id']);
+            if (!$v['valido']) {
+                throw new ErrorConflicto(
+                    "El remito {$rem['numero']} no verifica: " . implode(' ', $v['problemas']),
+                    'REMITO_NO_VERIFICA'
+                );
+            }
+            if (!$v['firmado']) {
+                throw new ErrorConflicto(
+                    "El remito {$rem['numero']} se emitió sin firma digital (antes de que hubiera clave). " .
+                    'Para certificarlo hay que anularlo y emitirlo de nuevo, ya firmado.',
+                    'REMITO_SIN_FIRMA'
                 );
             }
         }
