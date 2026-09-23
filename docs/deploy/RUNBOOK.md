@@ -231,10 +231,33 @@ tar -xf evidencias.tar -C /home/uXXXXXXXX/camca_priv/evidencias/
 privada, **nunca en el servidor**):
 
 ```bash
-openssl genrsa -out privada.pem 4096
-openssl rsa -in privada.pem -pubout -out publica.pem
-# Solo publica.pem se sube a camca_priv/. La privada NUNCA toca el servidor.
+php tools/generar_claves_backup.php [carpeta]
 ```
+
+Imprime las instrucciones completas y se niega a pisar un par existente
+(perder la privada de un backup ya hecho lo vuelve ilegible para siempre).
+
+#### Quién custodia la clave privada
+
+Si todavía no está decidido, esta es la recomendación. Hacen falta **dos copias
+en manos de personas distintas**, para que ni un equipo perdido ni una persona
+ausente dejen a CAMCA sin poder restaurar:
+
+| Copia | Quién | Dónde |
+|---|---|---|
+| 1 | Dirección de CAMCA | Gestor de contraseñas, o pendrive bajo llave en la oficina |
+| 2 | Quien lleve sistemas en CAMCA | Otro lugar físico, distinto del anterior |
+| 3 | **Impresa en papel** | Caja fuerte o con el contador — son unas 50 líneas |
+
+El papel no es pintoresquismo: sobrevive a un ransomware y a un disco quemado.
+
+CIAF puede tener una copia operativa para poder asistir en una restauración,
+pero **no debería ser la única**: el día que CAMCA cambie de proveedor de
+software, la capacidad de restaurar sus propios backups se tiene que quedar
+con CAMCA.
+
+**Nunca**: por mail, por WhatsApp, en el servidor, ni en el repositorio de
+backups. Y anotar en algún lado **quién tiene cada copia y desde cuándo**.
 
 > **Trampa en Windows:** `openssl_pkey_new` falla con
 > `configuration file routines::no such file` si no encuentra `openssl.cnf`.
