@@ -126,9 +126,14 @@ final class WialonClient
     /**
      * Unidades de la cuenta.
      *
-     * Se filtran los gemelos de camara ("AF190AB  VIDEO", "AG387MF - VIDEO"):
-     * el prototipo ya habia descubierto que cada patente tiene un duplicado con
-     * nombre irregular, y que hay que filtrar por PALABRA y no por separador.
+     * TODAS las unidades de la cuenta son de CAMCA: figuran bajo el nombre
+     * FRAM, que es la otra razon social de la misma empresa. No hace falta
+     * filtrar por cuenta ni por cliente.
+     *
+     * El unico filtro es el de los gemelos de camara ("AF190AB  VIDEO",
+     * "AG387MF - VIDEO"): el prototipo ya habia descubierto que cada patente
+     * tiene un duplicado con nombre irregular, y que hay que filtrar por
+     * PALABRA y no por separador.
      */
     public function unidades(): array
     {

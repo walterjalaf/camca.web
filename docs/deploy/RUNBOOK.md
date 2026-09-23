@@ -68,9 +68,13 @@ que un error del pipeline puede exponerlo. No es equivalente, es un mal menor.
 ### 1.3 Lo que no depende de nosotros
 
 - **Token de Wialon**: ¿se puede emitir uno de sólo lectura, sin vencimiento?
-  Y **cuántas unidades con GPS hay realmente**. Hoy la red de seguridad cubre
-  una sola patente (`AH102HY`); si hay seis choferes y una sola unidad con GPS,
-  cinco no tienen respaldo si se les rompe el teléfono.
+  **Resuelto:** las unidades que aparecen en la cuenta **son las de CAMCA**,
+  listadas bajo el nombre FRAM. No hace falta filtrar por cuenta ni por
+  cliente: todo lo que devuelve la API es flota propia. El único filtro que
+  queda es el de los gemelos de cámara (`*VIDEO*`), que ya está puesto.
+  Lo que sigue importando es **cuántas de esas unidades reportan GPS**: la red
+  de seguridad ante un teléfono roto sólo cubre a los choferes cuya unidad
+  reporta.
 - **¿Las unidades reportan el parámetro `odo`?** Sin odómetro, los km son
   estimados por haversine, que infla ~9 % por ruido. Hay que decirlo así.
 - **Inventario de teléfonos**: Android o iPhone. iOS no tiene Background Sync,
@@ -83,8 +87,12 @@ que un error del pipeline puede exponerlo. No es equivalente, es un mal menor.
   y una impresa. Un backup cifrado sin clave es ruido aleatorio.
 - **Dominio canónico**: `camcasoluciones.com.ar`. Si un chofer entra por `www`,
   instala la PWA en **otro origen** y su cola queda en otra IndexedDB.
-- **Razón social que va impresa**: CAMCA S.A.S. (la del presupuesto) o FRAM SRL
-  (la del dataset). La interfaz usa marca CAMCA.
+- **Razón social**: CAMCA y FRAM SRL son la misma empresa, y las unidades
+  figuran en Wialon bajo el nombre FRAM. La **interfaz usa marca CAMCA**; los
+  datos conservan los nombres reales tal como vienen (la base operativa sigue
+  figurando como "Base Operativa FRAM SRL", porque eso es lo que es). Lo único
+  que queda por confirmar es qué razón social va impresa en un remito, y eso
+  recién hace falta en Fase 1, cuando exista el remito.
 
 ---
 

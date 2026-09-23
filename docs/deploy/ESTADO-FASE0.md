@@ -45,14 +45,18 @@ Rama `plataforma-fase0`. Referencia: los 19 pasos del plan aprobado.
 
 Está todo en `RUNBOOK.md` §1.3. Lo que más pesa:
 
-1. **Token de Wialon**, y **cuántas unidades con GPS hay realmente**. Hoy la red
-   de seguridad cubre una sola patente: si hay seis choferes y una sola unidad,
-   cinco no tienen respaldo si se les rompe el teléfono.
+1. **Cuántas unidades reportan GPS.** Ya está confirmado que las unidades de la
+   cuenta de Wialon son las de CAMCA (aparecen bajo el nombre FRAM), así que no
+   hace falta filtrar nada. Lo que falta saber es cuántas reportan posición: la
+   red de seguridad ante un teléfono roto sólo cubre a los choferes cuya unidad
+   reporta.
 2. **Android o iPhone.** iOS no tiene Background Sync, Safari borra IndexedDB a
    los 7 días sin interacción, y la PWA instalada usa un almacenamiento
    **distinto** del de la pestaña. Puede convertir un detalle en un rediseño.
-3. **Quién custodia la clave privada del backup.** El procedimiento está
-   probado, pero sin esa clave el archivo cifrado es ruido.
+3. **Quién custodia la clave privada del backup.** Sigue sin definirse, pero ya
+   no bloquea: `tools/generar_claves_backup.php` la genera con un comando y el
+   RUNBOOK trae la recomendación (dos copias en manos distintas más una
+   impresa). Lo que falta es que alguien la tome y quede anotado.
 4. **Las 5 coordenadas sospechosas** del dataset: dos con precisión insuficiente,
    Aimara/Melo compartiendo coordenada siendo lugares distintos, y Centro
    Odontológico en dos puntos a 1,8 km. Es trabajo de campo, no de código.
