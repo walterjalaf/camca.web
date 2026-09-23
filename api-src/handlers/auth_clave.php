@@ -25,9 +25,9 @@ Rate::consumir('clave|' . $email, 12, 900);
 $u = Db::una(
     'SELECT id, rol, nombre, legajo, pass_hash, activo
        FROM usuario
-      WHERE email = :e AND rol IN (:r1, :r2)
+      WHERE email = :e AND rol IN (:r1, :r2, :r3)
       LIMIT 1',
-    [':e' => $email, ':r1' => 'supervisor', ':r2' => 'admin']
+    [':e' => $email, ':r1' => 'supervisor', ':r2' => 'admin', ':r3' => 'cliente']
 );
 
 $falso = '$2y$10$abcdefghijklmnopqrstuvOaBcDeFgHiJkLmNoPqRsTuVwXyZ012';

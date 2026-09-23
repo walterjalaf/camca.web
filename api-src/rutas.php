@@ -22,7 +22,7 @@ return [
                                'limite' => ['ip' => [200, 3600]]],
     'POST /auth/clave'     => ['handler' => 'auth_clave', 'roles' => [Policy::PUBLICO], 'csrf' => false,
                                'limite' => ['ip' => [200, 3600]]],
-    'POST /auth/salir'     => ['handler' => 'auth_sesion', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
+    'POST /auth/salir'     => ['handler' => 'auth_sesion', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR, Policy::CLIENTE]],
     'POST /dispositivo/reclamar' => ['handler' => 'dispositivo', 'roles' => [Policy::PUBLICO], 'csrf' => false,
                                'limite' => ['ip' => [60, 3600]]],
     'POST /dispositivo/codigo'   => ['handler' => 'dispositivo', 'roles' => [Policy::SUPERVISOR]],
@@ -121,6 +121,17 @@ return [
 
     // --- Dashboards de trazabilidad (F3.9) ---
     'GET /indicadores'           => ['handler' => 'indicadores', 'roles' => [Policy::SUPERVISOR]],
+
+    // --- Portal del cliente (F3.10) ---
+    // Sólo lo suyo. Un remito ajeno da 404, igual que uno que no existe.
+    // Límite por identidad: quien está del otro lado no es de CAMCA, y cada
+    // remito abierto arma un PDF y deja un eslabón de auditoría.
+    'GET /portal'                => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
+                                     'limite' => ['usuario' => [120, 3600]]],
+    'GET /portal/remito/{id}'    => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
+                                     'limite' => ['usuario' => [300, 3600]]],
+    'POST /clientes/acceso'      => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
+    'POST /clientes/acceso/baja' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el

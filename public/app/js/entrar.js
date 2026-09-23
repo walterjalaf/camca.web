@@ -235,7 +235,7 @@ $('form-oficina')?.addEventListener('submit', async (ev) => {
     // La oficina no enrola dispositivo: guarda la sesion y entra. Por eso NO
     // se usa sesion.establecer(), que exige el secreto del dispositivo.
     await guardarSesionOficina(datos);
-    location.href = '/app/supervisor/';
+    location.href = datos.usuario?.rol === 'cliente' ? '/app/cliente/' : '/app/supervisor/';
   } catch (e) {
     error('error-oficina', e.estado === 401
       ? 'Email o contraseña incorrectos.'
@@ -278,8 +278,8 @@ $('btn-modo')?.addEventListener('click', () => {
     // Sesion de oficina ya iniciada: va derecho al panel.
     const actual = await sesion.actual();
     if (actual && !actual.secreto && actual.usuario &&
-        (actual.usuario.rol === 'supervisor' || actual.usuario.rol === 'admin')) {
-      location.replace('/app/supervisor/');
+        ['supervisor', 'admin', 'cliente'].includes(actual.usuario.rol)) {
+      location.replace(actual.usuario.rol === 'cliente' ? '/app/cliente/' : '/app/supervisor/');
       return;
     }
 

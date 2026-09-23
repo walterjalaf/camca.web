@@ -219,3 +219,21 @@ fuera de alcance (S6).
 | **Por qué** | Es el mínimo legal para circular y trabajar. Un cliente minero suele pedir además su propia inducción: por eso está como tipo cargable |
 | **Cómo se revierte** | `Recursos::EXIGIDOS`, `Recursos::TIPOS`, `AVISO_DIAS` y `URGENTE_DIAS` en `api-src/lib/Recursos.php`. Un tipo nuevo es una línea; los ya cargados no cambian |
 | **Lo introduce** | F3.6 |
+
+## S15 · Qué ve un cliente en el portal, y quién le da acceso
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Qué información de la operación puede ver un cliente; (b) quién le da acceso y cómo le llega la contraseña |
+| **Se asumió** | (a) **Sus remitos** de los últimos 180 días (HTML y PDF, cuáles están certificados y su código de verificación) y **los desvíos de su servicio** de los últimos 90: parada no hecha (con el motivo), fuera de horario y cantidad distinta. **No** ve «fuera de orden» (es la hoja de ruta de CAMCA, no su servicio), «evidencia» (el control interno sobre el chofer, que la oficina revisa antes de concluir nada), el kilometraje de la ruta, el nombre del chofer, ni nada de otro cliente. (b) Lo da **administración** desde la ficha del cliente; la contraseña se genera al azar, se muestra **una sola vez** y se pasa por un canal seguro. Quitar el acceso corta en el acto las sesiones abiertas; volver a darlo genera otra contraseña |
+| **Por qué** | El portal es para que el cliente controle lo que se le presta, no para exponer la trastienda. Un desvío de control interno mostrado antes de que la oficina lo mire puede ser una falsa alarma que el cliente lee como un hecho. Sin mail transaccional confiable todavía (H3), una contraseña que se muestra una vez es más segura que un enlace de invitación que puede caer en spam |
+| **Cómo se revierte** | (a) La lista `$visibles` en `api-src/handlers/portal.php` y las ventanas de 180/90 días, en el mismo archivo. (b) `Cliente::crearAcceso()`; un alta por invitación con enlace es otro camino sobre el mismo usuario |
+| **Lo introduce** | F3.10 |
+
+**Aislamiento.** Todo se filtra por el cliente de la **sesión**, nunca por un
+parámetro. Un remito ajeno contesta lo mismo que uno inexistente (404, mismo
+cuerpo), y las rutas de la oficina también le dan 404 —ni siquiera un 405 que
+confirme que existen—. Un 403 le diría que ahí hay algo que no le dejan ver.
+Lo de un cliente fusionado en él (F3.1) también es suyo; el usuario de un
+cliente que se fusionó en otro sigue viendo sólo lo que era de su empresa.
+`tools/prueba_portal.php` lo prueba desde los dos lados.

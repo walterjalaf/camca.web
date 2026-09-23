@@ -47,7 +47,8 @@ final class Cliente
 
     public static function listar(): array
     {
-        return array_map(static fn(array $c) => self::publico($c), Db::todas(
+        $accesos = self::accesos();
+        return array_map(static fn(array $c) => self::publico($c) + ['accesos' => $accesos[(int) $c['id']] ?? []], Db::todas(
             'SELECT c.*, (SELECT COUNT(*) FROM sitio s WHERE s.cliente_id = c.id) AS sitios,
                     (SELECT COUNT(*) FROM remito r WHERE r.cliente_id = c.id) AS remitos,
                     f.nombre AS fusionado_en_nombre
@@ -382,6 +383,93 @@ final class Cliente
             Hash::auditar('cliente', (int) $f['origen_id'], 'fusion_deshecha', ['fusion' => $fusionId, 'sitios' => $sitios]);
             return ['fusion' => $fusionId, 'sitios_devueltos' => count($sitios)];
         });
+    }
+
+    /**
+     * Da acceso al portal (F3.10) a una persona del cliente. La contraseña se
+     * genera acá y se devuelve UNA vez: no se guarda en claro en ningún lado,
+     * así que si se pierde se genera otra (quitar el acceso y volver a darlo).
+     *
+     * Un acceso que se quitó y se vuelve a dar al mismo email del mismo
+     * cliente reusa el usuario, con contraseña nueva y sin ninguna de sus
+     * sesiones viejas.
+     */
+    public static function crearAcceso(int $clienteId, string $nombre, string $email, ?int $usuarioId): array
+    {
+        $c = self::uno($clienteId);
+        if ((int) $c['activo'] !== 1) throw new ErrorConflicto('Ese cliente se fusionó en otro: el acceso se le da al que quedó.', 'CLIENTE_FUSIONADO');
+        $email = mb_strtolower(trim($email));
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) throw new ErrorValidacion(['email' => 'Email inválido.']);
+        // Sin letras que se confunden al dictarla por teléfono (0/O, 1/l/I).
+        $alfabeto = 'abcdefghjkmnpqrstuvwxyz23456789';
+        $grupo = static function () use ($alfabeto): string {
+            $s = '';
+            for ($i = 0; $i < 4; $i++) $s .= $alfabeto[random_int(0, strlen($alfabeto) - 1)];
+            return $s;
+        };
+        $clave = 'Camca-' . $grupo() . '-' . $grupo() . '-' . $grupo();
+        $hash = password_hash($clave, PASSWORD_DEFAULT);
+        $nombre = trim($nombre) !== '' ? mb_substr(trim($nombre), 0, 120) : $c['nombre'];
+
+        $id = Db::tx(static function () use ($clienteId, $email, $hash, $nombre): int {
+            $previo = Db::una('SELECT id, rol, cliente_id, activo FROM usuario WHERE email = :e FOR UPDATE', [':e' => $email]);
+            if ($previo !== null) {
+                // Sólo se reactiva lo que ya era de ESTE cliente. Un email de
+                // otro cliente, o de alguien de la oficina, no se toca.
+                if ($previo['rol'] !== Policy::CLIENTE || (int) $previo['cliente_id'] !== $clienteId || (int) $previo['activo'] === 1) {
+                    throw new ErrorConflicto('Ya hay un usuario con ese email.', 'EMAIL_DUPLICADO');
+                }
+                Db::q('UPDATE usuario SET pass_hash = :h, nombre = :n, activo = 1 WHERE id = :i',
+                      [':h' => $hash, ':n' => $nombre, ':i' => $previo['id']]);
+                // Un login que corría justo mientras se quitaba el acceso pudo
+                // dejar una sesión sin revocar, muerta sólo por activo = 0.
+                // Al reactivar no puede revivir: se empieza sin ninguna.
+                Db::q('UPDATE sesion SET revocada_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocada_utc IS NULL',
+                      [':i' => $previo['id']]);
+                return (int) $previo['id'];
+            }
+            try {
+                Db::q("INSERT INTO usuario (rol, nombre, email, pass_hash, cliente_id, activo, creado_utc)
+                       VALUES ('cliente', :n, :e, :h, :c, 1, UTC_TIMESTAMP())",
+                      [':n' => $nombre, ':e' => $email, ':h' => $hash, ':c' => $clienteId]);
+            } catch (PDOException $e) {
+                if (Db::esDuplicado($e)) throw new ErrorConflicto('Ya hay un usuario con ese email.', 'EMAIL_DUPLICADO');
+                throw $e;
+            }
+            return Db::insertarId();
+        });
+        Hash::auditar('usuario', $id, 'acceso_portal', ['cliente' => $clienteId, 'email' => $email, 'por' => $usuarioId]);
+        return ['usuario_id' => $id, 'email' => $email, 'clave' => $clave];
+    }
+
+    /**
+     * Quita el acceso al portal. Corta en el acto las sesiones abiertas: la
+     * persona que dejó la empresa del cliente no sigue viendo sus remitos
+     * hasta que venza el token. Sólo alcanza a usuarios con rol cliente: por
+     * acá no se da de baja a nadie de la oficina.
+     */
+    public static function quitarAcceso(int $usuarioCliente, ?int $usuarioId): array
+    {
+        $u = Db::tx(static function () use ($usuarioCliente): array {
+            $u = Db::una("SELECT id, email, cliente_id, activo FROM usuario WHERE id = :i AND rol = 'cliente' FOR UPDATE",
+                         [':i' => $usuarioCliente]);
+            if ($u === null) throw new ErrorNoEncontrado('No existe ese acceso.');
+            Db::q('UPDATE usuario SET activo = 0 WHERE id = :i', [':i' => $u['id']]);
+            Db::q('UPDATE sesion SET revocada_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocada_utc IS NULL', [':i' => $u['id']]);
+            return $u;
+        });
+        Hash::auditar('usuario', (int) $u['id'], 'acceso_portal_quitado', ['cliente' => (int) $u['cliente_id'], 'por' => $usuarioId]);
+        return ['usuario_id' => (int) $u['id'], 'email' => $u['email']];
+    }
+
+    /** Los accesos vigentes al portal, por cliente. */
+    private static function accesos(): array
+    {
+        $por = [];
+        foreach (Db::todas("SELECT id, cliente_id, email, nombre FROM usuario WHERE rol = 'cliente' AND activo = 1 ORDER BY email") as $u) {
+            $por[(int) $u['cliente_id']][] = ['usuario_id' => (int) $u['id'], 'email' => $u['email'], 'nombre' => $u['nombre']];
+        }
+        return $por;
     }
 
     public static function fusiones(): array

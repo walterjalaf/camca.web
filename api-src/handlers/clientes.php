@@ -10,6 +10,8 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *   POST /api/v1/clientes/fusion           sin «confirmacion»: previsualiza;
  *                                          con la clave de la previsualización: fusiona
  *   POST /api/v1/clientes/fusion/deshacer  deshace una fusión
+ *   POST /api/v1/clientes/acceso           da acceso al portal (F3.10); la contraseña sale una vez
+ *   POST /api/v1/clientes/acceso/baja      lo quita y corta sus sesiones
  */
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -24,6 +26,22 @@ if ($metodo === 'GET') {
 }
 
 $datos = Http::cuerpo();
+
+if (str_ends_with($ruta, '/clientes/acceso/baja')) {
+    $v = new Validar($datos);
+    $usuario = $v->entero('usuario_id', 1, PHP_INT_MAX);
+    $v->fin();
+    Http::ok(Cliente::quitarAcceso($usuario, Policy::id()));
+}
+
+if (str_ends_with($ruta, '/clientes/acceso')) {
+    $v = new Validar($datos);
+    $cliente = $v->entero('cliente_id', 1, PHP_INT_MAX);
+    $email = $v->texto('email', 3, 190);
+    $nombre = $v->texto('nombre', 1, 120, false) ?? '';
+    $v->fin();
+    Http::creado(Cliente::crearAcceso($cliente, $nombre, $email, Policy::id()));
+}
 
 if (str_ends_with($ruta, '/fusion/deshacer')) {
     $v = new Validar($datos);

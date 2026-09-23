@@ -1,0 +1,67 @@
+---
+/**
+ * /app/cliente/ — Portal del cliente (F3.10).
+ *
+ * Lo que un cliente de CAMCA necesita de la plataforma: sus remitos (y cuáles
+ * están certificados, con el código para verificarlos), y los desvíos de sus
+ * sitios. Nada de la operación interna: el servidor le contesta 404 a
+ * cualquier otra cosa, así que esta pantalla es todo lo que existe para él.
+ */
+import AppLayout from '@layouts/AppLayout.astro';
+---
+
+<AppLayout title="Portal de clientes">
+  <section class="app-tarjeta tarjeta-filtro portal-cabeza">
+    <div>
+      <p class="app-titulo" id="portal-cliente">Tus servicios</p>
+      <p class="app-nota">Los remitos de los últimos seis meses. Los certificados se pueden verificar desde el código QR del papel o en camcasoluciones.com.ar/verificar.</p>
+    </div>
+    <button class="app-btn portal-salir" type="button" id="portal-salir">Salir</button>
+  </section>
+  <section class="app-tarjeta tarjeta-filtro">
+    <p class="app-titulo">Remitos</p>
+    <div id="portal-remitos"><p class="app-nota">Cargando…</p></div>
+    <p class="trabajo-error" id="portal-error" role="alert" hidden></p>
+  </section>
+  <section class="app-tarjeta">
+    <p class="app-titulo">Desvíos en tus sitios</p>
+    <p class="app-nota">Últimos 90 días: lo que no salió como estaba planificado, con el motivo cuando lo hay.</p>
+    <div id="portal-desvios"></div>
+  </section>
+</AppLayout>
+
+<style is:global>
+  .portal-cabeza { display: flex; gap: 12px 24px; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; }
+  .portal-cabeza > div { max-width: 70ch; }
+  .portal-salir { width: auto; min-width: 0; }
+  .portal-acciones { display: flex; gap: 6px; }
+  .portal-acciones .app-btn { width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
+  .portal-desvios { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+  .portal-desvios li { border-top: 1px solid var(--app-borde); padding-top: 8px; font-size: 15px; }
+  /* En el teléfono cada remito es una tarjeta: con la tabla, «Ver» y «PDF»
+     quedaban fuera de la pantalla y había que deslizarla para encontrarlos. */
+  @media (max-width: 640px) {
+    .tabla.portal-tabla { min-width: 0; }
+    .tabla.portal-tabla thead { display: none; }
+    .tabla.portal-tabla, .tabla.portal-tabla tbody { display: block; }
+    .tabla.portal-tabla tr {
+      display: grid; grid-template-columns: 1fr auto; gap: 6px 12px;
+      grid-template-areas: "num fecha" "sitio sitio" "estado estado" "acc acc";
+      padding: 12px 0; border-bottom: 1px solid var(--app-linea);
+    }
+    .tabla.portal-tabla td { display: block; padding: 0; border: 0; }
+    .tabla.portal-tabla .pt-fecha { grid-area: fecha; text-align: right; }
+    .tabla.portal-tabla .pt-num { grid-area: num; }
+    .tabla.portal-tabla .pt-sitio { grid-area: sitio; }
+    .tabla.portal-tabla .pt-estado { grid-area: estado; }
+    .tabla.portal-tabla .pt-acc { grid-area: acc; }
+    .tabla.portal-tabla .portal-acciones .app-btn { flex: 1; min-height: 44px; }
+  }
+</style>
+
+<script is:inline type="module">
+  import('/app/js/cliente.js').catch((e) => {
+    console.error('[camca] no se pudo cargar cliente.js', e);
+    document.getElementById('portal-remitos').innerHTML = '<p class="app-nota">No se pudo abrir el portal. Recargá la página.</p>';
+  });
+</script>

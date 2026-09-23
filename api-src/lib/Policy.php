@@ -16,7 +16,7 @@ final class Policy
     public const CHOFER     = 'chofer';
     public const SUPERVISOR = 'supervisor';
     public const ADMIN      = 'admin';
-    public const CLIENTE    = 'cliente';     // enganche Fase 2, sin usuarios todavía
+    public const CLIENTE    = 'cliente';     // portal del cliente (F3.10)
 
     /** Jerarquía: admin puede lo de supervisor; supervisor NO puede lo de chofer. */
     private const IMPLICA = [
@@ -44,6 +44,10 @@ final class Policy
             if (in_array($r, $efectivos, true)) return;
         }
         Log::aviso('policy_denegado', ['usuario' => $usuario['id'], 'rol' => $usuario['rol'], 'pedidos' => $roles]);
+        // Un cliente no ve la trastienda: para él, lo que no es suyo no
+        // existe. Un 403 le diría que la ruta está ahí y que hay algo que no
+        // le dejan ver; un 404 no le dice nada (F3.10).
+        if ($usuario['rol'] === self::CLIENTE) throw new ErrorNoEncontrado('Ruta no encontrada.');
         throw new ErrorProhibido();
     }
 

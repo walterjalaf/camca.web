@@ -761,7 +761,22 @@ function formCliente(c) {
       '<div class="app-campo"><label for="cli-mail">Email de facturación</label><input id="cli-mail" type="email" value="' + esc(c.email_facturacion || '') + '" /></div>' +
     '</form><p class="trabajo-error" id="cli-error" hidden></p>' +
     '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cli="guardar" data-id="' + c.id + '">Guardar</button>' +
-    '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>');
+    '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>' +
+    // F3.10: acceso al portal. La contraseña se muestra una sola vez.
+    (soyAdmin
+      ? '<div class="cli-acceso"><p class="app-titulo">Acceso al portal de clientes</p><div id="cli-accesos"></div><div class="filtro-fecha">' +
+        '<div class="app-campo"><label for="cli-acc-email">Email de quien va a entrar</label><input id="cli-acc-email" type="email" maxlength="190" /></div>' +
+        '<button class="app-btn" type="button" data-cli="acceso" data-id="' + c.id + '">Dar acceso</button></div>' +
+        '<div id="cli-acc-resultado" role="status"></div></div>'
+      : ''));
+  if (soyAdmin) pintarAccesos(c);
+}
+
+function pintarAccesos(c) {
+  $('cli-accesos').innerHTML = c.accesos?.length
+    ? '<ul class="cli-lista">' + c.accesos.map((a) => '<li><span class="trabajo-doc">' + esc(a.email) + '</span> ' +
+        '<button class="app-btn" type="button" data-cli="quitar-acceso" data-id="' + c.id + '" data-usuario="' + a.usuario_id + '">Quitar acceso</button></li>').join('') + '</ul>'
+    : '<p class="app-nota">Nadie de este cliente entra al portal todavía.</p>';
 }
 
 function errorCliente(e) {
@@ -785,6 +800,23 @@ async function accionCliente(b) {
       } });
       panelCliente('');
       await cargarClientes();
+    } else if (a === 'acceso') {
+      const c = clientesDatos.clientes.find((x) => x.id === Number(b.dataset.id));
+      const r = await api.pedir('/clientes/acceso', { metodo: 'POST', cuerpo: { cliente_id: c.id, email: $('cli-acc-email').value.trim() } });
+      c.accesos = [...(c.accesos ?? []).filter((x) => x.usuario_id !== r.usuario_id), { usuario_id: r.usuario_id, email: r.email }];
+      pintarAccesos(c);
+      $('cli-acc-email').value = '';
+      $('cli-acc-resultado').innerHTML = '<div class="aviso aviso--decision"><div><b>Acceso creado para ' + esc(r.email) + '</b>' +
+        'Contraseña: <span class="trabajo-doc">' + esc(r.clave) + '</span>. Pasásela por un canal seguro: no se vuelve a mostrar. ' +
+        'Entra en camcasoluciones.com.ar/app con «Oficina».</div></div>';
+      b.disabled = false;
+    } else if (a === 'quitar-acceso') {
+      const c = clientesDatos.clientes.find((x) => x.id === Number(b.dataset.id));
+      const r = await api.pedir('/clientes/acceso/baja', { metodo: 'POST', cuerpo: { usuario_id: Number(b.dataset.usuario) } });
+      c.accesos = (c.accesos ?? []).filter((x) => x.usuario_id !== r.usuario_id);
+      pintarAccesos(c);
+      $('cli-acc-resultado').innerHTML = '<div class="aviso"><div><b>Acceso quitado a ' + esc(r.email) + '</b>' +
+        'Sus sesiones abiertas se cortaron. Si hace falta, se le puede volver a dar con una contraseña nueva.</div></div>';
     } else if (a === 'previa') {
       const p = await api.pedir('/clientes/fusion', { metodo: 'POST', cuerpo: {
         origen_id: Number(b.dataset.origen), destino_id: Number(b.dataset.destino) } });
@@ -1855,7 +1887,7 @@ function destacarJornada() {
   if (u.rol !== 'supervisor' && u.rol !== 'admin') {
     // Un chofer que llega acá por un enlace viejo va a su pantalla, sin un
     // error que no puede resolver.
-    location.replace('/app/campo/');
+    location.replace(u.rol === 'cliente' ? '/app/cliente/' : '/app/campo/');
     return;
   }
 

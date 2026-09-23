@@ -40,7 +40,9 @@ final class Router
             throw new LogicException('El handler ' . $def['handler'] . ' no emitió respuesta.');
         }
 
-        if ($metodosDelPath) {
+        // Con sesión de cliente, ni siquiera el 405 se contesta: confirmaría
+        // que la ruta existe (F3.10). Para él es un 404 como cualquier otro.
+        if ($metodosDelPath && (Sesion::actual()['rol'] ?? null) !== Policy::CLIENTE) {
             header('Allow: ' . implode(', ', array_unique($metodosDelPath)));
             Http::error(405, 'METODO_NO_PERMITIDO', 'Método no permitido para esta ruta.');
         }

@@ -611,6 +611,60 @@ await page.click('#ind-filtro button[data-dias="7"]');
 await page.waitForFunction(() => document.querySelectorAll('#indicadores .ind-tabla tbody')[0]?.children.length === 7, null, { timeout: 8000 });
 ok(true, 'el filtro de 7 días rige todo lo de abajo');
 await page.screenshot({ path: path.join(SALIDA, 'oficina-indicadores-1280.png'), fullPage: true });
+
+titulo('6h. Portal del cliente (F3.10)');
+await adm.click('.pestana[data-vista="clientes"]');
+await adm.waitForSelector('#clientes table', { timeout: 10000 });
+await adm.locator('#clientes tbody tr').filter({ has: adm.locator('td:first-child b', { hasText: /^Terusi Costanera$/ }) })
+  .locator('button[data-cli="editar"]').click();
+await adm.fill('#cli-acc-email', 'obra@terusi.test');
+await adm.click('button[data-cli="acceso"]');
+await adm.waitForSelector('#cli-acc-resultado .aviso', { timeout: 8000 });
+const claveCliente = ((await adm.innerText('#cli-acc-resultado')).match(/Camca-[a-z2-9]{4}-[a-z2-9]{4}-[a-z2-9]{4}/) ?? [''])[0];
+ok(claveCliente !== '', 'administración da acceso al portal y ve la contraseña una sola vez');
+const ctxCli = await navegador.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
+const cli = await ctxCli.newPage();
+cli.on('pageerror', (e) => erroresJs.push('cliente: ' + e.message));
+await cli.goto(URL_BASE + '/app/', { waitUntil: 'load' });
+await cli.waitForSelector('#btn-modo', { state: 'visible', timeout: 10000 });
+if (await cli.isHidden('#pantalla-oficina')) await cli.click('#btn-modo');
+await cli.fill('#email', 'obra@terusi.test');
+await cli.fill('#clave', claveCliente);
+await cli.click('#form-oficina button[type=submit]');
+await cli.waitForURL('**/app/cliente/**', { timeout: 15000 });
+await cli.waitForSelector('#portal-remitos table', { timeout: 10000 });
+// textContent y no innerText: el título va en mayúsculas por CSS.
+ok(/REM-A-\d{6}/.test(await cli.innerText('#portal-remitos')) && /Terusi/.test(await cli.textContent('#portal-cliente')),
+   'el cliente entra a SU portal y ve sus remitos', await cli.textContent('#portal-cliente'));
+ok(await cli.getAttribute('#app-estado', 'data-estado') === 'en-linea', 'y el encabezado dice que está conectado, no «sin red»',
+   await cli.textContent('#app-estado'));
+const [vista] = await Promise.all([ctxCli.waitForEvent('page'), cli.locator('button[data-formato="html"]').first().click()]);
+await vista.waitForLoadState('load');
+// La pestaña nace en blanco (se abre dentro del click) y después carga el blob.
+await vista.waitForFunction(() => document.body && document.body.innerText.length > 50, null, { timeout: 10000 });
+ok(/REM-A-\d{6}/.test(await vista.innerText('body')) && (await vista.innerText('body')).includes('no válido como factura'),
+   'y abre el remito: el documento, no una página de error');
+await vista.close();
+await cli.screenshot({ path: path.join(SALIDA, 'portal-cliente-1280.png'), fullPage: true });
+await cli.setViewportSize({ width: 390, height: 844 });
+const desbordePortal = await cli.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+ok(desbordePortal <= 0, 'en un teléfono (390 px) el portal no se desborda', desbordePortal + ' px');
+// Que la página no se desborde no alcanza: con la tabla, «Ver» quedaba
+// adentro de un scroll lateral, fuera de la pantalla.
+const bordeVer = await cli.evaluate(() => document.querySelector('button[data-formato="html"]').getBoundingClientRect().right);
+ok(bordeVer <= 390, 'y «Ver» se ve sin deslizar nada: cada remito es una tarjeta', Math.round(bordeVer) + ' px');
+await cli.screenshot({ path: path.join(SALIDA, 'portal-cliente-390.png'), fullPage: true });
+await cli.setViewportSize({ width: 1280, height: 900 });
+await cli.goto(URL_BASE + '/app/supervisor/', { waitUntil: 'load' });
+await cli.waitForURL('**/app/cliente/**', { timeout: 10000 });
+ok(true, 'si escribe la dirección del panel de la oficina, vuelve a su portal');
+await adm.locator('#cli-accesos li').filter({ hasText: 'obra@terusi.test' }).locator('button[data-cli="quitar-acceso"]').click();
+await adm.waitForFunction(() => /Acceso quitado/.test(document.querySelector('#cli-acc-resultado')?.textContent ?? ''), null, { timeout: 8000 });
+ok(!(await adm.innerText('#cli-accesos')).includes('obra@terusi.test'), 'administración le quita el acceso y deja de figurar');
+await cli.reload({ waitUntil: 'load' });
+await cli.waitForURL((u) => new URL(u).pathname === '/app/', { timeout: 10000 });
+ok(true, 'y el cliente, al recargar, vuelve a la entrada: su sesión ya no vale');
+await ctxCli.close();
 await ctxAdm.close();
 
 titulo('7. En un teléfono');
