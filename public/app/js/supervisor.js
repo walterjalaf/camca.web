@@ -142,7 +142,10 @@ function pintarJornadas(d) {
       '<p class="app-nota">' + esc(km) +
         (j.cerrada ? ' · cerrada ' + horaLocal(j.cerrada) : '') + '</p>' +
       (j.alertas.length
-        ? '<ul class="alertas">' + j.alertas.map((a) => '<li>' + esc(a) + '</li>').join('') + '</ul>'
+        ? '<ul class="alertas">' + j.alertas.map((a) => '<li>' + esc(a) + '</li>').join('') + '</ul>' +
+          // Una alerta que no lleva a ningún lado se lee y se deja: el botón
+          // abre las paradas de ESTA jornada, en el mismo día.
+          '<button class="app-btn jornada-ir" type="button" data-ir-jornada="' + j.id + '">Ver sus paradas en Documentos</button>'
         : '') +
     '</article>';
   }).join('');
@@ -272,11 +275,12 @@ let firmaAlg = 'ninguna';
 async function cargarTrabajos() {
   $('trabajos').innerHTML = '<p class="app-nota">Cargando…</p>';
   try {
-    const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('trb-fecha').value || fechaArt()));
+    const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('fecha').value || fechaArt()));
     marcarConexion(true, 'conectado');
     trabajos = d.trabajos;
     firmaAlg = d.firma;
     pintarTrabajos();
+    destacarJornada();
   } catch (e) {
     error('trabajos', e);
   }
@@ -310,8 +314,8 @@ function pintarTrabajos() {
   }
 
   $('trabajos').innerHTML = [...grupos.values()].map((lista) =>
-    '<article class="app-tarjeta jornada">' +
-      '<p class="app-titulo jornada-titulo">' + esc(lista[0].ruta) + '</p>' +
+    '<article class="app-tarjeta jornada" id="trb-j-' + lista[0].jornada_id + '">' +
+      '<p class="app-titulo jornada-titulo" tabindex="-1">' + esc(lista[0].ruta) + '</p>' +
       '<div class="tabla-envoltorio"><table class="tabla">' +
         '<thead><tr><th class="num">#</th><th>Sitio</th><th>Campo</th><th>Circuito</th>' +
         '<th>R28</th><th>Remito</th><th>Acciones</th></tr></thead><tbody>' +
@@ -719,7 +723,30 @@ function mostrar(vista) {
     yaCargado.add(vista);
     cargadores[vista]?.();
   }
+  $('filtro-dia').hidden = !DEL_DIA.has(vista);
   history.replaceState(null, '', '#' + vista);
+}
+
+// Cierre y Documentos miran el mismo día. Al cambiarlo se olvida lo cargado
+// de los dos y se recarga el que está a la vista; el otro se pide al entrar.
+const DEL_DIA = new Set(['jornadas', 'trabajos']);
+function cambiarDia(fecha) {
+  if (fecha) $('fecha').value = fecha;
+  const vista = document.querySelector('.pestana[aria-pressed="true"]')?.dataset.vista;
+  for (const v of DEL_DIA) yaCargado.delete(v);
+  if (DEL_DIA.has(vista)) { yaCargado.add(vista); cargadores[vista](); }
+}
+
+// Desde una alerta del cierre a las paradas de esa jornada.
+let irAJornada = null;
+function destacarJornada() {
+  if (irAJornada === null) return;
+  const art = $('trb-j-' + irAJornada);
+  irAJornada = null;
+  if (!art) return;
+  art.dataset.destacada = '';
+  art.scrollIntoView({ block: 'start' });
+  art.querySelector('.jornada-titulo')?.focus({ preventScroll: true });
 }
 
 // ------------------------------------------------------------------
@@ -734,7 +761,7 @@ function mostrar(vista) {
   }
 
   $('fecha').value = fechaArt();
-  $('fecha').addEventListener('change', cargarJornadas);
+  $('fecha').addEventListener('change', () => cambiarDia());
 
   // La semana que termina hoy.
   const hoy = fechaArt();
@@ -743,11 +770,14 @@ function mostrar(vista) {
   $('dsv-hasta').value = hoy;
   $('dsv-buscar').addEventListener('click', cargarDesvios);
   $('dsv-tipo').addEventListener('change', cargarDesvios);
-  $('btn-hoy').addEventListener('click', () => { $('fecha').value = fechaArt(); cargarJornadas(); });
-
-  $('trb-fecha').value = fechaArt();
-  $('trb-fecha').addEventListener('change', cargarTrabajos);
-  $('trb-ver').addEventListener('click', cargarTrabajos);
+  $('btn-hoy').addEventListener('click', () => cambiarDia(fechaArt()));
+  $('jornadas').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-ir-jornada]');
+    if (!b) return;
+    irAJornada = Number(b.dataset.irJornada);
+    yaCargado.delete('trabajos');
+    mostrar('trabajos');
+  });
   $('trb-verificar-todas').addEventListener('click', verificarTodas);
   $('aud-ver').addEventListener('click', () => cargarAuditoria(false));
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));

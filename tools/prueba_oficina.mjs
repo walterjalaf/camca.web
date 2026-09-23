@@ -134,7 +134,9 @@ if (!vivo) { console.log(logServidor.join('')); servidor.kill(); process.exit(1)
 // ---------------------------------------------------------------- navegador
 const chromium = await cargarChromium();
 const navegador = await chromium.launch();
-const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+// Sin service worker: la oficina no es offline-first, y con él de por medio
+// page.route no ve las llamadas a la API (sección 2b).
+const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
 const page = await ctx.newPage();
 const erroresJs = [];
 page.on('pageerror', (e) => erroresJs.push(e.message.slice(0, 160)));
@@ -154,6 +156,38 @@ await page.fill('#clave', sem.clave);
 await page.click('#form-oficina button[type=submit]');
 await page.waitForURL('**/app/supervisor/**', { timeout: 15000 });
 ok(true, 'entra al panel');
+
+titulo('2b. Cierre y Documentos miran el mismo día');
+// El día sembrado está completo y no tiene alertas: para probar que una
+// alerta lleva a su jornada se le agrega una a la respuesta, una sola vez.
+await page.route(/\/api\/v1\/jornadas\?/, async (r) => {
+  const resp = await r.fetch();
+  const j = await resp.json();
+  const d = j.datos ?? j;
+  if (d.jornadas?.[0]) { d.jornadas[0].alertas = ['1 parada sin resolver']; d.jornadas[0].confiable = false; }
+  await r.fulfill({ response: resp, json: j });
+});
+await page.reload();
+await page.waitForSelector('#jornadas .jornada', { timeout: 10000 });
+ok(await page.isVisible('#filtro-dia'), 'el cierre muestra el selector de día');
+const irA = page.locator('button[data-ir-jornada]').first();
+ok(await irA.count() === 1, "la jornada con alertas ofrece ir a sus paradas");
+if (await irA.count()) {
+  // Una alerta lleva a las paradas de su jornada, en el mismo día.
+  const idJ = await irA.getAttribute('data-ir-jornada');
+  await irA.click();
+  await page.waitForSelector('#trb-j-' + idJ + '[data-destacada]', { timeout: 10000 });
+  ok(await page.evaluate(() => document.activeElement?.classList.contains('jornada-titulo')),
+     'la alerta abre Documentos en su jornada, destacada y con el foco en ella');
+} else {
+  await page.click('.pestana[data-vista="trabajos"]');
+}
+ok(await page.isVisible('#filtro-dia') && await page.locator('input[type=date]:visible').count() === 1,
+   'Documentos usa el mismo selector de día, no uno propio');
+await page.click('.pestana[data-vista="clientes"]');
+ok(await page.isHidden('#filtro-dia'), 'y en las pestañas que no son del día, el selector no aparece');
+
+await page.unrouteAll();
 
 titulo('3. Documentos: verificar lo que el campo dio por hecho');
 await page.click('.pestana[data-vista="trabajos"]');

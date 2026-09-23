@@ -19,27 +19,39 @@ import AppLayout from '@layouts/AppLayout.astro';
 ---
 
 <AppLayout title="Panel de operaciones">
-  <nav class="pestanas" id="pestanas">
-    <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
-    <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
-    <button type="button" class="pestana" data-vista="trabajos" aria-pressed="false">Documentos</button>
-    <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
-    <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
-    <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
-    <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
+  <!-- Dos grupos: lo que se mira todos los días, en el orden en que se hace
+       (cerrar el día, emitir sus documentos, mirar la flota y los desvíos), y
+       lo que se abre de vez en cuando. Siete pestañas iguales en fila no
+       decían cuál es el trabajo y cuál la trastienda. -->
+  <nav class="pestanas" id="pestanas" aria-label="Secciones del panel">
+    <div class="pestanas-grupo" role="group" aria-label="Todos los días">
+      <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
+      <button type="button" class="pestana" data-vista="trabajos" aria-pressed="false">Documentos</button>
+      <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
+      <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
+    </div>
+    <div class="pestanas-grupo pestanas-grupo--ocasional" role="group" aria-label="De vez en cuando">
+      <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
+      <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
+      <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
+    </div>
   </nav>
+
+  <!-- Una sola fecha para el cierre y los documentos: son el mismo día visto
+       de dos lados. Con una fecha por pestaña, se cerraba el martes y se
+       emitían los remitos del lunes sin notarlo. -->
+  <div class="app-tarjeta tarjeta-filtro" id="filtro-dia">
+    <div class="filtro-fecha">
+      <div class="app-campo">
+        <label for="fecha">Día</label>
+        <input id="fecha" type="date" />
+      </div>
+      <button class="app-btn" id="btn-hoy" type="button">Hoy</button>
+    </div>
+  </div>
 
   <!-- Cierre del día -->
   <section data-panel="jornadas">
-    <div class="app-tarjeta tarjeta-filtro">
-      <div class="filtro-fecha">
-        <div class="app-campo">
-          <label for="fecha">Fecha</label>
-          <input id="fecha" type="date" />
-        </div>
-        <button class="app-btn" id="btn-hoy" type="button">Hoy</button>
-      </div>
-    </div>
     <div id="jornadas"><p class="app-nota">Cargando…</p></div>
   </section>
 
@@ -53,16 +65,9 @@ import AppLayout from '@layouts/AppLayout.astro';
        cliente firma. Todo movimiento pasa por el servidor, que es el que
        sabe qué caminos existen: la pantalla sólo ofrece los que él dice. -->
   <section data-panel="trabajos" hidden>
-    <div class="app-tarjeta tarjeta-filtro">
-      <div class="filtro-fecha">
-        <div class="app-campo">
-          <label for="trb-fecha">Fecha</label>
-          <input id="trb-fecha" type="date" />
-        </div>
-        <button class="app-btn" id="trb-ver" type="button">Ver</button>
-        <button class="app-btn app-btn--principal" id="trb-verificar-todas" type="button" disabled>Verificar las hechas</button>
-      </div>
+    <div class="app-tarjeta tarjeta-filtro trb-cabeza">
       <p class="app-nota" id="trb-resumen"></p>
+      <button class="app-btn app-btn--principal" id="trb-verificar-todas" type="button" disabled>Verificar las hechas</button>
     </div>
     <div id="trabajos"><p class="app-nota">Cargando…</p></div>
   </section>
@@ -135,7 +140,11 @@ import AppLayout from '@layouts/AppLayout.astro';
 </AppLayout>
 
 <style is:global>
-  .pestanas { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .pestanas { display: flex; gap: 8px 24px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
+  .pestanas-grupo { display: flex; gap: 8px; flex-wrap: wrap; }
+  /* Lo ocasional se corre a la derecha y pesa menos: sin borde de control. */
+  .pestanas-grupo--ocasional { margin-left: auto; }
+  .pestanas-grupo--ocasional .pestana:not([aria-pressed="true"]) { border-color: transparent; background: none; }
   .pestana {
     min-height: 44px; padding: 10px 18px; border-radius: 99px;
     border: 2px solid var(--app-linea); background: var(--app-sup-1); color: var(--app-texto-suave);
@@ -147,6 +156,11 @@ import AppLayout from '@layouts/AppLayout.astro';
   .filtro-fecha { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
   .filtro-fecha .app-campo { margin: 0; }
   .filtro-fecha .app-btn { min-width: 110px; }
+  .trb-cabeza { display: flex; gap: 12px 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .trb-cabeza .app-btn { width: auto; }
+  .jornada-ir { width: auto; margin-top: 10px; min-height: 44px; font-size: 14.5px; }
+  /* La jornada a la que se llegó desde una alerta del cierre. */
+  .jornada[data-destacada] { border-color: var(--app-aviso-borde); box-shadow: 0 0 0 1px var(--app-aviso-borde); }
 
   /* Estado de una jornada: verde si es confiable, ámbar si le falta algo.
      Nunca verde con pendientes: eso haría que alguien la archive como cerrada. */
