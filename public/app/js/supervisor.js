@@ -751,10 +751,208 @@ async function accionCliente(b) {
   }
 }
 
+
+// ------------------------------------------------------------------
+// Tarifas (F3.2)
+//
+// Una tarifa no se edita: se cierra con la fecha en que deja de valer y se
+// carga otra. Así lo que ya se facturó con un precio sigue explicándose con
+// ese precio. La pantalla no ofrece "editar" porque el servidor no lo acepta.
+// ------------------------------------------------------------------
+let tarifasDatos = null;
+// El que se preselecciona: nueve de cada diez visitas son de limpieza.
+const SERVICIO_HABITUAL = 'limpieza';
+
+async function cargarTarifas() {
+  $('tarifas').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    tarifasDatos = await api.pedir('/tarifas');
+    marcarConexion(true, 'conectado');
+    pintarTarifas();
+  } catch (e) {
+    error('tarifas', e);
+  }
+}
+
+const opcion = (v, t, sel) => '<option value="' + esc(v) + '"' + (String(sel) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
+
+function estadoTarifa(t, hoy) {
+  if (t.vigente_desde > hoy) return '<span class="sello sello--gris">desde el ' + esc(fechaCorta(t.vigente_desde)) + '</span>';
+  if (t.vigente_hasta && t.vigente_hasta < hoy) return '<span class="sello sello--gris">cerrada</span>';
+  return '<span class="sello sello--ok">vale hoy</span>';
+}
+
+const fechaCorta = (iso) => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : '';
+
+function pintarTarifas() {
+  const d = tarifasDatos;
+  const hoy = fechaArt();
+  const filtro = $('tar-cliente')?.value ?? '';
+
+  // El cotizador va arriba: la pregunta de todos los días es "¿cuánto le
+  // cobramos a este cliente por esto?", no "¿qué tarifas hay?".
+  const cotizador =
+    '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Cotizar</p>' +
+    '<form class="cli-form" id="tar-cot">' +
+      '<div class="app-campo"><label for="cot-cliente">Cliente</label><select id="cot-cliente">' +
+        opcion('', 'Sin cliente (lista general)', '') + d.clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="cot-servicio">Servicio</label><select id="cot-servicio">' +
+        d.servicios.map((s) => opcion(s.codigo, s.nombre, SERVICIO_HABITUAL)).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="cot-fecha">Fecha del servicio</label><input id="cot-fecha" type="date" value="' + hoy + '" /></div>' +
+      '<div class="app-campo"><label for="cot-cantidad">Cantidad</label><input id="cot-cantidad" type="number" min="0" step="1" value="1" /></div>' +
+      '<div class="app-campo"><label for="cot-km">Km adicionales</label><input id="cot-km" inputmode="decimal" value="0" /></div>' +
+      '<div class="app-campo"><label for="cot-horas">Horas de espera</label><input id="cot-horas" inputmode="decimal" value="0" /></div>' +
+    '</form>' +
+    '<div class="cli-acciones"><button class="app-btn" type="button" data-tar="cotizar">Calcular</button></div>' +
+    '<div id="cot-resultado" role="status" aria-live="polite"></div></div>';
+
+  const filas = d.tarifas.filter((t) => filtro === '' || (filtro === 'general' ? t.cliente_id === null : String(t.cliente_id) === filtro));
+  const abierta = (t) => !t.vigente_hasta || t.vigente_hasta >= hoy;
+
+  const lista =
+    '<div class="app-tarjeta">' +
+    '<div class="tar-cabeza"><div class="app-campo"><label for="tar-cliente">Mostrar</label><select id="tar-cliente">' +
+      opcion('', 'Todas', filtro) + opcion('general', 'Solo la lista general', filtro) +
+      d.clientes.filter((c) => d.tarifas.some((t) => t.cliente_id === c.id)).map((c) => opcion(c.id, c.nombre, filtro)).join('') +
+    '</select></div>' +
+    (soyAdmin ? '<button class="app-btn app-btn--principal" type="button" data-tar="nueva">Cargar una tarifa</button>' : '') +
+    '</div>' +
+    (filas.length
+      ? '<div class="tabla-envoltorio"><table class="tabla">' +
+        '<thead><tr><th>Para</th><th>Servicio</th><th class="num">Por unidad</th><th class="num">Mínimo</th>' +
+        '<th class="num">Km</th><th class="num">Hora</th><th>Vigencia</th><th></th></tr></thead><tbody>' +
+        filas.map((t) => '<tr data-tarifa="' + t.id + '">' +
+          '<td><b>' + esc(t.cliente ?? 'Lista general') + '</b>' + (t.nota ? '<div class="cli-falta">' + esc(t.nota) + '</div>' : '') + '</td>' +
+          '<td>' + esc(t.servicio) + '</td>' +
+          '<td class="num">' + fmt.pesos(t.precio_unitario_cent) + '</td>' +
+          '<td class="num">' + (t.minimo_cent ? fmt.pesos(t.minimo_cent) : '—') + '</td>' +
+          '<td class="num">' + (t.adicional_km_cent ? fmt.pesos(t.adicional_km_cent) : '—') + '</td>' +
+          '<td class="num">' + (t.adicional_hora_cent ? fmt.pesos(t.adicional_hora_cent) : '—') + '</td>' +
+          '<td class="trabajo-doc">' + fechaCorta(t.vigente_desde) + ' → ' + (t.vigente_hasta ? fechaCorta(t.vigente_hasta) : 'sin fin') +
+            '<div>' + estadoTarifa(t, hoy) + '</div></td>' +
+          '<td>' + (soyAdmin && !t.vigente_hasta && abierta(t)
+            ? '<button class="app-btn" type="button" data-tar="cerrar" data-id="' + t.id + '">Cerrar</button>' : '') + '</td>' +
+        '</tr>').join('') + '</tbody></table></div>'
+      : '<p class="app-nota">No hay tarifas cargadas' + (filtro ? ' para ese filtro' : '') + '. Sin tarifa vigente no se puede facturar.</p>') +
+    '</div>';
+
+  $('tarifas').innerHTML = cotizador + lista;
+  $('tar-cliente').addEventListener('change', pintarTarifas);
+}
+
+function panelTarifa(html) {
+  $('tar-panel').innerHTML = html ? '<div class="app-tarjeta tarjeta-filtro">' + html + '</div>' : '';
+  if (html) {
+    $('tar-panel').scrollIntoView({ block: 'start' });
+    $('tar-panel').querySelector('input, select')?.focus({ preventScroll: true });
+  }
+}
+
+function formTarifa() {
+  const d = tarifasDatos;
+  panelTarifa('<p class="app-titulo">Cargar una tarifa</p>' +
+    '<p class="app-nota">Los importes en pesos, con coma para los centavos: 12.500,50. Una tarifa cargada no se edita; si cambia el precio, se cierra y se carga otra.</p>' +
+    '<form class="cli-form" id="tar-form">' +
+      '<div class="app-campo"><label for="tar-f-cliente">Para</label><select id="tar-f-cliente">' +
+        opcion('', 'Lista general (todos los clientes sin tarifa propia)', '') + d.clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="tar-f-servicio">Servicio</label><select id="tar-f-servicio">' +
+        d.servicios.map((s) => opcion(s.codigo, s.nombre + ' (por ' + s.unidad + ')', SERVICIO_HABITUAL)).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="tar-f-unit">Precio por unidad</label><input id="tar-f-unit" inputmode="decimal" placeholder="15.000,00" /></div>' +
+      '<div class="app-campo"><label for="tar-f-min">Mínimo por visita <span class="conf-opcional">(opcional)</span></label><input id="tar-f-min" inputmode="decimal" /></div>' +
+      '<div class="app-campo"><label for="tar-f-km">Por km adicional <span class="conf-opcional">(opcional)</span></label><input id="tar-f-km" inputmode="decimal" /></div>' +
+      '<div class="app-campo"><label for="tar-f-hora">Por hora de espera <span class="conf-opcional">(opcional)</span></label><input id="tar-f-hora" inputmode="decimal" /></div>' +
+      '<div class="app-campo"><label for="tar-f-desde">Vale desde</label><input id="tar-f-desde" type="date" value="' + fechaArt() + '" /></div>' +
+      '<div class="app-campo"><label for="tar-f-hasta">Hasta <span class="conf-opcional">(vacío = sin fin)</span></label><input id="tar-f-hasta" type="date" /></div>' +
+      '<div class="app-campo"><label for="tar-f-nota">Nota <span class="conf-opcional">(opcional)</span></label><input id="tar-f-nota" maxlength="255" placeholder="Contrato 2026, orden de compra…" /></div>' +
+    '</form><p class="trabajo-error" id="tar-error" role="alert" hidden></p>' +
+    '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-tar="guardar">Guardar tarifa</button>' +
+    '<button class="app-btn" type="button" data-tar="cancelar">Cancelar</button></div>');
+}
+
+function errorTarifa(texto) {
+  const p = $('tar-error');
+  if (!p) return;
+  p.textContent = texto;
+  p.hidden = false;
+}
+
+async function accionTarifa(b) {
+  const a = b.dataset.tar;
+  if (a === 'nueva') { formTarifa(); return; }
+  if (a === 'cancelar') { panelTarifa(''); return; }
+  if (a === 'cerrar') {
+    const t = tarifasDatos.tarifas.find((x) => x.id === Number(b.dataset.id));
+    panelTarifa('<p class="app-titulo">Cerrar la tarifa de ' + esc(t.cliente ?? 'la lista general') + ' · ' + esc(t.servicio) + '</p>' +
+      '<p class="app-nota">Vale hasta el día que elijas, inclusive. Después no se reabre: si hace falta, se carga otra.</p>' +
+      '<form class="cli-form"><div class="app-campo"><label for="tar-c-hasta">Último día en que vale</label>' +
+      '<input id="tar-c-hasta" type="date" min="' + t.vigente_desde + '" value="' + fechaArt() + '" /></div></form>' +
+      '<p class="trabajo-error" id="tar-error" role="alert" hidden></p>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-tar="confirmar-cierre" data-id="' + t.id + '">Cerrar la tarifa</button>' +
+      '<button class="app-btn" type="button" data-tar="cancelar">Cancelar</button></div>');
+    return;
+  }
+
+  if (a === 'cotizar') {
+    const cliente = $('cot-cliente').value;
+    const q = new URLSearchParams({ servicio: $('cot-servicio').value, fecha: $('cot-fecha').value,
+      cantidad: $('cot-cantidad').value || '0',
+      km: String($('cot-km').value || '0').replace(',', '.'), horas: String($('cot-horas').value || '0').replace(',', '.') });
+    if (cliente) q.set('cliente_id', cliente);
+    const r = $('cot-resultado');
+    try {
+      const c = await api.pedir('/tarifa/cotizar?' + q.toString());
+      r.innerHTML = '<table class="tabla tar-cot-tabla"><tbody>' +
+        '<tr><td>' + (c.minimo_aplicado ? 'Mínimo por visita' : 'Servicio (' + esc($('cot-cantidad').value) + ' × ' + fmt.pesos(c.unitario_cent) + ')') +
+          '</td><td class="num">' + fmt.pesos(c.base_cent) + '</td></tr>' +
+        (c.km_cent ? '<tr><td>Km adicionales</td><td class="num">' + fmt.pesos(c.km_cent) + '</td></tr>' : '') +
+        (c.horas_cent ? '<tr><td>Horas de espera</td><td class="num">' + fmt.pesos(c.horas_cent) + '</td></tr>' : '') +
+        '<tr class="tar-total"><td>Subtotal sin IVA</td><td class="num">' + fmt.pesos(c.subtotal_cent) + '</td></tr>' +
+        '</tbody></table><p class="app-nota">' +
+        (c.origen === 'propia' ? 'Con la tarifa propia del cliente.' : 'Con la lista general: el cliente no tiene tarifa propia para ese día.') + '</p>';
+    } catch (e) {
+      r.innerHTML = '<p class="trabajo-error">' + esc(e?.message || 'No se pudo calcular.') + '</p>';
+    }
+    return;
+  }
+
+  b.disabled = true;
+  try {
+    if (a === 'guardar') {
+      const importes = { precio_unitario_cent: 'tar-f-unit', minimo_cent: 'tar-f-min', adicional_km_cent: 'tar-f-km', adicional_hora_cent: 'tar-f-hora' };
+      const cuerpo = {};
+      for (const [k, id] of Object.entries(importes)) {
+        const txt = $(id).value.trim();
+        if (txt === '' && k !== 'precio_unitario_cent') continue;
+        const c = fmt.centavos(txt);
+        if (c === null) {
+          b.disabled = false;
+          errorTarifa('«' + (txt || 'vacío') + '» no es un importe. Escribilo como 12.500,50.');
+          $(id).focus();
+          return;
+        }
+        cuerpo[k] = c;
+      }
+      if ($('tar-f-cliente').value) cuerpo.cliente_id = Number($('tar-f-cliente').value);
+      cuerpo.servicio_codigo = $('tar-f-servicio').value;
+      cuerpo.vigente_desde = $('tar-f-desde').value;
+      if ($('tar-f-hasta').value) cuerpo.vigente_hasta = $('tar-f-hasta').value;
+      if ($('tar-f-nota').value.trim()) cuerpo.nota = $('tar-f-nota').value.trim();
+      await api.pedir('/tarifa', { metodo: 'POST', cuerpo });
+    } else if (a === 'confirmar-cierre') {
+      await api.pedir('/tarifa/cerrar', { metodo: 'POST', cuerpo: { id: Number(b.dataset.id), hasta: $('tar-c-hasta').value } });
+    }
+    panelTarifa('');
+    await cargarTarifas();
+  } catch (e) {
+    b.disabled = false;
+    errorTarifa(e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.'));
+  }
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
-  clientes: cargarClientes,
+  clientes: cargarClientes, tarifas: cargarTarifas,
 };
 const yaCargado = new Set();
 
@@ -831,6 +1029,12 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  for (const id of ['tarifas', 'tar-panel']) {
+    $(id).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-tar]');
+      if (b) accionTarifa(b);
+    });
+  }
   for (const id of ['clientes', 'cli-panel']) {
     $(id).addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-cli]');

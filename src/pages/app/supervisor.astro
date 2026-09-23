@@ -32,6 +32,7 @@ import AppLayout from '@layouts/AppLayout.astro';
     </div>
     <div class="pestanas-grupo pestanas-grupo--ocasional" role="group" aria-label="De vez en cuando">
       <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
+      <button type="button" class="pestana" data-vista="tarifas" aria-pressed="false">Tarifas</button>
       <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
       <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
     </div>
@@ -131,6 +132,14 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="clientes"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Tarifas (F3.2): el precio de cada servicio, con su vigencia. Se
+       consulta y se cotiza con rol de coordinación; cargar y cerrar es de
+       administración. -->
+  <section data-panel="tarifas" hidden>
+    <div id="tar-panel"></div>
+    <div id="tarifas"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
     <div class="app-tarjeta tarjeta-filtro">
@@ -216,6 +225,11 @@ import AppLayout from '@layouts/AppLayout.astro';
   .cli-form .app-campo { margin: 0; }
   .cli-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .cli-falta { font-size: 13px; color: var(--app-txt-2); }
+  .tar-cabeza { display: flex; gap: 12px 20px; align-items: end; justify-content: space-between; flex-wrap: wrap; margin-bottom: 12px; }
+  .tar-cabeza .app-campo { margin: 0; min-width: 240px; }
+  .tar-cabeza .app-btn { width: auto; }
+  .tar-cot-tabla { min-width: 0; max-width: 480px; margin-top: 14px; }
+  .tar-total td { font-weight: 700; border-bottom: 0; }
   .cli-lista { margin: 8px 0 0; padding-left: 18px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }

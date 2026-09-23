@@ -40,3 +40,29 @@ export function plural(n, uno, varios) {
  * Las coordenadas NO pasan por aca a proposito: se copian, se pegan en un
  * mapa y viajan en una URL. Una latitud con coma se rompe en el camino.
  */
+
+/**
+ * Pesos argentinos para leer: 1250050 (centavos) -> "$ 12.500,50".
+ * Los importes viajan SIEMPRE en centavos enteros; esto es solo para mostrar.
+ */
+export function pesos(cent) {
+  const n = Number(cent) || 0;
+  const signo = n < 0 ? '-' : '';
+  const a = Math.abs(n);
+  return signo + '$ ' + _entero.format(Math.floor(a / 100)) + ',' + String(a % 100).padStart(2, '0');
+}
+
+/**
+ * Lo que alguien escribe como precio, a centavos enteros. Sin pasar por un
+ * float: "0,1 + 0,2" no puede terminar en una factura como 0,30000000000000004.
+ *
+ * Castellano de Argentina: el punto separa miles y la coma los decimales.
+ * "12.500,50", "$ 12500,5" y "12500" valen; "12,505" (tres decimales) no.
+ * Devuelve null si no es un importe.
+ */
+export function centavos(texto) {
+  const s = String(texto ?? '').replace(/\$/g, '').replace(/\s/g, '');
+  const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(s);
+  if (!m) return null;
+  return Number(m[1].replace(/\./g, '')) * 100 + Number((m[2] ?? '0').padEnd(2, '0'));
+}

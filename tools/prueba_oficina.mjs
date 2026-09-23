@@ -376,6 +376,51 @@ await adm.screenshot({ path: path.join(SALIDA, 'oficina-clientes-1280.png'), ful
 await adm.click('button[data-cli="deshacer"]');
 await adm.waitForFunction(() => !document.querySelector('button[data-cli="deshacer"]'), null, { timeout: 8000 });
 ok(true, 'y se deshace desde la misma pantalla');
+
+titulo('6b. Tarifas (F3.2)');
+await adm.click('.pestana[data-vista="tarifas"]');
+await adm.waitForSelector('button[data-tar="nueva"]', { timeout: 10000 });
+ok(/Sin tarifa vigente no se puede facturar/.test(await adm.innerText('#tarifas')), 'sin tarifas, lo dice y dice por qué importa');
+await adm.click('button[data-tar="nueva"]');
+await adm.fill('#tar-f-unit', '12,505');
+await adm.click('button[data-tar="guardar"]');
+await adm.waitForSelector('#tar-error:not([hidden])', { timeout: 5000 });
+ok(/no es un importe/.test(await adm.textContent('#tar-error')), 'un importe con tres decimales se rechaza antes de mandarlo');
+await adm.fill('#tar-f-unit', '15.000');
+await adm.fill('#tar-f-min', '30.000,00');
+await adm.fill('#tar-f-nota', 'Lista general de prueba');
+await adm.click('button[data-tar="guardar"]');
+await adm.waitForSelector('#tarifas tr[data-tarifa]', { timeout: 8000 });
+const filaTar = await adm.innerText('#tarifas tr[data-tarifa]');
+ok(/\$ 15\.000,00/.test(filaTar) && /\$ 30\.000,00/.test(filaTar) && /vale hoy/.test(filaTar),
+   'se carga la lista general y se lee en pesos, con su vigencia', filaTar.replace(/\s+/g, ' ').slice(0, 90));
+
+await adm.selectOption('#cot-cliente', { label: 'Rotar SAS' });
+await adm.fill('#cot-cantidad', '1');
+await adm.click('button[data-tar="cotizar"]');
+await adm.waitForFunction(() => /Subtotal/.test(document.getElementById('cot-resultado')?.innerText ?? ''), null, { timeout: 8000 });
+const cot = await adm.innerText('#cot-resultado');
+ok(/Mínimo por visita/.test(cot) && /\$ 30\.000,00/.test(cot) && /lista general/.test(cot),
+   'la cotización de 1 baño cobra el mínimo y dice de qué lista sale', cot.replace(/\s+/g, ' ').slice(0, 90));
+
+await adm.click('button[data-tar="nueva"]');
+await adm.fill('#tar-f-unit', '16.000');
+await adm.click('button[data-tar="guardar"]');
+await adm.waitForSelector('#tar-error:not([hidden])', { timeout: 5000 });
+ok(/Ya hay una tarifa/.test(await adm.textContent('#tar-error')), 'una superpuesta se rechaza con el motivo a la vista');
+await adm.click('button[data-tar="cancelar"]');
+
+await adm.click('button[data-tar="cerrar"]');
+await adm.waitForSelector('button[data-tar="confirmar-cierre"]', { timeout: 5000 });
+await adm.click('button[data-tar="confirmar-cierre"]');
+await adm.waitForFunction(() => document.querySelector('#tarifas tr[data-tarifa]') && !document.querySelector('button[data-tar="cerrar"]'), null, { timeout: 8000 });
+ok(/→ \d\d\/\d\d\/\d{4}/.test(await adm.innerText('#tarifas tr[data-tarifa]')), 'se cierra con fecha, y cerrada ya no ofrece cerrarse de nuevo');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-tarifas-1280.png'), fullPage: true });
+
+await page.click('.pestana[data-vista="tarifas"]');
+await page.waitForSelector('#tarifas tr[data-tarifa]', { timeout: 10000 });
+ok(await page.locator('button[data-tar="nueva"], button[data-tar="cerrar"]').count() === 0,
+   'la coordinación ve y cotiza, pero no carga ni cierra precios');
 await ctxAdm.close();
 
 titulo('7. En un teléfono');
