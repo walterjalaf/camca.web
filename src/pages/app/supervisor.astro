@@ -26,6 +26,7 @@ import AppLayout from '@layouts/AppLayout.astro';
     <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
     <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
     <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
+    <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
   </nav>
 
   <!-- Cierre del día -->
@@ -116,6 +117,14 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="auditoria"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Clientes (F3.1): los datos para poder facturarle a cada uno, y la
+       fusión de duplicados. La fusión SIEMPRE se mira antes de confirmarse,
+       y se puede deshacer. -->
+  <section data-panel="clientes" hidden>
+    <div id="cli-panel"></div>
+    <div id="clientes"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
     <div class="app-tarjeta tarjeta-filtro">
@@ -185,6 +194,12 @@ import AppLayout from '@layouts/AppLayout.astro';
   .aud-mas { margin-top: 12px; }
   .aud-problemas { margin: 8px 0 0; padding-left: 18px; }
   .aud-problemas li { margin-bottom: 4px; }
+
+  .cli-form { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); margin-top: 12px; }
+  .cli-form .app-campo { margin: 0; }
+  .cli-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
+  .cli-falta { font-size: 13px; color: var(--app-txt-2); }
+  .cli-lista { margin: 8px 0 0; padding-left: 18px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }

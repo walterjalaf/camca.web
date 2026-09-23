@@ -139,7 +139,11 @@ const page = await ctx.newPage();
 const erroresJs = [];
 page.on('pageerror', (e) => erroresJs.push(e.message.slice(0, 160)));
 page.on('dialog', async (d) => { erroresJs.push('DIÁLOGO NATIVO: ' + d.message()); await d.dismiss(); });
-page.on('console', (m) => { if (m.type() === 'error') erroresJs.push('console: ' + m.text().slice(0, 160)); });
+// Un 4xx que la prueba provoca a propósito (un CUIT inválido, una fusión sin
+// motivo) Chrome lo anota como error de consola: eso no es un error de la app.
+page.on('console', (m) => {
+  if (m.type() === 'error' && !/status of 4\d\d/.test(m.text())) erroresJs.push('console: ' + m.text().slice(0, 160));
+});
 
 titulo('2. La oficina entra con email y contraseña');
 await page.goto(URL_BASE + '/app/', { waitUntil: 'load' });
@@ -283,7 +287,56 @@ if (sem.firma) {
   console.log('  (sin sodium en este PHP: la certificación no se puede probar acá)');
 }
 
-titulo('6. En un teléfono');
+titulo('6. Clientes (F3.1)');
+await page.click('.pestana[data-vista="clientes"]');
+await page.waitForSelector('#clientes table', { timeout: 10000 });
+ok(await page.locator('#clientes tbody tr').count() >= 40, 'lista los clientes, con lo que le falta a cada uno para facturarle');
+ok(await page.locator('button[data-cli="previa"]').count() === 0, 'la coordinación del día no ve la fusión: es de administración');
+const filaNaveda = page.locator('#clientes tbody tr', { hasText: 'Dario Naveda' });
+await filaNaveda.locator('button[data-cli="editar"]').click();
+await page.fill('#cli-cuit', '20-12345678-0');
+await page.click('button[data-cli="guardar"]');
+await page.waitForSelector('#cli-error:not([hidden])', { timeout: 5000 });
+ok(/verificador/.test(await page.textContent('#cli-error')), 'un CUIT inválido se dice en la pantalla', await page.textContent('#cli-error'));
+await page.fill('#cli-cuit', '20-12345678-6');
+await page.fill('#cli-razon', 'Darío Naveda');
+await page.selectOption('#cli-iva', 'monotributo');
+await page.click('button[data-cli="guardar"]');
+await page.waitForFunction(() => /20-12345678-6/.test(document.querySelector('#clientes')?.innerText ?? ''), null, { timeout: 8000 });
+ok(!/Falta/.test(await page.locator('#clientes tbody tr', { hasText: 'Dario Naveda' }).innerText()),
+   'con CUIT, razón social e IVA, deja de faltarle algo');
+
+// Administración: revisar, confirmar y deshacer una fusión desde la pantalla.
+const ctxAdm = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+const adm = await ctxAdm.newPage();
+adm.on('pageerror', (e) => erroresJs.push('admin: ' + e.message));
+await adm.goto(URL_BASE + '/app/', { waitUntil: 'load' });
+await adm.waitForSelector('#btn-modo', { state: 'visible', timeout: 10000 });
+if (await adm.isHidden('#pantalla-oficina')) await adm.click('#btn-modo');
+await adm.fill('#email', sem.admin);
+await adm.fill('#clave', sem.clave);
+await adm.click('#form-oficina button[type=submit]');
+await adm.waitForURL('**/app/supervisor/**', { timeout: 15000 });
+await adm.click('.pestana[data-vista="clientes"]');
+await adm.waitForSelector('button[data-cli="previa"]', { timeout: 10000 });
+await adm.locator('li', { hasText: '«Terusi» y «Terusi Costanera»' }).locator('button').click();
+await adm.waitForSelector('button[data-cli="fusionar"]', { timeout: 8000 });
+ok(/Pasan \d+ sitios? de «Terusi»/.test(await adm.innerText('#cli-panel')), 'la previsualización dice qué se mueve antes de moverlo');
+await adm.click('button[data-cli="fusionar"]');
+await adm.waitForSelector('#cli-error:not([hidden])', { timeout: 5000 });
+ok(/por qué/.test(await adm.textContent('#cli-error')), 'sin motivo no se confirma');
+await adm.fill('#cli-motivo', 'Es la misma empresa');
+await adm.click('button[data-cli="fusionar"]');
+await adm.waitForSelector('button[data-cli="deshacer"]', { timeout: 8000 });
+const activos = await adm.$$eval('#clientes tbody tr td:first-child b', (bs) => bs.map((b) => b.textContent.trim()));
+ok(!activos.includes('Terusi') && activos.includes('Terusi Costanera'), '«Terusi» ya no aparece como cliente activo');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-clientes-1280.png'), fullPage: true });
+await adm.click('button[data-cli="deshacer"]');
+await adm.waitForFunction(() => !document.querySelector('button[data-cli="deshacer"]'), null, { timeout: 8000 });
+ok(true, 'y se deshace desde la misma pantalla');
+await ctxAdm.close();
+
+titulo('7. En un teléfono');
 await page.setViewportSize({ width: 390, height: 844 });
 await esperar(300);
 const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -292,7 +345,7 @@ await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-390.png'), f
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-1280.png'), fullPage: true });
 
-titulo('7. Nada se rompió por el camino');
+titulo('8. Nada se rompió por el camino');
 ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos', erroresJs.slice(0, 3).join(' | '));
 const log = logServidor.join('');
 const e500 = (log.match(/\[500\]/g) ?? []).length;

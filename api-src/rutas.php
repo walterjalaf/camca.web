@@ -68,6 +68,14 @@ return [
     'GET /auditoria'       => ['handler' => 'auditoria', 'roles' => [Policy::SUPERVISOR],
                                'limite' => ['usuario' => [120, 3600]]],
 
+    // --- Maestro de clientes (F3.1) ---
+    'GET /clientes'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    'POST /cliente'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    // Fusionar y deshacer cambian a quién se le factura cada sitio: es de
+    // administración, no de la coordinación del día.
+    'POST /clientes/fusion'          => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
+    'POST /clientes/fusion/deshacer' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

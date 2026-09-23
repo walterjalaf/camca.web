@@ -572,9 +572,137 @@ async function verificarCadenas() {
   }
 }
 
+// ------------------------------------------------------------------
+// Clientes (F3.1)
+// ------------------------------------------------------------------
+const IVA = {
+  responsable_inscripto: 'Responsable inscripto', monotributo: 'Monotributo',
+  exento: 'Exento', consumidor_final: 'Consumidor final',
+};
+let clientesDatos = null;
+let soyAdmin = false;
+
+async function cargarClientes() {
+  $('clientes').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    clientesDatos = await api.pedir('/clientes');
+    marcarConexion(true, 'conectado');
+    pintarClientes();
+  } catch (e) {
+    error('clientes', e);
+  }
+}
+
+function pintarClientes() {
+  const d = clientesDatos;
+  const activos = d.clientes.filter((c) => c.activo);
+  const listos = activos.filter((c) => !c.falta.length).length;
+
+  const sugerencias = d.sugerencias.length && soyAdmin
+    ? '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Posibles duplicados</p>' +
+      '<p class="app-nota">El sistema sólo sugiere. Antes de fusionar se muestra qué se mueve, y se puede deshacer.</p>' +
+      '<ul class="alertas">' + d.sugerencias.map((s) =>
+        '<li>«' + esc(s.origen.nombre) + '» y «' + esc(s.destino.nombre) + '» (' + esc(s.razon) + ') ' +
+        '<button class="app-btn" type="button" data-cli="previa" data-origen="' + s.origen.id + '" data-destino="' + s.destino.id + '">Revisar</button></li>'
+      ).join('') + '</ul></div>'
+    : '';
+
+  const fusiones = d.fusiones.filter((f) => !f.deshecha_utc).length && soyAdmin
+    ? '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Fusiones hechas</p><ul class="alertas">' +
+      d.fusiones.filter((f) => !f.deshecha_utc).map((f) =>
+        '<li>«' + esc(f.origen) + '» en «' + esc(f.destino) + '» · ' + esc(f.motivo) + ' ' +
+        '<button class="app-btn" type="button" data-cli="deshacer" data-fusion="' + f.id + '">Deshacer</button></li>').join('') +
+      '</ul></div>'
+    : '';
+
+  $('clientes').innerHTML = sugerencias + fusiones +
+    '<div class="app-tarjeta"><p class="app-nota">' + listos + ' de ' + activos.length +
+    ' clientes tienen todo para facturarles.</p><div class="tabla-envoltorio"><table class="tabla">' +
+    '<thead><tr><th>Cliente</th><th>Razón social</th><th>CUIT</th><th>IVA</th><th class="num">Sitios</th><th></th></tr></thead><tbody>' +
+    activos.map((c) => '<tr><td><b>' + esc(c.nombre) + '</b>' +
+      (c.falta.length ? '<div class="cli-falta">Falta: ' + esc(c.falta.join(', ')) + '</div>' : '') + '</td>' +
+      '<td>' + esc(c.razon_social || '—') + '</td><td class="trabajo-doc">' + esc(c.cuit || '—') + '</td>' +
+      '<td>' + esc(IVA[c.condicion_iva] || '—') + '</td><td class="num">' + c.sitios + '</td>' +
+      '<td><button class="app-btn" type="button" data-cli="editar" data-id="' + c.id + '">Editar</button></td></tr>').join('') +
+    '</tbody></table></div></div>';
+}
+
+function panelCliente(html) {
+  $('cli-panel').innerHTML = html ? '<div class="app-tarjeta tarjeta-filtro">' + html + '</div>' : '';
+  if (html) $('cli-panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function formCliente(c) {
+  const opt = (v, t, sel) => '<option value="' + v + '"' + (sel === v ? ' selected' : '') + '>' + t + '</option>';
+  panelCliente('<p class="app-titulo">' + esc(c.nombre) + '</p>' +
+    '<form class="cli-form" id="cli-form">' +
+      '<div class="app-campo"><label for="cli-razon">Razón social</label><input id="cli-razon" value="' + esc(c.razon_social || '') + '" /></div>' +
+      '<div class="app-campo"><label for="cli-cuit">CUIT</label><input id="cli-cuit" inputmode="numeric" placeholder="30-12345678-9" value="' + esc(c.cuit || '') + '" /></div>' +
+      '<div class="app-campo"><label for="cli-tipo">Tipo</label><select id="cli-tipo">' + opt('', '—', c.tipo || '') +
+        opt('empresa', 'Empresa', c.tipo) + opt('persona', 'Persona', c.tipo) + '</select></div>' +
+      '<div class="app-campo"><label for="cli-iva">Condición frente al IVA</label><select id="cli-iva">' + opt('', '—', c.condicion_iva || '') +
+        Object.entries(IVA).map(([k, t]) => opt(k, t, c.condicion_iva)).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="cli-dom">Domicilio fiscal</label><input id="cli-dom" value="' + esc(c.domicilio_fiscal || '') + '" /></div>' +
+      '<div class="app-campo"><label for="cli-mail">Email de facturación</label><input id="cli-mail" type="email" value="' + esc(c.email_facturacion || '') + '" /></div>' +
+    '</form><p class="trabajo-error" id="cli-error" hidden></p>' +
+    '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cli="guardar" data-id="' + c.id + '">Guardar</button>' +
+    '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>');
+}
+
+function errorCliente(e) {
+  const p = $('cli-error');
+  if (!p) return;
+  p.textContent = e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.');
+  p.hidden = false;
+}
+
+async function accionCliente(b) {
+  const a = b.dataset.cli;
+  if (a === 'cerrar') { panelCliente(''); return; }
+  if (a === 'editar') { formCliente(clientesDatos.clientes.find((c) => c.id === Number(b.dataset.id))); return; }
+  b.disabled = true;
+  try {
+    if (a === 'guardar') {
+      await api.pedir('/cliente', { metodo: 'POST', cuerpo: {
+        id: Number(b.dataset.id), razon_social: $('cli-razon').value, cuit: $('cli-cuit').value,
+        tipo: $('cli-tipo').value, condicion_iva: $('cli-iva').value,
+        domicilio_fiscal: $('cli-dom').value, email_facturacion: $('cli-mail').value,
+      } });
+      panelCliente('');
+      await cargarClientes();
+    } else if (a === 'previa') {
+      const p = await api.pedir('/clientes/fusion', { metodo: 'POST', cuerpo: {
+        origen_id: Number(b.dataset.origen), destino_id: Number(b.dataset.destino) } });
+      panelCliente('<p class="app-titulo">Fusionar «' + esc(p.origen.nombre) + '» en «' + esc(p.destino.nombre) + '»</p>' +
+        '<p class="app-nota">Pasan ' + fmt.plural(p.sitios, 'sitio', 'sitios') + ' de «' + esc(p.origen.nombre) + '» a «' +
+          esc(p.destino.nombre) + '». Los ' + p.documentos_que_no_cambian + ' documentos ya emitidos NO cambian.</p>' +
+        (p.nombres_sitios.length ? '<ul class="cli-lista">' + p.nombres_sitios.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') +
+        (p.aviso_cuit ? '<div class="app-pendientes">' + esc(p.aviso_cuit) + '</div>' : '') +
+        '<div class="app-campo"><label for="cli-motivo">¿Por qué son el mismo cliente?</label><input id="cli-motivo" /></div>' +
+        '<p class="trabajo-error" id="cli-error" hidden></p>' +
+        '<div class="cli-acciones"><button class="app-btn app-btn--peligro" type="button" data-cli="fusionar" data-origen="' + p.origen.id +
+          '" data-destino="' + p.destino.id + '" data-clave="' + esc(p.confirmacion) + '">Confirmar fusión</button>' +
+        '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>');
+    } else if (a === 'fusionar') {
+      await api.pedir('/clientes/fusion', { metodo: 'POST', cuerpo: {
+        origen_id: Number(b.dataset.origen), destino_id: Number(b.dataset.destino),
+        confirmacion: b.dataset.clave, motivo: $('cli-motivo').value } });
+      panelCliente('');
+      await cargarClientes();
+    } else if (a === 'deshacer') {
+      await api.pedir('/clientes/fusion/deshacer', { metodo: 'POST', cuerpo: { fusion_id: Number(b.dataset.fusion) } });
+      await cargarClientes();
+    }
+  } catch (e) {
+    b.disabled = false;
+    if ($('cli-error')) errorCliente(e); else error('clientes', e);
+  }
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
+  clientes: cargarClientes,
 };
 const yaCargado = new Set();
 
@@ -624,6 +752,13 @@ function mostrar(vista) {
   $('aud-ver').addEventListener('click', () => cargarAuditoria(false));
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
+  soyAdmin = u.rol === 'admin';
+  for (const id of ['clientes', 'cli-panel']) {
+    $(id).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-cli]');
+      if (b) accionCliente(b);
+    });
+  }
   // Un solo escuchador para toda la tabla: se repinta entera después de cada
   // acción y los botones se crean de nuevo.
   $('trabajos').addEventListener('click', (ev) => {

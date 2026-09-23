@@ -42,6 +42,7 @@ Db::q("UPDATE parada_ejecucion SET estado = 'no_ejecutada', cantidad_real = NULL
         WHERE id = :p", [':p' => $noHecha]);
 
 Prueba::supervisor('oficina@camca.test');
+Prueba::supervisor('admin@camca.test', 'admin');
 ob_end_clean();
 
 echo json_encode([
@@ -49,6 +50,7 @@ echo json_encode([
     'base'     => $base,
     'fecha'    => $hoy,
     'email'    => 'oficina@camca.test',
+    'admin'    => 'admin@camca.test',
     'clave'    => 'clave-de-prueba-12',
     'paradas'  => $paradas,
     'no_hecha' => $noHecha,

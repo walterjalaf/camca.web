@@ -18,7 +18,7 @@
     "prueba:numeracion": "php tools/prueba_numeracion.php",
     "prueba:conciliacion": "php tools/prueba_conciliacion.php",
     "prueba:desvios": "php tools/prueba_desvios.php",
-    "prueba:todo": "node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && php tools/prueba_formularios.php && php tools/prueba_flujo.php && php tools/prueba_numeracion.php && php tools/prueba_conciliacion.php && php tools/prueba_desvios.php && php tools/prueba_documento.php && php tools/prueba_remito.php && php tools/prueba_conformidad.php && php -d extension=sodium tools/prueba_certificacion.php && php -d extension=sodium tools/prueba_verificacion.php && php -d extension=sodium tools/prueba_ancla.php && node tools/aceptacion_obj1.mjs && node tools/prueba_oficina.mjs && node tools/aceptacion_obj2.mjs",
+    "prueba:todo": "node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && php tools/prueba_formularios.php && php tools/prueba_flujo.php && php tools/prueba_numeracion.php && php tools/prueba_conciliacion.php && php tools/prueba_desvios.php && php tools/prueba_documento.php && php tools/prueba_remito.php && php tools/prueba_conformidad.php && php -d extension=sodium tools/prueba_certificacion.php && php -d extension=sodium tools/prueba_verificacion.php && php -d extension=sodium tools/prueba_ancla.php && php tools/prueba_clientes.php && node tools/aceptacion_obj1.mjs && node tools/prueba_oficina.mjs && node tools/aceptacion_obj2.mjs",
     "prueba:documento": "php tools/prueba_documento.php",
     "corredor": "node tools/corredor_teselas.mjs",
     "prueba:csp": "node tools/prueba_csp.mjs",
@@ -29,7 +29,8 @@
     "prueba:certificacion": "php -d extension=sodium tools/prueba_certificacion.php",
     "prueba:verificacion": "php -d extension=sodium tools/prueba_verificacion.php",
     "prueba:ancla": "php -d extension=sodium tools/prueba_ancla.php",
-    "aceptacion:obj2": "node tools/aceptacion_obj2.mjs"
+    "aceptacion:obj2": "node tools/aceptacion_obj2.mjs",
+    "prueba:clientes": "php tools/prueba_clientes.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",
