@@ -25,6 +25,7 @@ import AppLayout from '@layouts/AppLayout.astro';
     <button type="button" class="pestana" data-vista="trabajos" aria-pressed="false">Documentos</button>
     <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
     <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
+    <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
   </nav>
 
   <!-- Cierre del día -->
@@ -90,6 +91,31 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="desvios"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Auditoría (F2.5): qué pasó, cuándo y quién, y si la historia sigue
+       siendo la que se ancló. Verificar recorre todo: es a pedido. -->
+  <section data-panel="auditoria" hidden>
+    <div class="app-tarjeta tarjeta-filtro">
+      <div class="filtro-fecha">
+        <div class="app-campo">
+          <label for="aud-entidad">Sobre qué</label>
+          <select id="aud-entidad"><option value="">Todo</option></select>
+        </div>
+        <div class="app-campo">
+          <label for="aud-desde">Desde</label>
+          <input id="aud-desde" type="date" />
+        </div>
+        <div class="app-campo">
+          <label for="aud-hasta">Hasta</label>
+          <input id="aud-hasta" type="date" />
+        </div>
+        <button class="app-btn" id="aud-ver" type="button">Ver</button>
+        <button class="app-btn app-btn--principal" id="aud-verificar" type="button">Verificar cadenas</button>
+      </div>
+    </div>
+    <div id="aud-verificacion"></div>
+    <div id="auditoria"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
     <div class="app-tarjeta tarjeta-filtro">
@@ -153,6 +179,12 @@ import AppLayout from '@layouts/AppLayout.astro';
   .trabajo-doc { font-variant-numeric: tabular-nums; white-space: nowrap; }
   .trabajo-sitio { font-size: 13px; color: var(--app-txt-2); }
   .jornada-titulo { margin: 0 0 8px; }
+
+  .aud-datos { font-family: var(--font-mono, monospace); font-size: 12.5px; color: var(--app-txt-2);
+               overflow-wrap: anywhere; max-width: 46ch; }
+  .aud-mas { margin-top: 12px; }
+  .aud-problemas { margin: 8px 0 0; padding-left: 18px; }
+  .aud-problemas li { margin-bottom: 4px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }

@@ -59,4 +59,27 @@ return [
     'repo'              => 'CAMCA/camca-backups',
     'token_github'      => 'CAMBIAR',   // PAT fine-grained, contents:write, UN solo repo
   ],
+
+  // Firma Ed25519 de los remitos (F2.3). La privada la genera
+  // tools/generar_clave_firma.php y va en este mismo directorio; a diferencia
+  // de la del backup, TIENE que estar en el servidor (firma solo). Sin ella, o
+  // sin la extensión sodium, no hay certificación (S10).
+  // claves_publicas: las RETIRADAS, en base64. Sin listar la vieja al cambiar
+  // de clave, los remitos firmados con ella dejan de verificar.
+  'firma' => [
+    'clave_privada'   => '/home/uXXXXXXXX/camca_priv/firma_ed25519.key',
+    'claves_publicas' => [],
+  ],
+
+  // Ancla diaria (F2.5): la cabeza firmada de las cadenas sale por mail a
+  // quien custodia, además de viajar en el backup. Que NO sea la casilla
+  // comercial: el mail se guarda, no se contesta.
+  'ancla' => [
+    'destinatarios' => ['CAMBIAR@camcasoluciones.com.ar'],
+  ],
+
+  // Dirección pública del sitio: es la que va en el QR de cada remito (F2.4).
+  'sitio' => [
+    'url_publica' => 'https://camcasoluciones.com.ar',
+  ],
 ];

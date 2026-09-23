@@ -490,9 +490,91 @@ function pintarDesvios(d) {
     '</div>';
 }
 
+// ------------------------------------------------------------------
+// Auditoría (F2.5)
+// ------------------------------------------------------------------
+let audUltimo = null;
+
+async function cargarAuditoria(mas = false) {
+  const q = new URLSearchParams();
+  if ($('aud-entidad').value) q.set('entidad', $('aud-entidad').value);
+  if ($('aud-desde').value) q.set('desde', $('aud-desde').value);
+  if ($('aud-hasta').value) q.set('hasta', $('aud-hasta').value);
+  if (mas && audUltimo) q.set('antes_de', String(audUltimo));
+  if (!mas) $('auditoria').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/auditoria?' + q.toString());
+    marcarConexion(true, 'conectado');
+    pintarAuditoria(d, mas);
+  } catch (e) {
+    error('auditoria', e);
+  }
+}
+
+function pintarAuditoria(d, mas) {
+  const sel = $('aud-entidad');
+  if (sel.options.length === 1) {
+    for (const ent of d.entidades) {
+      const o = document.createElement('option');
+      o.value = ent; o.textContent = ent;
+      sel.appendChild(o);
+    }
+  }
+  const filas = d.movimientos.map((m) =>
+    '<tr><td class="trabajo-doc">' + horaLocal(m.cuando_utc) + '</td>' +
+    '<td>' + esc(m.entidad) + (m.entidad_id ? ' #' + m.entidad_id : '') + '</td>' +
+    '<td><b>' + esc(m.accion) + '</b></td>' +
+    '<td>' + esc(m.usuario || '—') + '</td>' +
+    '<td class="aud-datos">' + esc(m.datos ? JSON.stringify(m.datos) : '') + '</td></tr>').join('');
+  if (d.movimientos.length) audUltimo = d.movimientos[d.movimientos.length - 1].id;
+
+  if (mas) {
+    document.querySelector('#auditoria tbody')?.insertAdjacentHTML('beforeend', filas);
+    return;
+  }
+  const anclas = d.anclas.length
+    ? '<ul class="alertas">' + d.anclas.slice(0, 5).map((a) =>
+        '<li>Ancla del ' + esc(a.fecha) + ': ' + (a.firma_alg === 'ninguna' ? 'sin firma' : 'firmada') +
+        ' · ' + (a.mail_enviado_utc ? 'enviada por mail' : 'sin mail') +
+        ' · ' + (a.en_backup_utc ? 'fuera del proveedor' : 'todavía no salió en un backup') + '</li>').join('') + '</ul>'
+    : '<p class="app-nota">Todavía no hay ninguna ancla. La genera el cron de cada noche.</p>';
+  $('auditoria').innerHTML =
+    '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Anclas recientes</p>' + anclas + '</div>' +
+    '<div class="app-tarjeta"><div class="tabla-envoltorio"><table class="tabla">' +
+    '<thead><tr><th>Cuándo</th><th>Sobre qué</th><th>Qué pasó</th><th>Quién</th><th>Detalle</th></tr></thead>' +
+    '<tbody>' + filas + '</tbody></table></div>' +
+    (d.movimientos.length ? '<button class="app-btn aud-mas" id="aud-mas" type="button">Ver anteriores</button>'
+                          : '<p class="app-nota">Nada en ese rango.</p>') +
+    '</div>';
+  $('aud-mas')?.addEventListener('click', () => cargarAuditoria(true));
+}
+
+async function verificarCadenas() {
+  const b = $('aud-verificar');
+  b.disabled = true;
+  $('aud-verificacion').innerHTML = '<p class="app-nota">Verificando las dos cadenas enteras…</p>';
+  try {
+    const d = await api.pedir('/auditoria?verificar=1&limite=1');
+    const v = d.verificacion;
+    const problemas = [...v.remitos.problemas, ...v.auditoria.problemas, ...(v.ancla?.problemas ?? [])];
+    const unicos = [...new Map(problemas.map((p) => [p.codigo + p.detalle, p])).values()];
+    $('aud-verificacion').innerHTML = '<div class="app-tarjeta tarjeta-filtro">' +
+      '<p class="app-titulo">' + (v.ok ? '<span class="sello sello--ok">todo coincide</span>' : '<span class="sello sello--mal">hay diferencias</span>') + '</p>' +
+      '<p class="app-nota">Remitos: ' + v.remitos.eslabones + ' eslabones, ' + v.remitos.firmados + ' firmados. ' +
+      'Auditoría: ' + v.auditoria.eslabones + ' eslabones. ' +
+      (v.ancla ? 'Contra el ancla del ' + esc(v.ancla.fecha) + ': ' + (v.ancla.valida ? 'intacta.' : 'NO coincide.') : 'Sin ancla todavía.') + '</p>' +
+      (unicos.length ? '<ul class="aud-problemas">' + unicos.map((p) => '<li>' + esc(p.detalle) + '</li>').join('') + '</ul>' : '') +
+      '</div>';
+  } catch (e) {
+    error('aud-verificacion', e);
+  } finally {
+    b.disabled = false;
+  }
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
-  desvios: cargarDesvios, consultas: cargarConsultas,
+  desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
 };
 const yaCargado = new Set();
 
@@ -539,6 +621,9 @@ function mostrar(vista) {
   $('trb-fecha').addEventListener('change', cargarTrabajos);
   $('trb-ver').addEventListener('click', cargarTrabajos);
   $('trb-verificar-todas').addEventListener('click', verificarTodas);
+  $('aud-ver').addEventListener('click', () => cargarAuditoria(false));
+  $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
+  $('aud-verificar').addEventListener('click', verificarCadenas);
   // Un solo escuchador para toda la tabla: se repinta entera después de cada
   // acción y los botones se crean de nuevo.
   $('trabajos').addEventListener('click', (ev) => {

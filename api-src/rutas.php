@@ -63,6 +63,11 @@ return [
     'POST /remito'         => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
     'GET /remito/{id}'     => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Auditoría (F2.5) ---
+    // Con ?verificar=1 recorre las dos cadenas enteras: límite más bajo.
+    'GET /auditoria'       => ['handler' => 'auditoria', 'roles' => [Policy::SUPERVISOR],
+                               'limite' => ['usuario' => [120, 3600]]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

@@ -65,4 +65,59 @@ final class Auditoria
 
         return ['eslabones' => $n, 'problemas' => $problemas, 'cabeza' => $previo];
     }
+
+    /**
+     * La auditoría, consultable (F2.5): qué pasó, cuándo, quién y sobre qué.
+     *
+     * Paginada hacia atrás por id (lo más nuevo primero) y no por OFFSET: con
+     * cientos de miles de filas, un OFFSET grande recorre todo lo anterior.
+     *
+     * @param array $f entidad, entidad_id, desde, hasta (AAAA-MM-DD, hora de
+     *                 Argentina), antes_de (id), limite
+     */
+    public static function consultar(array $f): array
+    {
+        $donde = [];
+        $par = [];
+        if (!empty($f['entidad'])) { $donde[] = 'a.entidad = :e'; $par[':e'] = (string) $f['entidad']; }
+        if (!empty($f['entidad_id'])) { $donde[] = 'a.entidad_id = :ei'; $par[':ei'] = (int) $f['entidad_id']; }
+        // Las fechas son de Argentina y la base guarda UTC: el día 21 en ART
+        // va de las 03:00 del 21 a las 03:00 del 22 en UTC.
+        if (!empty($f['desde'])) { $donde[] = 'a.creado_utc >= :d'; $par[':d'] = $f['desde'] . ' 03:00:00'; }
+        if (!empty($f['hasta'])) {
+            $donde[] = 'a.creado_utc < :h';
+            $par[':h'] = gmdate('Y-m-d', strtotime($f['hasta'] . ' 12:00:00 UTC') + 86400) . ' 03:00:00';
+        }
+        if (!empty($f['antes_de'])) { $donde[] = 'a.id < :ad'; $par[':ad'] = (int) $f['antes_de']; }
+        $limite = max(1, min(200, (int) ($f['limite'] ?? 50)));
+
+        $filas = Db::todas(
+            'SELECT a.id, a.entidad, a.entidad_id, a.accion, a.contenido, a.hash, a.creado_utc,
+                    u.nombre AS usuario
+               FROM auditoria a LEFT JOIN usuario u ON u.id = a.usuario_id' .
+            ($donde ? ' WHERE ' . implode(' AND ', $donde) : '') .
+            " ORDER BY a.id DESC LIMIT $limite",
+            $par
+        );
+
+        return array_map(static function (array $x): array {
+            $c = json_decode((string) $x['contenido'], true) ?: [];
+            return [
+                'id'         => (int) $x['id'],
+                'cuando_utc' => $x['creado_utc'],
+                'entidad'    => $x['entidad'],
+                'entidad_id' => $x['entidad_id'] === null ? null : (int) $x['entidad_id'],
+                'accion'     => $x['accion'],
+                'usuario'    => $x['usuario'],
+                'datos'      => $c['datos'] ?? null,
+                'hash'       => $x['hash'],
+            ];
+        }, $filas);
+    }
+
+    /** Las entidades que aparecen en la auditoría, para el filtro de la pantalla. */
+    public static function entidades(): array
+    {
+        return array_column(Db::todas('SELECT DISTINCT entidad FROM auditoria ORDER BY entidad'), 'entidad');
+    }
 }

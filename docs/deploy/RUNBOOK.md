@@ -162,6 +162,7 @@ Tiene que decir `"schema_version": 9` y `"ok": true`.
 */15 * * * *  php .../api/cli/reintentar_mail.php
 30   3 * * *  php .../api/cli/planificar_dia.php     # 00:30 ART
 */2  * * * *  php .../api/cli/gps_poll.php
+20   5 * * *  php .../api/cli/anclar.php             # 02:20 ART, antes del backup
 30   5 * * *  php .../api/cli/backup.php             # 02:30 ART
 0    6 * * *  php .../api/cli/verificar_cadena.php   # 03:00 ART, después del backup
 ```
@@ -169,6 +170,17 @@ Tiene que decir `"schema_version": 9` y `"ok": true`.
 `verificar_cadena.php` recorre las cadenas de remitos y de auditoría y sale con
 código 1 si algo no coincide, diciendo qué remito y qué eslabón. Su latido
 aparece en `/api/v1/health`; si deja de latir, el health lo marca.
+
+`anclar.php` toma la cabeza de las dos cadenas, la firma y la manda por mail a
+`ancla.destinatarios`; el backup la vuelve a llevar, cifrada, fuera del
+proveedor. **Esos mails se guardan**: si algún día alguien reescribe la historia
+con la clave de firma robada, es la única prueba. Para verificar una base
+restaurada contra un ancla:
+
+```
+php api/cli/verificar_cadena.php --ancla=ancla.json          # la del mail, o el ancla.json del backup
+php api/cli/verificar_cadena.php --ancla=ancla.json --todas  # contra todas las del backup
+```
 
 > Los horarios de cron en hPanel suelen interpretarse en **UTC**. ART es UTC−3:
 > 02:30 ART = **05:30 UTC**. Verificarlo con un cron de prueba que escriba

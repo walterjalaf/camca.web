@@ -46,6 +46,22 @@ if ($pemRuta === '' || !is_readable($pemRuta)) {
 $pem = (string) file_get_contents($pemRuta);
 
 // ------------------------------------------------------------------
+// 0. El ancla del día (F2.5), ANTES del volcado: así la base respaldada
+//    también la tiene, y viaja además como archivo aparte, legible sin
+//    restaurar nada. Si el cron de anclar ya la hizo, se usa la misma.
+// ------------------------------------------------------------------
+$ancla = Ancla::generar();
+$anclas = array_map(
+    static fn($f) => Ancla::exportar($f),
+    Db::todas('SELECT * FROM ancla ORDER BY fecha DESC LIMIT 400')
+);
+file_put_contents($tmp . '/ancla.json', json_encode(
+    ['ultima' => $ancla, 'todas' => $anclas],
+    JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE
+));
+Cli::decir('Ancla: ' . (json_decode($ancla['contenido'], true)['fecha'] ?? '?') . ' (' . count($anclas) . ' en el paquete)');
+
+// ------------------------------------------------------------------
 // 1. Volcado de la base, en PHP puro (mysqldump puede no existir).
 // ------------------------------------------------------------------
 $sqlGz = $tmp . '/base.sql.gz';
@@ -107,6 +123,8 @@ $manifiesto = [
     'fecha'        => $fecha,
     'generado_utc' => gmdate('c'),
     'base_bytes'   => $bytesSql,
+    // La cabeza anclada, a la vista en el índice; la firmada va en ancla.json.
+    'ancla'        => json_decode($ancla['contenido'], true),
     'evidencias'   => array_map(static fn($e) => [
         'uuid' => $e['uuid'], 'ruta' => $e['ruta_relativa'], 'sha256' => $e['sha256'], 'bytes' => (int) $e['bytes'],
     ], $evidencias),
@@ -118,7 +136,7 @@ file_put_contents($tmp . '/manifiesto.json', json_encode($manifiesto, JSON_PRETT
 // ------------------------------------------------------------------
 $paquete = $dirBackups . '/camca-' . $fecha . '.tar';
 $p = fopen($paquete, 'wb');
-foreach (['base.sql.gz', 'evidencias.tar', 'manifiesto.json'] as $nombre) {
+foreach (['base.sql.gz', 'evidencias.tar', 'manifiesto.json', 'ancla.json'] as $nombre) {
     $ruta = $tmp . '/' . $nombre;
     if (!is_file($ruta)) continue;
     $contenido = (string) file_get_contents($ruta);
@@ -195,6 +213,11 @@ if ($repo !== '' && $token !== '' && $token !== 'CAMBIAR') {
 // ------------------------------------------------------------------
 // 6. Solo se marcan como respaldadas las evidencias que EFECTIVAMENTE salieron.
 // ------------------------------------------------------------------
+if ($subido) {
+    // El ancla salió del proveedor: queda anotado.
+    Db::q('UPDATE ancla SET en_backup_utc = UTC_TIMESTAMP() WHERE fecha = :f',
+          [':f' => json_decode($ancla['contenido'], true)['fecha'] ?? '']);
+}
 if ($subido && $subidas !== []) {
     $marcas = implode(',', array_fill(0, count($subidas), '?'));
     Db::q(

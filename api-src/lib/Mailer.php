@@ -22,11 +22,13 @@ final class Mailer
      *        El From SIEMPRE es del dominio propio: poner el del consultante
      *        rompe SPF y manda el mensaje a spam.
      */
-    public static function enviar(string $asunto, string $cuerpo, ?string $responderA = null, ?string $nombreQuienResponde = null): void
+    public static function enviar(string $asunto, string $cuerpo, ?string $responderA = null, ?string $nombreQuienResponde = null, ?string $para = null): void
     {
-        $cfg = Config::get('mail');
+        $cfg = Config::get('mail', []);
         $desde   = $cfg['desde']   ?? 'no-reply@camcasoluciones.com.ar';
-        $destino = $cfg['destino'] ?? 'camcadistribuciones@gmail.com';
+        // $para: otro destinatario que el de las consultas del sitio (el ancla
+        // diaria va a quien custodia, no a la casilla comercial).
+        $destino = $para ?? ($cfg['destino'] ?? 'camcadistribuciones@gmail.com');
 
         $cabeceras = [
             'Date: ' . date('r'),
@@ -44,6 +46,16 @@ final class Mailer
         }
 
         $mensaje = implode("\r\n", $cabeceras) . "\r\n\r\n" . self::normalizarSaltos($cuerpo);
+
+        // Modo archivo: el mensaje queda en camca_priv/correo/ en vez de salir.
+        // Es para desarrollo y para las pruebas, que tienen que poder leer lo
+        // que se habría mandado sin depender de un servidor de correo.
+        if (($cfg['modo'] ?? '') === 'archivo') {
+            $dir = Config::priv() . '/correo';
+            if (!is_dir($dir)) @mkdir($dir, 0700, true);
+            file_put_contents($dir . '/' . gmdate('Ymd-His') . '-' . bin2hex(random_bytes(4)) . '.eml', $mensaje);
+            return;
+        }
 
         if (!empty($cfg['host']) && !empty($cfg['usuario'])) {
             self::porSmtp($cfg, $desde, $destino, $mensaje);
