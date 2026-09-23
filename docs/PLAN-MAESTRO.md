@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 190 | 84,4 % |
+| Fase 3 | 225 | 215 | 95,6 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **527** | **75,3 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **552** | **78,9 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -172,6 +172,7 @@ Rama `plataforma-fase4`.
 | F3.6 | 25 | `4e5725b` | `npm run prueba:recursos`: licencia vencida ayer → «vencido», apto a 5 días → «urgente», a 20 → «próximo», seguro faltante → «falta»; el chofer queda inhabilitado hasta renovar, y la renovada deja la anterior como historia. Un activo no está en dos lugares: la base rechaza un INSERT de una segunda ubicación abierta, y ocho movimientos simultáneos del mismo baño dejan una sola abierta y una historia sin solapes. Una persona en dos cuadrillas se rechaza. `npm run prueba:oficina` §6d: desde la pantalla |
 | F3.7 | 25 | `a7830d8` | `npm run prueba:asignacion`: doble asignación rechazada por cuadrilla, camioneta, ruta y persona (Ana cambió de cuadrilla y aun así no trabaja dos veces el mismo día; la base lo rechaza también por SQL directo); de 6 coordinadores por la misma camioneta, uno. Campaña «Los Azules» de 4 días planificada con 3 baños reservados; otra que se pisa un día con un baño o dos días con la camioneta se rechaza sin crear ninguno de sus días, diciendo cuáles; la licencia que vence el tercer día se advierte desde ese día. `npm run prueba:oficina` §6e: desde la pantalla |
 | F3.8 | 20 | `3a5af10` | `npm run prueba:flota`: el cron real contra un Wialon simulado; lo que el simulado mueve, el panel lo muestra, con el rastro y la cuadrilla del día. `grep` del token en `dist/`: cero en 185 archivos, y tampoco aparece en las respuestas, los logs, la auditoría ni el error de un token rechazado; el JS del panel no conoce la dirección de Wialon y la CSP no lo deja salir. `npm run prueba:oficina` §6f: posición nueva sin recargar la página |
+| F3.9 | 25 | `b34970c` | `npm run prueba:indicadores`: 16 cifras del tablero (cumplimiento, baños, remitos, km estimados y medidos, etapas del circuito, facturado y por facturar) iguales a consultas SQL escritas aparte, día por día, sin el día fuera del período; los desvíos, los mismos que la pestaña Desvíos. Un mes sin jornadas da cero y el % vacío. Paleta validada con el script de visualización. `npm run prueba:oficina` §6g |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -194,6 +195,7 @@ Rama `plataforma-fase4`.
 | F2.6 | La aceptación del Objetivo 1 **no estaba en CI** aunque el plan decía que sí: ninguna prueba con base corría fuera de la máquina de desarrollo |
 | F3.2 | **El control «cero respuestas 500» nunca funcionó en Windows**: `php -S` ahí no anota el código de estado, así que contaba siempre cero. Pasado a los eventos `excepcion`/`fatal` del log de la API, apareció en el acto un 500 real (una interpolación `«$servicio»` que PHP leía como otra variable) |
 | F3.3 | Por F3.1 un remito conserva el cliente que tenía al emitirse. **Sin buscar las fusiones, el trabajo de un cliente fusionado no se le facturaba nunca a nadie**: no aparecía en la propuesta del que quedó, y al fusionado ya no se le puede armar una |
+| F3.9 | **El verde de «hecha» y el marrón de «con motivo» de la barra de la jornada (Fase 1) son el mismo color para un daltónico** (ΔE 0,8 con deuteranopía). Ahí lo salva el rayado obligatorio que ya tenía; los gráficos nuevos se diseñaron para no depender de ese par |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
