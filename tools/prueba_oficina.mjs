@@ -508,6 +508,43 @@ if (sem.firma) {
 } else {
   console.log('  (sin sodium no hay trabajo certificado que facturar)');
 }
+
+titulo('6d. Recursos (F3.6)');
+await adm.click('.pestana[data-vista="recursos"]');
+await adm.waitForSelector('button[data-rec="nueva-persona"]', { timeout: 10000 });
+await adm.click('button[data-rec="nueva-persona"]');
+await adm.fill('#rp-nombre', 'Chofer de Prueba');
+await adm.fill('#rp-dni', '31.222.333');
+await adm.selectOption('#rp-rol', 'chofer');
+await adm.click('button[data-rec="guardar-persona"]');
+await adm.waitForFunction(() => /Chofer de Prueba/.test(document.getElementById('recursos')?.innerText ?? ''), null, { timeout: 8000 });
+const alertasRec = await adm.innerText('#recursos .rec-alertas');
+ok(/falta[\s\S]*Chofer de Prueba[\s\S]*Licencia/.test(alertasRec), 'un chofer nuevo aparece arriba: le falta la licencia');
+await adm.locator('#recursos .rec-alertas li', { hasText: 'Licencia' }).filter({ hasText: 'Chofer de Prueba' }).locator('button').click();
+const ayer = new Date(Date.now() - 27 * 3600e3).toISOString().slice(0, 10);
+await adm.fill('#rv-vence', ayer);
+await adm.click('button[data-rec="guardar-venc"]');
+await adm.waitForFunction(() => /vencido/.test(document.querySelector('#recursos .rec-alertas')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/vencido[\s\S]*Chofer de Prueba/.test(await adm.innerText('#recursos .rec-alertas')), 'cargada vencida ayer, pasa a «vencido»');
+ok(/no habilitada/.test(await adm.locator('#recursos tr', { hasText: 'Chofer de Prueba' }).innerText()), 'y la persona figura no habilitada');
+
+await adm.click('button[data-rec="nuevos-activos"]');
+await adm.fill('#ra-hasta', '3');
+await adm.click('button[data-rec="guardar-activos"]');
+await adm.waitForSelector('#recursos tr[data-activo]', { timeout: 8000 });
+ok(await adm.locator('#recursos tr[data-activo]').count() === 3, 'se dan de alta B-001 a B-003');
+await adm.locator('#recursos tr[data-activo]').first().locator('button[data-rec="mover"]').click();
+await adm.selectOption('#rm-destino', { index: 2 });
+await adm.click('button[data-rec="confirmar-mover"]');
+await adm.waitForFunction(() => /instalado/.test(document.querySelector('#recursos tr[data-activo]')?.innerText ?? ''), null, { timeout: 8000 });
+ok(true, 'y B-001 se mueve a un sitio: queda «instalado»');
+await adm.fill('#rec-cua-nombre', 'Cuadrilla Norte');
+await adm.click('button[data-rec="cuadrilla"]');
+await adm.waitForSelector('button[data-rec="sumar"]', { timeout: 8000 });
+await adm.click('button[data-rec="sumar"]');
+await adm.waitForFunction(() => /Sacar/.test(document.querySelector('#recursos .rec-cuadrilla')?.innerText ?? ''), null, { timeout: 8000 });
+ok(true, 'se arma una cuadrilla y se le suma una persona');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-recursos-1280.png'), fullPage: true });
 await ctxAdm.close();
 
 titulo('7. En un teléfono');

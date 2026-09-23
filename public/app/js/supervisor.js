@@ -1221,10 +1221,225 @@ function mostrarErrorFac(texto) {
   p.hidden = false;
 }
 
+// ------------------------------------------------------------------
+// Recursos (F3.6): personal, vehículos, equipos y cuadrillas.
+//
+// Se abre por los vencimientos: lo que está vencido o falta va arriba y en
+// rojo, porque un chofer con la licencia vencida no tiene que salir a la
+// ruta aunque nadie haya mirado la planilla.
+// ------------------------------------------------------------------
+let recDatos = null;
+const NIVEL_VENC = {
+  vencido: ['sello--mal', 'vencido'], falta: ['sello--mal', 'falta'],
+  urgente: ['sello--aviso', 'vence pronto'], proximo: ['sello--gris', 'por vencer'],
+};
+const ESTADO_ACTIVO = {
+  disponible: 'sello--ok', instalado: 'sello--gris', mantenimiento: 'sello--aviso', baja: 'sello--mal',
+};
+
+async function cargarRecursos() {
+  $('recursos').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    recDatos = await api.pedir('/recursos');
+    marcarConexion(true, 'conectado');
+    pintarRecursos();
+  } catch (e) {
+    error('recursos', e);
+  }
+}
+
+function docsHtml(entidad, docs) {
+  const tipos = recDatos.tipos[entidad];
+  const hoy = fechaArt();
+  return Object.keys(tipos).filter((t) => docs[t]).map((t) => {
+    const d = docs[t];
+    const clase = d.vence < hoy ? 'sello--mal' : '';
+    return '<span class="rec-doc">' + esc(tipos[t]) + ' <span class="' + (clase ? 'sello ' + clase : 'trabajo-doc') + '">' + fechaCorta(d.vence) + '</span></span>';
+  }).join('') || '<span class="cli-falta">Sin documentos cargados</span>';
+}
+
+function pintarRecursos() {
+  const d = recDatos;
+  const alertas = d.alertas.length
+    ? '<ul class="rec-alertas">' + d.alertas.map((a) => {
+        const [clase, texto] = NIVEL_VENC[a.nivel];
+        return '<li><span class="sello ' + clase + '">' + texto + '</span> <b>' + esc(a.nombre) + '</b> · ' + esc(a.documento) +
+          (a.vence ? ' · ' + fechaCorta(a.vence) + (a.dias < 0 ? ' (hace ' + fmt.plural(-a.dias, 'día', 'días') + ')' : ' (en ' + fmt.plural(a.dias, 'día', 'días') + ')') : '') +
+          ' <button class="app-btn rec-mini" type="button" data-rec="venc" data-entidad="' + a.entidad + '" data-id="' + a.id + '" data-tipo="' + a.tipo + '">' +
+          (a.nivel === 'falta' ? 'Cargar' : 'Renovar') + '</button></li>';
+      }).join('') + '</ul>'
+    : '<p class="app-nota">Todos los documentos exigidos están al día.</p>';
+
+  const personas = '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Persona</th><th>Rol</th><th>Cuadrilla</th>' +
+    '<th>Documentos</th><th>Hoy</th><th></th></tr></thead><tbody>' +
+    d.personas.map((p) => '<tr><td><b>' + esc(p.nombre) + '</b><div class="cli-falta">DNI ' + esc(p.dni) + (p.legajo ? ' · ' + esc(p.legajo) : '') + '</div></td>' +
+      '<td>' + esc(d.roles[p.rol_operativo] ?? p.rol_operativo) + '</td><td>' + esc(p.cuadrilla ?? '—') + '</td>' +
+      '<td>' + docsHtml('persona', p.documentos) + '</td>' +
+      '<td>' + (p.inhabilitada.length ? '<span class="sello sello--mal">no habilitada</span><div class="cli-falta">' + esc(p.inhabilitada.join(' ')) + '</div>'
+                                      : '<span class="sello sello--ok">habilitada</span>') + '</td>' +
+      '<td><button class="app-btn rec-mini" type="button" data-rec="venc" data-entidad="persona" data-id="' + p.id + '">Documento</button></td></tr>').join('') +
+    '</tbody></table></div>';
+
+  const vehiculos = '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Vehículo</th><th>Documentos</th><th>Hoy</th><th></th></tr></thead><tbody>' +
+    d.vehiculos.map((v) => '<tr><td><b class="trabajo-doc">' + esc(v.patente) + '</b><div class="cli-falta">' + esc(v.descripcion ?? '') + '</div></td>' +
+      '<td>' + docsHtml('vehiculo', v.documentos) + '</td>' +
+      '<td>' + (v.inhabilitado.length ? '<span class="sello sello--mal">no habilitado</span><div class="cli-falta">' + esc(v.inhabilitado.join(' ')) + '</div>'
+                                      : '<span class="sello sello--ok">habilitado</span>') + '</td>' +
+      '<td><button class="app-btn rec-mini" type="button" data-rec="venc" data-entidad="vehiculo" data-id="' + v.id + '">Documento</button></td></tr>').join('') +
+    '</tbody></table></div>';
+
+  const cuenta = {};
+  for (const a of d.activos) cuenta[a.estado] = (cuenta[a.estado] ?? 0) + 1;
+  const activos = '<ul class="conteos">' + ['disponible', 'instalado', 'mantenimiento', 'baja'].map((e) =>
+      '<li><b>' + (cuenta[e] ?? 0) + '</b><span>' + e + '</span></li>').join('') + '</ul>' +
+    (d.activos.length
+      ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Equipo</th><th>Estado</th><th>Dónde está</th><th>Desde</th><th></th></tr></thead><tbody>' +
+        d.activos.map((a) => '<tr data-activo="' + a.id + '"><td><b class="trabajo-doc">' + esc(a.identificador) + '</b><div class="cli-falta">' + esc(d.tipos_activo[a.tipo] ?? a.tipo) + '</div></td>' +
+          '<td><span class="sello ' + (ESTADO_ACTIVO[a.estado] ?? '') + '">' + esc(a.estado) + '</span>' + (a.nota ? '<div class="cli-falta">' + esc(a.nota) + '</div>' : '') + '</td>' +
+          '<td>' + (a.sitio ? esc(a.sitio) + (a.cliente ? '<div class="cli-falta">' + esc(a.cliente) + '</div>' : '') : esc(a.base ?? '—')) + '</td>' +
+          '<td class="trabajo-doc">' + (a.desde ? horaLocal(a.desde) : '') + '</td>' +
+          '<td>' + (a.estado !== 'baja' ? '<button class="app-btn rec-mini" type="button" data-rec="mover" data-id="' + a.id + '">Mover</button>' : '') + '</td></tr>').join('') +
+        '</tbody></table></div>'
+      : '<p class="app-nota">Todavía no hay equipos cargados.</p>');
+
+  const libres = d.personas.filter((p) => !p.cuadrilla);
+  const cuadrillas = (d.cuadrillas.length
+    ? '<div class="rec-cuadrillas">' + d.cuadrillas.map((c) => '<div class="rec-cuadrilla"><p class="app-titulo">' + esc(c.nombre) + '</p>' +
+        (c.miembros.length ? '<ul class="cli-lista">' + c.miembros.map((m) => '<li>' + esc(m.nombre) + ' · ' + esc(d.roles[m.rol] ?? m.rol) +
+          ' <button class="app-btn rec-mini" type="button" data-rec="quitar" data-persona="' + m.id + '">Sacar</button></li>').join('') + '</ul>'
+                           : '<p class="app-nota">Sin integrantes.</p>') +
+        (libres.length
+          ? '<div class="filtro-fecha"><div class="app-campo"><label for="rec-add-' + c.id + '">Sumar a</label><select id="rec-add-' + c.id + '">' +
+            libres.map((p) => opcion(p.id, p.nombre, '')).join('') + '</select></div>' +
+            '<button class="app-btn rec-mini" type="button" data-rec="sumar" data-cuadrilla="' + c.id + '">Sumar</button></div>'
+          : '<p class="app-nota">Todo el personal ya está en alguna cuadrilla.</p>') + '</div>').join('') + '</div>'
+    : '<p class="app-nota">No hay cuadrillas armadas.</p>') +
+    '<div class="filtro-fecha rec-nueva"><div class="app-campo"><label for="rec-cua-nombre">Nueva cuadrilla</label><input id="rec-cua-nombre" maxlength="80" /></div>' +
+    '<button class="app-btn rec-mini" type="button" data-rec="cuadrilla">Crear</button></div>';
+
+  $('recursos').innerHTML =
+    '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Vencimientos</p>' + alertas + '</div>' +
+    '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Personal</p>' +
+      (soyAdmin ? '<button class="app-btn" type="button" data-rec="nueva-persona">Agregar una persona</button>' : '') + '</div>' + personas + '</div>' +
+    '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Vehículos</p>' +
+      (soyAdmin ? '<button class="app-btn" type="button" data-rec="nuevo-vehiculo">Agregar un vehículo</button>' : '') + '</div>' + vehiculos + '</div>' +
+    '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Equipos</p>' +
+      (soyAdmin ? '<button class="app-btn" type="button" data-rec="nuevos-activos">Dar de alta equipos</button>' : '') + '</div>' + activos + '</div>' +
+    '<div class="app-tarjeta"><p class="app-titulo">Cuadrillas</p>' + cuadrillas + '<p class="trabajo-error" id="rec-error-cua" role="alert" hidden></p></div>';
+}
+
+function panelRecursos(html) {
+  $('rec-panel').innerHTML = html ? '<div class="app-tarjeta tarjeta-filtro">' + html +
+    '<p class="trabajo-error" id="rec-error" role="alert" hidden></p></div>' : '';
+  if (html) {
+    $('rec-panel').scrollIntoView({ block: 'start' });
+    $('rec-panel').querySelector('input, select')?.focus({ preventScroll: true });
+  }
+}
+
+const botonesPanel = (accion, texto) => '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-rec="' + accion + '">' + texto + '</button>' +
+  '<button class="app-btn" type="button" data-rec="cancelar">Cancelar</button></div>';
+
+function errorRecursos(e, id = 'rec-error') {
+  const p = $(id);
+  if (!p) return;
+  p.textContent = e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.');
+  p.hidden = false;
+}
+
+async function accionRecursos(b) {
+  const a = b.dataset.rec;
+  const d = recDatos;
+  if (a === 'cancelar') { panelRecursos(''); return; }
+  if (a === 'venc') {
+    const ent = b.dataset.entidad;
+    const quien = ent === 'persona' ? d.personas.find((p) => p.id === Number(b.dataset.id))?.nombre : d.vehiculos.find((v) => v.id === Number(b.dataset.id))?.patente;
+    panelRecursos('<p class="app-titulo">Documento de ' + esc(quien ?? '') + '</p>' +
+      '<p class="app-nota">Si ya había uno del mismo tipo, queda como historia y manda el nuevo.</p>' +
+      '<form class="cli-form"><div class="app-campo"><label for="rv-tipo">Documento</label><select id="rv-tipo">' +
+        Object.entries(d.tipos[ent]).map(([k, t]) => opcion(k, t, b.dataset.tipo ?? '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="rv-vence">Vence</label><input id="rv-vence" type="date" /></div>' +
+      '<div class="app-campo"><label for="rv-doc">Número o referencia <span class="conf-opcional">(opcional)</span></label><input id="rv-doc" maxlength="120" /></div></form>' +
+      botonesPanel('guardar-venc', 'Guardar').replace('data-rec="guardar-venc"', 'data-rec="guardar-venc" data-entidad="' + ent + '" data-id="' + b.dataset.id + '"'));
+    return;
+  }
+  if (a === 'mover') {
+    const ac = d.activos.find((x) => x.id === Number(b.dataset.id));
+    panelRecursos('<p class="app-titulo">Mover ' + esc(ac.identificador) + '</p>' +
+      '<form class="cli-form"><div class="app-campo"><label for="rm-destino">A dónde</label><select id="rm-destino">' +
+        '<optgroup label="Bases">' + d.bases.map((x) => opcion('b' + x.id, x.nombre, '')).join('') + '</optgroup>' +
+        '<optgroup label="Sitios de clientes">' + d.sitios.map((x) => opcion('s' + x.id, (x.cliente ? x.cliente + ' · ' : '') + x.nombre, '')).join('') + '</optgroup>' +
+      '</select></div><div class="app-campo"><label for="rm-motivo">Motivo <span class="conf-opcional">(opcional)</span></label><input id="rm-motivo" maxlength="255" /></div></form>' +
+      botonesPanel('confirmar-mover', 'Mover').replace('data-rec="confirmar-mover"', 'data-rec="confirmar-mover" data-id="' + ac.id + '"'));
+    return;
+  }
+  if (a === 'nueva-persona') {
+    panelRecursos('<p class="app-titulo">Agregar una persona</p><form class="cli-form">' +
+      '<div class="app-campo"><label for="rp-nombre">Nombre y apellido</label><input id="rp-nombre" maxlength="120" /></div>' +
+      '<div class="app-campo"><label for="rp-dni">DNI</label><input id="rp-dni" inputmode="numeric" /></div>' +
+      '<div class="app-campo"><label for="rp-legajo">Legajo <span class="conf-opcional">(opcional)</span></label><input id="rp-legajo" maxlength="30" /></div>' +
+      '<div class="app-campo"><label for="rp-rol">Rol</label><select id="rp-rol">' + Object.entries(d.roles).map(([k, t]) => opcion(k, t, 'chofer')).join('') + '</select></div>' +
+      '</form>' + botonesPanel('guardar-persona', 'Agregar'));
+    return;
+  }
+  if (a === 'nuevo-vehiculo') {
+    panelRecursos('<p class="app-titulo">Agregar un vehículo</p><form class="cli-form">' +
+      '<div class="app-campo"><label for="rve-patente">Patente</label><input id="rve-patente" maxlength="12" placeholder="AB123CD" /></div>' +
+      '<div class="app-campo"><label for="rve-desc">Descripción <span class="conf-opcional">(opcional)</span></label><input id="rve-desc" maxlength="120" /></div>' +
+      '</form>' + botonesPanel('guardar-vehiculo', 'Agregar'));
+    return;
+  }
+  if (a === 'nuevos-activos') {
+    panelRecursos('<p class="app-titulo">Dar de alta equipos</p><p class="app-nota">Prefijo «B-» del 1 al 40 da B-001 a B-040. Todos entran disponibles en la base elegida.</p>' +
+      '<form class="cli-form"><div class="app-campo"><label for="ra-tipo">Tipo</label><select id="ra-tipo">' + Object.entries(d.tipos_activo).map(([k, t]) => opcion(k, t, 'bano')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="ra-prefijo">Prefijo</label><input id="ra-prefijo" maxlength="20" value="B-" /></div>' +
+      '<div class="app-campo"><label for="ra-desde">Desde el número</label><input id="ra-desde" type="number" min="1" value="1" /></div>' +
+      '<div class="app-campo"><label for="ra-hasta">Hasta</label><input id="ra-hasta" type="number" min="1" value="10" /></div>' +
+      '<div class="app-campo"><label for="ra-base">Base</label><select id="ra-base">' + d.bases.map((x) => opcion(x.id, x.nombre, '')).join('') + '</select></div>' +
+      '</form>' + botonesPanel('guardar-activos', 'Dar de alta'));
+    return;
+  }
+
+  b.disabled = true;
+  const cua = ['quitar', 'sumar', 'cuadrilla'].includes(a);
+  try {
+    if (a === 'guardar-venc') {
+      await api.pedir('/recursos/vencimiento', { metodo: 'POST', cuerpo: { entidad: b.dataset.entidad, entidad_id: Number(b.dataset.id),
+        tipo: $('rv-tipo').value, vence: $('rv-vence').value, documento: $('rv-doc').value.trim() || undefined } });
+    } else if (a === 'confirmar-mover') {
+      const v = $('rm-destino').value;
+      const cuerpo = { activo_id: Number(b.dataset.id), motivo: $('rm-motivo').value.trim() || undefined };
+      cuerpo[v[0] === 's' ? 'sitio_id' : 'base_id'] = Number(v.slice(1));
+      await api.pedir('/recursos/activo/mover', { metodo: 'POST', cuerpo });
+    } else if (a === 'guardar-persona') {
+      await api.pedir('/recursos/persona', { metodo: 'POST', cuerpo: { nombre: $('rp-nombre').value.trim(), dni: $('rp-dni').value.trim(),
+        legajo: $('rp-legajo').value.trim() || undefined, rol_operativo: $('rp-rol').value } });
+    } else if (a === 'guardar-vehiculo') {
+      await api.pedir('/recursos/vehiculo', { metodo: 'POST', cuerpo: { patente: $('rve-patente').value, descripcion: $('rve-desc').value.trim() || undefined } });
+    } else if (a === 'guardar-activos') {
+      await api.pedir('/recursos/activos', { metodo: 'POST', cuerpo: { tipo: $('ra-tipo').value, prefijo: $('ra-prefijo').value,
+        desde: Number($('ra-desde').value), hasta: Number($('ra-hasta').value), base_id: Number($('ra-base').value) } });
+    } else if (a === 'quitar') {
+      await api.pedir('/recursos/cuadrilla/quitar', { metodo: 'POST', cuerpo: { persona_id: Number(b.dataset.persona) } });
+    } else if (a === 'sumar') {
+      const sel = $('rec-add-' + b.dataset.cuadrilla);
+      if (!sel.value) { b.disabled = false; return; }
+      await api.pedir('/recursos/cuadrilla/miembro', { metodo: 'POST', cuerpo: { cuadrilla_id: Number(b.dataset.cuadrilla), persona_id: Number(sel.value) } });
+    } else if (a === 'cuadrilla') {
+      await api.pedir('/recursos/cuadrilla', { metodo: 'POST', cuerpo: { nombre: $('rec-cua-nombre').value.trim() } });
+    }
+    if (!cua) panelRecursos('');
+    await cargarRecursos();
+  } catch (e) {
+    b.disabled = false;
+    errorRecursos(e, cua ? 'rec-error-cua' : 'rec-error');
+  }
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
-  clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion,
+  clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
 };
 const yaCargado = new Set();
 
@@ -1301,6 +1516,12 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  for (const id of ['recursos', 'rec-panel']) {
+    $(id).addEventListener('click', (ev) => {
+      const b = ev.target.closest('button[data-rec]');
+      if (b) accionRecursos(b);
+    });
+  }
   $('facturacion').addEventListener('click', (ev) => {
     const b = ev.target.closest('button[data-fac]');
     if (b) accionFacturacion(b);

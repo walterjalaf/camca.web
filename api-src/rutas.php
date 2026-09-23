@@ -97,6 +97,21 @@ return [
     'POST /facturacion/quitar'    => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
     'POST /facturacion/ajuste'    => ['handler' => 'facturacion', 'roles' => [Policy::ADMIN]],
 
+    // --- Cuadrillas, personal y equipos (F3.6) ---
+    // La operación del día (mover equipos, cargar vencimientos, armar
+    // cuadrillas) es de la coordinación; dar de alta personas, vehículos y
+    // lotes de equipos, de administración.
+    'GET /recursos'                     => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/persona'            => ['handler' => 'recursos', 'roles' => [Policy::ADMIN]],
+    'POST /recursos/vehiculo'           => ['handler' => 'recursos', 'roles' => [Policy::ADMIN]],
+    'POST /recursos/activos'            => ['handler' => 'recursos', 'roles' => [Policy::ADMIN]],
+    'POST /recursos/activo/mover'       => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/activo/estado'      => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/vencimiento'        => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/cuadrilla'          => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/cuadrilla/miembro'  => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /recursos/cuadrilla/quitar'   => ['handler' => 'recursos', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

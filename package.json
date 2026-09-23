@@ -34,7 +34,8 @@
     "prueba:tarifas": "php tools/prueba_tarifas.php",
     "prueba:facturacion": "php tools/prueba_facturacion.php",
     "prueba:aprobacion": "php tools/prueba_aprobacion.php",
-    "prueba:exportacion": "php tools/prueba_exportacion.php"
+    "prueba:exportacion": "php tools/prueba_exportacion.php",
+    "prueba:recursos": "php tools/prueba_recursos.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

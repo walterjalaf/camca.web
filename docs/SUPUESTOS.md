@@ -209,3 +209,13 @@ fuera de alcance (S6).
 | **Por qué** | Es lo que abre bien un Excel en castellano y lo que casi cualquier sistema contable importa con un mapeo de columnas. Sin punto de miles, un importe no se puede leer de dos maneras, y la fila de control permite comprobar que llegó todo |
 | **Cómo se revierte** | Un formato específico (Tango, Bejerman, Holistor, etc.) es otra función de salida en `api-src/lib/Exportacion.php` sobre las mismas filas; los datos ya están |
 | **Lo introduce** | F3.5 |
+
+## S14 · Qué documentos se exigen, y cuándo avisar
+
+| | |
+|---|---|
+| **Falta decidir** | Qué documentación exige CAMCA (o sus clientes mineros) a cada rol y a cada vehículo, y con cuánta anticipación quiere el aviso |
+| **Se asumió** | **Chofer**: licencia de conducir y apto médico. **Ayudante, supervisor, mecánico**: apto médico. **Vehículo**: VTV y seguro. La inducción de seguridad y la habilitación de transporte se pueden cargar y avisan si vencen, pero no inhabilitan. Aviso desde **30 días** antes, **urgente** desde 7; vencido o faltante inhabilita |
+| **Por qué** | Es el mínimo legal para circular y trabajar. Un cliente minero suele pedir además su propia inducción: por eso está como tipo cargable |
+| **Cómo se revierte** | `Recursos::EXIGIDOS`, `Recursos::TIPOS`, `AVISO_DIAS` y `URGENTE_DIAS` en `api-src/lib/Recursos.php`. Un tipo nuevo es una línea; los ya cargados no cambian |
+| **Lo introduce** | F3.6 |

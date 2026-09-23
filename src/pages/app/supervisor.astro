@@ -34,6 +34,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
       <button type="button" class="pestana" data-vista="tarifas" aria-pressed="false">Tarifas</button>
       <button type="button" class="pestana" data-vista="facturacion" aria-pressed="false">Facturación</button>
+      <button type="button" class="pestana" data-vista="recursos" aria-pressed="false">Recursos</button>
       <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
       <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
     </div>
@@ -147,6 +148,13 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="facturacion"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Recursos (F3.6): personal, vehículos, equipos y cuadrillas, con los
+       vencimientos arriba. -->
+  <section data-panel="recursos" hidden>
+    <div id="rec-panel"></div>
+    <div id="recursos"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
     <div class="app-tarjeta tarjeta-filtro">
@@ -240,12 +248,19 @@ import AppLayout from '@layouts/AppLayout.astro';
   .fac-totales { min-width: 0; max-width: 480px; margin: 14px 0 0 auto; }
   .fac-omitidos { margin-top: 14px; }
   .fac-detalle > td { background: var(--app-sup-2); }
-  .fac-quitar { width: auto; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
+  .fac-quitar { width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
   .fac-quitar-fila > td { background: var(--app-error-sup); }
   .fac-ajustes { margin-top: 18px; border-top: 1px solid var(--app-borde); padding-top: 14px; }
   .fac-saldo { margin: 10px 0 0; font-size: 15px; }
   .fac-ajuste { margin-top: 10px; }
   .fac-export { margin-top: 16px; }
+  .rec-alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .rec-alertas li { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 15px; }
+  .rec-mini { width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
+  .rec-doc { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 4px 0; font-size: 13.5px; white-space: nowrap; }
+  .rec-cuadrillas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .rec-cuadrilla { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 12px; }
+  .rec-nueva { margin-top: 16px; }
   .cli-lista { margin: 8px 0 0; padding-left: 18px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
