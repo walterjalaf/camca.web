@@ -26,6 +26,13 @@ Options -Indexes -MultiViews
   Header always set Referrer-Policy "no-referrer"
   # La API es same-origin: si algo dejo un CORS abierto, se lo saca aca.
   Header always unset Access-Control-Allow-Origin
+
+  # CLICKJACKING. Ninguna respuesta de la API se embebe en un marco, nunca.
+  # Va como CABECERA y no en un <meta>: frame-ancestors es una de las
+  # directivas que el navegador IGNORA cuando viene por meta, y
+  # X-Frame-Options no se puede expresar por meta en absoluto.
+  Header always set Content-Security-Policy "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  Header always set X-Frame-Options "DENY"
 </IfModule>
 
 # Defensa en profundidad: si mod_rewrite se cayera, estos no se sirven igual.

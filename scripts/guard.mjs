@@ -107,6 +107,47 @@ if (existsSync(cola) && /from\s+['"]\.\/sesion\.js['"]/.test(readFileSync(cola, 
     '    de la sesión: si el PIN vence o el refresh falla, no se toca ni un evento (R1).');
 }
 
+// ---- La app no puede quedar embebible en un marco ajeno ----
+// /app/ tiene el login por PIN y la captura de firma del cliente: dentro de un
+// iframe ajeno, alguien superpone su propia interfaz encima y cosecha PIN o
+// firmas. La protección TIENE que ir como cabecera: el navegador IGNORA
+// frame-ancestors cuando la política viene en un <meta>, y X-Frame-Options no
+// se puede expresar por meta en absoluto. Por eso esto no lo cubre el <meta>
+// que escribe postbuild, y por eso esta regla existe.
+for (const rel of ['public/app/.htaccess', 'api-src/.htaccess']) {
+  const f = join(raiz, rel);
+  if (!existsSync(f)) { err('sin-htaccess', `Falta ${rel}.`); continue; }
+  const txt = readFileSync(f, 'utf8');
+  if (!/frame-ancestors\s+'none'/.test(txt)) {
+    err('embebible', `${rel} no declara frame-ancestors 'none' como cabecera.\n` +
+      `    Sin eso la pantalla se puede embeber en un marco ajeno, y el <meta> NO alcanza.`);
+  }
+  if (!/X-Frame-Options["\s]+.*DENY/i.test(txt)) {
+    err('embebible', `${rel} no declara X-Frame-Options DENY.`);
+  }
+}
+
+// ---- El estilo suelto no puede seguir creciendo ----
+// style-src conserva 'unsafe-inline' por estos atributos, y mientras existan
+// la CSP de estilo es decorativa. Migrarlos a clases es deuda anotada; lo que
+// esta regla impide es que la cuenta AUMENTE mientras tanto, que es como una
+// deuda pasa de temporal a permanente.
+{
+  const TOPE = 51;
+  let cuenta = 0;
+  const archivos = [
+    ...archivos_(join(raiz, 'src'), (p) => p.endsWith('.astro')),
+    ...archivos_(join(raiz, 'public/app/js'), (p) => p.endsWith('.js')),
+  ];
+  for (const f of archivos) cuenta += (readFileSync(f, 'utf8').match(/\sstyle="/g) ?? []).length;
+  if (cuenta > TOPE) {
+    err('estilo-suelto', `Hay ${cuenta} atributos style= sueltos y el tope es ${TOPE}.\n` +
+      `    Cada uno obliga a mantener 'unsafe-inline' en style-src. Si agregaste uno,\n` +
+      `    sacá otro o movelo a una clase; el tope sólo puede BAJAR.`);
+  }
+}
+function archivos_(dir, filtro) { return existsSync(dir) ? archivos(dir, filtro) : []; }
+
 // ---- Ningún diálogo nativo en la app de campo ----
 // alert(), confirm() y prompt() congelan el hilo del navegador entero: nada
 // responde hasta que alguien toque el botón del sistema. En un teléfono con

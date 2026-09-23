@@ -59,7 +59,18 @@ export class Mapa {
 
   fijarPosicion(lat, lon, precisionM) {
     this.posicion = (lat === undefined || lat === null) ? null : { lat, lon, precisionM };
-    if (this.jornada) this.dibujar(this.jornada);
+
+    // Se redibuja SÓLO si el mapa se está viendo. El modo por defecto es lista
+    // (R8), así que la mayor parte de la jornada esto está oculto: rearmar el
+    // SVG entero en cada fix sería tirar batería todo el día para que nadie lo
+    // vea, y el criterio de aceptación de la Fase 0 es menos de 20 % de
+    // batería en tres horas. Al volver al mapa se dibuja con la última
+    // posición guardada.
+    if (this.jornada && this.visible()) this.dibujar(this.jornada);
+  }
+
+  visible() {
+    return !!this.cont && !this.cont.hidden && this.cont.offsetParent !== null;
   }
 
   dibujar(jornada) {

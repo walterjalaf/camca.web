@@ -94,6 +94,21 @@ ok(rutas.length >= 10, 'hay páginas para revisar', rutas.length + ' páginas');
 ok(sinCsp.length === 0, 'todas llevan CSP', sinCsp.join(' '));
 ok(flojas.length === 0, "y ninguna deja 'unsafe-inline', 'unsafe-eval' ni comodines en script-src", flojas.join(' '));
 
+// Lo que el <meta> NO puede decir, y por eso tiene que ir como cabecera.
+// El servidor de esta prueba no aplica .htaccess, así que se verifica el
+// archivo: es la única forma honesta de comprobarlo sin Apache. El guard
+// rompe el build si alguno de los dos pierde la directiva.
+for (const rel of ['public/app/.htaccess', 'api-src/.htaccess']) {
+  const txt = fs.readFileSync(path.join(process.cwd(), rel), 'utf8');
+  ok(/frame-ancestors\s+'none'/.test(txt),
+     rel + " declara frame-ancestors 'none' como CABECERA");
+  ok(/X-Frame-Options["\s]+.*DENY/i.test(txt), rel + ' declara X-Frame-Options DENY');
+}
+// Y se deja dicho el agujero que queda: el sitio institucional no tiene dónde
+// poner cabeceras hasta que alguien pegue el bloque del .htaccess raíz (H1).
+ok(!/frame-ancestors/.test(fs.readFileSync(path.join(RAIZ, 'index.html'), 'utf8')),
+   'el sitio institucional NO tiene frame-ancestors: el <meta> lo ignora (queda en H14)');
+
 const ejemplo = fs.readFileSync(path.join(RAIZ, 'index.html'), 'utf8')
   .match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/)[1];
 for (const dir of ["default-src 'self'", "object-src 'none'", "base-uri 'self'",

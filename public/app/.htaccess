@@ -30,6 +30,20 @@
 
   # El GPS del telefono es imprescindible para el auto-tildado.
   Header always set Permissions-Policy "geolocation=(self), camera=(self), microphone=()"
+
+  # CLICKJACKING. Esta es la pantalla con el login por PIN y la captura de
+  # firma del cliente: embebida en un marco ajeno, alguien puede superponer su
+  # propia interfaz y cosechar PIN o firmas.
+  #
+  # Va como CABECERA porque el <meta> que escribe postbuild NO alcanza: el
+  # navegador IGNORA frame-ancestors, report-uri y sandbox cuando la politica
+  # viene por meta, y X-Frame-Options no se puede expresar por meta. Las dos
+  # cosas conviven: el meta trae los hashes de los scripts de cada pagina,
+  # esta cabecera trae lo que el meta no puede decir.
+  Header always set Content-Security-Policy "frame-ancestors 'none'"
+  Header always set X-Frame-Options "DENY"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
 </IfModule>
 
 # Leaflet y las fuentes llevan la version en la ruta: esos si son inmutables.
