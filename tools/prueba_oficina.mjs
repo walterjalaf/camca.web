@@ -570,6 +570,33 @@ await adm.click('button[data-plan="guardar-campana"]');
 await adm.waitForFunction(() => /Los Azules/.test(document.getElementById('planificacion')?.innerText ?? ''), null, { timeout: 8000 });
 ok(await adm.locator('#planificacion .plan-asig--campana').count() === 4, 'la campaña de Los Azules ocupa sus cuatro días en la grilla');
 await adm.screenshot({ path: path.join(SALIDA, 'oficina-planificacion-1280.png'), fullPage: true });
+
+titulo('6f. Flota en vivo (F3.8)');
+// Una unidad con dos posiciones, como las deja el cron de Wialon (que acá no
+// corre: prueba_flota lo prueba contra un Wialon simulado).
+const gps = path.join(SALIDA, 'gps_sembrar.php');
+const posicion = (lat) => {
+  fs.writeFileSync(gps, `<?php require '${distFw}/api/lib/bootstrap.php';
+$u = Db::col("SELECT id FROM gps_unidad WHERE wialon_id = 777");
+if ($u === null) { Db::q("INSERT INTO gps_unidad (wialon_id, nombre, vehiculo_id, activa, creado_utc) VALUES (777, 'AH102HY', (SELECT id FROM vehiculo WHERE patente = 'AH102HY'), 1, UTC_TIMESTAMP())"); $u = Db::insertarId(); }
+Db::q("INSERT INTO gps_posicion (unidad_id, ts_utc, lat, lon, velocidad) VALUES (:u, UTC_TIMESTAMP(), :la, -68.53, 35)", [':u' => $u, ':la' => ${lat}]);
+Db::q("INSERT INTO gps_estado (id, ultimo_ok_utc) VALUES (1, UTC_TIMESTAMP()) ON DUPLICATE KEY UPDATE ultimo_ok_utc = UTC_TIMESTAMP()");`);
+  execSync(`"${PHP}" ${PHP_ARGS.join(' ')} "${gps}"`, { env: { ...process.env, CAMCA_PRIV: sem.priv } });
+};
+posicion(-31.5401);
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.click('.pestana[data-vista="flota"]');
+await page.click('#flota-actualizar').catch(() => {});
+await page.waitForSelector('#flota .flota-unidad', { timeout: 10000 });
+ok(await page.locator('#flota .flota-unidad').count() === 1 && /AH102HY/.test(await page.innerText('#flota table')),
+   'la unidad aparece en el mapa y en la tabla');
+ok(/se actualiza sola cada 30 s/.test(await page.innerText('#flota-hora')), 'y la pantalla dice cada cuánto se actualiza');
+await esperar(1100);
+posicion(-31.5300);
+await page.click('#flota-actualizar');
+await page.waitForFunction(() => /-31\.53000/.test(document.querySelector('#flota table')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await page.locator('#flota .flota-rastro').count() === 1, 'la nueva posición llega sin recargar la página, con el rastro de la última hora');
+await page.screenshot({ path: path.join(SALIDA, 'oficina-flota-1280.png'), fullPage: true });
 await ctxAdm.close();
 
 titulo('7. En un teléfono');

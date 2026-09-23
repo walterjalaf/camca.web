@@ -268,6 +268,21 @@ import AppLayout from '@layouts/AppLayout.astro';
   .rec-cuadrillas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .rec-cuadrilla { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 12px; }
   .rec-nueva { margin-top: 16px; }
+  .flota-aviso { margin-bottom: 16px; }
+  .flota-cabeza { margin-bottom: 8px; }
+  .flota-mapa { width: 100%; height: auto; display: block; background: var(--app-sup-2); border-radius: var(--app-radio); }
+  .flota-base { fill: var(--app-txt-2); }
+  .flota-rastro { fill: none; stroke: var(--app-ok-borde); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .5; }
+  .flota-unidad circle { fill: var(--app-ok-solido); stroke: var(--app-sup-1); stroke-width: 3; }
+  .flota-unidad text { font-family: var(--font-body); font-size: 22px; font-weight: 600; fill: var(--app-txt); paint-order: stroke;
+                       stroke: var(--app-sup-2); stroke-width: 5px; }
+  .flota-unidad--vieja circle { fill: var(--app-neutro-borde); }
+  .flota-leyenda { margin-top: 8px; }
+  .flota-m { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
+  .flota-m--unidad { background: var(--app-ok-solido); }
+  .flota-m--vieja { background: var(--app-neutro-borde); }
+  .flota-m--base { background: var(--app-txt-2); border-radius: 2px; }
+  .flota-m--rastro { background: var(--app-ok-borde); height: 3px; border-radius: 2px; opacity: .6; }
   .plan-dias { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .plan-dia { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 10px; background: var(--app-sup-1); }
   .plan-fecha { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; }
