@@ -138,10 +138,21 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 0 | — |
+| Fase 1 | 112 | 6 | — |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **100** | **14,3 %** → hito: **30 %** |
+| **Total** | **700** | **106** | **15,1 %** → hito: **30 %** |
 
-Pasos cerrados: *(listar acá `F1.x — commit abc1234` a medida que se cierran)*
+Pasos cerrados:
+
+| Paso | h | Commit | Verificación que lo respalda |
+|---|---|---|---|
+| F1.1 | 6 | `045aff2` | `npm run prueba:ui` en verde (50 comprobaciones, cero diálogos nativos en toda la corrida) + prueba negativa del guard `dialogo-nativo` |
+
+> Nota sobre el sistema visual (commits `0be113b` y `df94797`, rama
+> `plataforma-fase0`): no suma horas propias porque corrige la Fase 0 ya
+> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
+> obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
+> aviso, jerarquía de evidencia, iconos propios) sobre el que se montan las
+> pantallas de la Fase 1.
