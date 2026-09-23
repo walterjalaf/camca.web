@@ -139,10 +139,10 @@ Rama `plataforma-fase4`.
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
-| Fase 2 | 125 | 95 | 13,6 % |
+| Fase 2 | 125 | 105 | 15,0 % |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **307** | **43,9 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **317** | **45,3 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -162,6 +162,7 @@ Rama `plataforma-fase4`.
 | F2.2 | 15 | `59d255b` | `npm run prueba:conformidad`: el cierre con conformidad entra por el lote y la firma después por el carril lento, como en el teléfono; no se verifica sin la firma; el remito sale conformado o rechazado; un SVG con script no llega al papel. `npm run prueba:ui` §8: el diálogo sin servidor y lo que queda en la cola |
 | F2.3 | 35 | `b6abd45` | `npm run prueba:certificacion`: alterar un byte de un remito viejo da exactamente UN problema, nombrado (REM-A-000002, su contenido). Además resiste recalcular todas las huellas, borrar un eslabón, «desanular» y firmar con una clave propia cargada en la base; 17 emisiones concurrentes dejan una sola cadena; un tercero verifica una firma con sólo la clave pública |
 | F2.4 | 15 | `57b493e` | `npm run prueba:verificacion`: el QR del HTML y el del PDF, leídos con jsQR, llevan a la verificación de ese remito; nada personal en la respuesta; código inexistente → 404; recorrer códigos → 429. `npm run prueba:oficina`: otro teléfono sin sesión abre la dirección del QR y su navegador comprueba la firma Ed25519 |
+| F2.5 | 10 | `3bf3d9b` | `npm run prueba:ancla`: cron del ancla, mail, backup cifrado, descifrado con la privada, restauración en base limpia y verificación contra el ancla del paquete. La historia reescrita y refirmada con la clave robada pasa el verificador sin ancla y el ancla la delata |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -180,6 +181,7 @@ Rama `plataforma-fase4`.
 | F2.2 | Verificar una parada con la firma todavía en el teléfono pasaba: la fila de la evidencia nace con el primer trozo, así que contar las incompletas no la ve. Y un 409 al verificar dejaba igual el trabajo movido dos casilleros |
 | F2.3 | El R28 decía «Firmado digitalmente» con sólo activar la firma en la configuración, **sin llevar firma alguna**: la leyenda miraba lo que la instalación podía hacer y no lo que el papel era |
 | F2.3 | Un trabajo con remito ya en manos del cliente podía volver a «ejecutado» o anularse, dejando el papel afirmando algo que la oficina ya no sostenía |
+| F2.5 | La firma sola no alcanza: con la clave (que vive en el servidor) la historia se reescribe y se refirma entera y **el verificador sin ancla no encuentra nada**. La prueba lo demuestra y deja el ancla como la única defensa contra ese caso |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
