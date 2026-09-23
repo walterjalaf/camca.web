@@ -40,6 +40,7 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 | H10 | **Cuántas unidades reportan GPS** | La red de seguridad ante un teléfono roto sólo cubre a los choferes cuya unidad reporta posición. Mientras tanto se asume S2 (funciona con 0..N unidades y lo muestra) |
 | H11 | **Marco legal de la posición del vehículo** | La posición de un camión con un chofer adentro es dato personal (Ley 25.326, AAIP). Es obligación del cliente; no bloquea el desarrollo, pero puede cambiar cuánto tiempo se guardan las posiciones |
 | H12 | **Contenido exacto de R23 y R28** | Se propone un esquema a partir del dataset real y **versionado** (S4), para que CAMCA lo valide sin que haya que tocar código |
+| H13 | **De dónde salen las teselas del mapa** | Medido: el corredor real son **1.815 teselas ≈ 25 MB** (`node tools/corredor_teselas.mjs`). El bulk download de los servidores de OpenStreetMap viola su política de uso, así que hay dos caminos: renderizar desde datos OSM con un motor propio, o contratar un proveedor. **No bloquea**: el mapa de la jornada ya funciona sin teselas |
 
 ---
 

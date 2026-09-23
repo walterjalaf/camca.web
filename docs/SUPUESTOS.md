@@ -102,8 +102,21 @@ El pendiente humano asociado a cada uno está en `PENDIENTES-HUMANOS.md`.
 | **Falta decidir** | De dónde salen las teselas del mapa offline |
 | **Se asumió** | Teselas propias **del corredor real de las rutas** (buffer de ~2 km), servidas desde el propio hosting, con atribución OSM |
 | **Por qué** | El bulk download de OpenStreetMap viola su política de uso, y un PMTiles del Gran San Juan pesa 45+ MB y **ni siquiera cubre Calingasta** |
-| **Cómo se revierte** | El mapa está detrás de un selector y **la lista sigue siendo el modo por defecto** (R8). Si aparece un proveedor pago, se cambia el origen de las teselas y nada más |
+| **Cómo se revierte** | El mapa está detrás de un selector y **la lista sigue siendo el modo por defecto** (R8). Si aparece un proveedor, se rellena `Mapa.fondo()` y nada más |
 | **Lo introduce** | F1.8 |
+| **Medido** | `node tools/corredor_teselas.mjs`: el corredor de las 6 rutas con buffer de 2 km son **1.815 teselas ≈ 25 MB** entre los zooms 12 y 16. Ese número decidió el diseño |
+| **Humano** | H13 |
+
+**Lo que cambió al medirlo.** 25 MB no se precargan en el teléfono de un chofer:
+es más que toda la app, y la cola de evidencia compite por el mismo espacio. Así
+que el mapa de F1.8 **no depende de teselas**: dibuja la jornada con los datos
+que ya tenemos —paradas, base, posición del GPS— en un SVG de pocos kB que
+funciona sin señal desde el primer día y sin pedirle permiso a nadie.
+
+Y además es lo que el chofer necesita: arriba del cerro la pregunta no es «¿cómo
+se llama esta calle?» sino «¿dónde estoy respecto de las paradas que me faltan?».
+Para eso el nombre de las calles es ruido. Si mañana hay teselas, se dibujan
+detrás sin tocar nada más.
 
 ## S8 · Custodia de claves
 

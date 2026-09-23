@@ -62,6 +62,16 @@ import AppLayout from '@layouts/AppLayout.astro';
     <!-- Columna principal: días y paradas -->
     <div>
       <div id="dias" class="dias" hidden style="margin-bottom:16px"></div>
+
+      <!-- R8 sigue en pie: el modo por defecto es LISTA. El mapa está detrás
+           de un selector y se dibuja con los datos de la jornada, sin teselas
+           (ver public/app/js/mapa.js y tools/corredor_teselas.mjs). -->
+      <div class="modos" role="group" aria-label="Cómo ver la jornada">
+        <button type="button" class="dia-tab" id="modo-lista" aria-pressed="true">Lista</button>
+        <button type="button" class="dia-tab" id="modo-mapa" aria-pressed="false">Mapa</button>
+      </div>
+
+      <section class="app-tarjeta" id="mapa" hidden></section>
       <section id="paradas" class="paradas-grilla"></section>
       <section class="app-tarjeta" id="cargando">
         <p class="app-nota">Cargando la hoja de ruta…</p>
@@ -180,6 +190,34 @@ import AppLayout from '@layouts/AppLayout.astro';
   .resumen-cifra { font-family: var(--font-display); font-weight: 800; line-height: 1; white-space: nowrap; }
   .resumen-cifra b { font-size: 34px; color: var(--app-acento-fuerte); }
   .resumen-cifra span { font-size: 17px; color: var(--app-texto-suave); }
+
+  .modos { display: flex; gap: 8px; margin-bottom: 14px; }
+
+  /* El mapa entra en la tarjeta y no se desborda. aspect-ratio 1 porque la
+     proyección iguala los dos ejes: si el contenedor no fuera cuadrado, las
+     distancias que el chofer lee no serían las que hay. */
+  .mapa-svg { width: 100%; height: auto; aspect-ratio: 1; display: block;
+              background: var(--app-sup-2); border-radius: var(--app-radio); }
+  .mapa-pie { margin-top: 8px; }
+
+  .mapa-ruta { fill: none; stroke: var(--app-borde-control); stroke-width: 3;
+               stroke-dasharray: 10 8; stroke-linejoin: round; }
+  .mapa-base rect { fill: var(--app-acento-fuerte); }
+
+  .mapa-parada circle { fill: var(--app-sup-1); stroke: var(--app-acento-fuerte); stroke-width: 3; }
+  .mapa-parada[data-estado="ejecutada"] circle    { fill: var(--dato-hecho); stroke: var(--dato-hecho); }
+  .mapa-parada[data-estado="no_ejecutada"] circle { fill: var(--app-error-solido); stroke: var(--app-error-solido); }
+  .mapa-parada { cursor: pointer; }
+  .mapa-parada:focus-visible circle { stroke: var(--ink); stroke-width: 6; }
+  .mapa-num { font-family: var(--font-display); font-size: 19px; font-weight: 800;
+              fill: var(--app-acento-fuerte); pointer-events: none; }
+  .mapa-parada[data-estado="ejecutada"] .mapa-num,
+  .mapa-parada[data-estado="no_ejecutada"] .mapa-num { fill: #fff; }
+
+  .mapa-guia { stroke: var(--app-borde-control); stroke-width: 2; }
+
+  .mapa-precision { fill: rgba(46, 108, 168, .16); stroke: rgba(46, 108, 168, .45); stroke-width: 2; }
+  .mapa-punto { fill: #2e6ca8; stroke: #fff; stroke-width: 3; }
 
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .dia-tab {

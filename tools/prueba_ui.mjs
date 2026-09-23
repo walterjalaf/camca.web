@@ -353,6 +353,108 @@ ok(tabla.scrollea, 'la tabla efectivamente se desplaza adentro suyo en vez de co
 ok(tabla.anchoDoc <= tabla.ventana + 1, 'la pagina NO hace scroll horizontal', tabla.anchoDoc + ' / ' + tabla.ventana);
 ok(tabla.anchoTarjeta <= tabla.anchoMain + 1, 'la tarjeta no se ensancha por la tabla (no queda recortada)', tabla.anchoTarjeta + ' / ' + tabla.anchoMain);
 
+// ============================================================ 8. El mapa de la jornada
+// Se dibuja con los datos que ya tenemos, sin teselas: el corredor real de las
+// seis rutas mide 1.815 teselas y ~25 MB (tools/corredor_teselas.mjs), que no
+// se precargan en el teléfono de un chofer, y de dónde salen esas imágenes
+// sigue sin decidirse (S7).
+console.log('\n8. El mapa de la jornada (sin teselas, con los datos propios)');
+await page.goto(BASE + '/app/campo/', { waitUntil: 'load' });
+await page.waitForSelector('#resumen:not([hidden])', { timeout: 8000 });
+await page.waitForTimeout(300);
+
+const modoIni = await page.evaluate(() => ({
+  mapaOculto: document.getElementById('mapa').hidden,
+  listaVisible: !document.getElementById('paradas').hidden,
+  listaMarcada: document.getElementById('modo-lista').getAttribute('aria-pressed'),
+}));
+ok(modoIni.mapaOculto && modoIni.listaVisible && modoIni.listaMarcada === 'true',
+   'el modo por defecto es LISTA, no mapa (R8)');
+
+const mp = await page.evaluate(async () => {
+  document.getElementById('modo-mapa').click();
+  await new Promise((r) => setTimeout(r, 300));
+  const svg = document.querySelector('.mapa-svg');
+  const paradas = [...document.querySelectorAll('.mapa-parada')];
+  const caja = svg ? svg.getBoundingClientRect() : null;
+  return {
+    hay: !!svg,
+    oculta: document.getElementById('paradas').hidden,
+    paradas: paradas.length,
+    ruta: !!document.querySelector('.mapa-ruta'),
+    base: !!document.querySelector('.mapa-base'),
+    aria: svg ? svg.getAttribute('aria-label') : '',
+    glifos: paradas.map((g) => g.querySelector('text')?.textContent ?? '').join(''),
+    estados: [...new Set(paradas.map((g) => g.dataset.estado))].sort().join(','),
+    accesibles: paradas.filter((g) => g.getAttribute('role') === 'button' && g.getAttribute('aria-label')).length,
+    ancho: caja ? Math.round(caja.width) : 0,
+    alto: caja ? Math.round(caja.height) : 0,
+    pedidosExternos: 0,
+  };
+});
+
+ok(mp.hay, 'el mapa se dibuja');
+ok(mp.oculta, 'y la lista se esconde mientras tanto');
+ok(mp.paradas === 13, 'con una marca por parada', mp.paradas + ' marcas');
+ok(mp.ruta && mp.base, 'más el recorrido planificado y la base');
+ok(/13 paradas/.test(mp.aria), 'con nombre accesible', mp.aria);
+ok(mp.accesibles === mp.paradas, 'cada parada es un botón con su etiqueta', mp.accesibles + '/' + mp.paradas);
+ok(mp.estados.split(',').length >= 2, 'y se distinguen los estados', mp.estados);
+// El estado se lee por FORMA además de por color: con el sol de frente el
+// color solo no alcanza.
+ok(mp.glifos.includes('✓') && mp.glifos.includes('✕'),
+   'el estado se lee por el glifo, no sólo por el color', mp.glifos);
+ok(Math.abs(mp.ancho - mp.alto) <= 2,
+   'el lienzo es cuadrado: la proyección iguala los ejes y las distancias son reales',
+   mp.ancho + '×' + mp.alto);
+
+// Tocar una parada del mapa lleva a su tarjeta, que es donde se trabaja.
+const saltoMapa = await page.evaluate(async () => {
+  const g = document.querySelector('.mapa-parada[data-estado="planificada"]') ?? document.querySelector('.mapa-parada');
+  const orden = g.dataset.orden;
+  g.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await new Promise((r) => setTimeout(r, 300));
+  return {
+    orden,
+    volvioALista: !document.getElementById('paradas').hidden && document.getElementById('mapa').hidden,
+    foco: document.activeElement?.closest('.parada')?.dataset.orden ?? null,
+  };
+});
+ok(saltoMapa.volvioALista, 'tocar una parada vuelve a la lista');
+ok(saltoMapa.foco === saltoMapa.orden, 'y deja el foco en esa parada', saltoMapa.foco + ' vs ' + saltoMapa.orden);
+
+// El mapa NO puede pedir nada a la red: es lo que lo hace servible sin señal.
+const pedidosExt = [];
+page.on('request', (r) => { if (!r.url().startsWith(BASE)) pedidosExt.push(r.url()); });
+await page.evaluate(async () => {
+  document.getElementById('modo-mapa').click();
+  await new Promise((r) => setTimeout(r, 400));
+});
+ok(pedidosExt.length === 0, 'el mapa no pide una sola tesela ni nada externo',
+   pedidosExt.slice(0, 2).join(' '));
+
+// Dos paradas en la misma coordenada tienen que quedar las DOS tocables. El
+// dataset real tiene tres pares asi; dibujadas una encima de la otra, la de
+// abajo es invisible e intocable.
+const gemelas = await page.evaluate(async () => {
+  document.getElementById('modo-mapa').click();
+  await new Promise((r) => setTimeout(r, 300));
+  const marcas = [...document.querySelectorAll('.mapa-parada')];
+  const centros = marcas.map((g) => {
+    const c = g.querySelector('circle');
+    return Math.round(Number(c.getAttribute('cx'))) + ':' + Math.round(Number(c.getAttribute('cy')));
+  });
+  return {
+    total: marcas.length,
+    distintos: new Set(centros).size,
+    guias: document.querySelectorAll('.mapa-guia').length,
+  };
+});
+ok(gemelas.distintos === gemelas.total,
+   'ninguna marca queda tapada por otra', gemelas.distintos + '/' + gemelas.total);
+ok(gemelas.guias > 0,
+   'y las que se abrieron en abanico llevan su guia al punto real', gemelas.guias + ' guias');
+
 // ============================================================ 7. Pantalla de entrada
 // El boton "Usar otro codigo" borra las credenciales del telefono. La
 // confirmacion NO puede ser un confirm() nativo: el miedo real del chofer ahi
@@ -398,6 +500,18 @@ ok(cancelado.foco === 'btn-otro-telefono', 'y devuelve el foco al boton que la a
 ok(dialogos === 0, 'sin un solo dialogo nativo en toda la corrida', dialogos + ' dialogos');
 
 // ---------------------------------------------------------------- capturas
+// El bloque 7 dejo el navegador en la pantalla de entrada: se vuelve a la
+// hoja de ruta antes de capturar.
+await page.goto(BASE + '/app/campo/', { waitUntil: 'load' });
+await page.waitForSelector('#resumen:not([hidden])', { timeout: 8000 });
+await page.waitForTimeout(300);
+
+// El mapa tambien queda capturado: es una pantalla que se mira, no que se lee.
+await page.evaluate(() => document.getElementById('modo-mapa').click());
+await page.waitForTimeout(300);
+await page.locator('#mapa').screenshot({ path: path.join(SALIDA, 'campo-mapa-390.png') });
+await page.evaluate(() => document.getElementById('modo-lista').click());
+await page.waitForTimeout(200);
 await page.screenshot({ path: path.join(SALIDA, 'campo-390.png'), fullPage: true });
 await page.setViewportSize({ width: 1280, height: 1000 });
 await page.waitForTimeout(250);

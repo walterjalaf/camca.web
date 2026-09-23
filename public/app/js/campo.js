@@ -17,6 +17,7 @@ import { cerrarParada, montarDialogo } from './evidencia.js';
 import { pedirMotivo, montarMotivo } from './motivo.js';
 import * as fmt from './formato.js';
 import { ico } from './iconos.js';
+import { Mapa } from './mapa.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -29,6 +30,34 @@ let estado = {
 
 const gps = new Gps();
 const geocerca = new Geocerca(alTildarAutomatico);
+
+// El mapa se construye una sola vez y se le pasa la jornada al pintar. Ir a
+// una parada desde el mapa lleva a su tarjeta: el mapa ubica, la tarjeta es
+// donde se trabaja.
+const mapa = new Mapa(document.getElementById('mapa'), (orden) => {
+  verLista();
+  const t = document.querySelector('.parada[data-orden="' + orden + '"]');
+  t?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  t?.querySelector('[data-accion]')?.focus();
+});
+
+function verLista() { cambiarModo('lista'); }
+
+// El punto azul se mueve con el GPS aunque la lista no se repinte: dibujar la
+// jornada entera en cada fix seria tirar bateria y perder el foco del chofer.
+gps.escuchar((p) => mapa.fijarPosicion(p.lat, p.lon, p.precision));
+
+function cambiarModo(modo) {
+  const esMapa = modo === 'mapa';
+  $('mapa').hidden = !esMapa;
+  $('paradas').hidden = esMapa;
+  $('modo-lista').setAttribute('aria-pressed', String(!esMapa));
+  $('modo-mapa').setAttribute('aria-pressed', String(esMapa));
+  if (esMapa) {
+    const j = jornadaActual();
+    if (j) mapa.dibujar({ ...j, base: estado.base });
+  }
+}
 
 // ------------------------------------------------------------------
 // Carga: primero lo local, despues el servidor.
@@ -158,6 +187,7 @@ async function pintar() {
   pintarResumen(j, pend);
   pintarParadas(j);
   pintarCierre(j, pend);
+  if (!$('mapa').hidden) mapa.dibujar({ ...j, base: estado.base });
 
   // La proxima parada pendiente define si conviene gastar bateria en precision.
   const prox = j.paradas.find((p) => p.estado === 'planificada');
@@ -510,6 +540,9 @@ window.addEventListener('camca:sincronizado', async () => {
 // ------------------------------------------------------------------
 // Cierre de jornada
 // ------------------------------------------------------------------
+$('modo-lista')?.addEventListener('click', () => cambiarModo('lista'));
+$('modo-mapa')?.addEventListener('click', () => cambiarModo('mapa'));
+
 $('btn-cerrar')?.addEventListener('click', async () => {
   const j = jornadaActual();
   if (!j) return;
