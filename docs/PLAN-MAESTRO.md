@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 145 | 64,4 % |
+| Fase 3 | 225 | 170 | 75,6 % |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **482** | **68,9 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **507** | **72,4 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -170,6 +170,7 @@ Rama `plataforma-fase4`.
 | F3.4 | 20 | `036be2a` | `npm run prueba:aprobacion`: quitar, descartar y reaprobar una propuesta aprobada → 409 `PROPUESTA_APROBADA` y **tres eslabones de auditoría** con la acción y el usuario; la propuesta queda idéntica. Un espacio en una descripción o el nombre del cliente cambiado por la base rompen la huella y el verificador lo señala. NC y ND con número propio e IVA exacto; saldo = total − NC + ND; una NC que dejaría saldo negativo se rechaza, y de 6 NC simultáneas por todo el saldo se emite una. PF/NC/ND sin huecos en la auditoría de numeración. `npm run prueba:oficina` §6c: aprobar y emitir una NC desde la pantalla |
 | F3.5 | 20 | `e898089` | `npm run prueba:exportacion`: el CSV bajado por HTTP y releído sin float cuadra al centavo fila por fila y en la fila de control (total del período con las NC restando = lo que queda por cobrar); el borrador no sale; una razón social con fórmula, «;» y comillas vuelve entera y escapada, y ninguna celda del archivo empieza con = + o @. `npm run prueba:oficina` §6c: se baja desde la pantalla |
 | F3.6 | 25 | `4e5725b` | `npm run prueba:recursos`: licencia vencida ayer → «vencido», apto a 5 días → «urgente», a 20 → «próximo», seguro faltante → «falta»; el chofer queda inhabilitado hasta renovar, y la renovada deja la anterior como historia. Un activo no está en dos lugares: la base rechaza un INSERT de una segunda ubicación abierta, y ocho movimientos simultáneos del mismo baño dejan una sola abierta y una historia sin solapes. Una persona en dos cuadrillas se rechaza. `npm run prueba:oficina` §6d: desde la pantalla |
+| F3.7 | 25 | `a7830d8` | `npm run prueba:asignacion`: doble asignación rechazada por cuadrilla, camioneta, ruta y persona (Ana cambió de cuadrilla y aun así no trabaja dos veces el mismo día; la base lo rechaza también por SQL directo); de 6 coordinadores por la misma camioneta, uno. Campaña «Los Azules» de 4 días planificada con 3 baños reservados; otra que se pisa un día con un baño o dos días con la camioneta se rechaza sin crear ninguno de sus días, diciendo cuáles; la licencia que vence el tercer día se advierte desde ese día. `npm run prueba:oficina` §6e: desde la pantalla |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
