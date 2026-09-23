@@ -89,16 +89,22 @@ final class Numerador
      */
     public static function auditar(): array
     {
+        // Todo lo que consume numeración, de todas las tablas que la usan. Un
+        // documento nuevo con número propio (el remito, F2.1) que no se sume
+        // acá queda afuera de la auditoría sin que nadie lo note: pasó.
+        $fuente = '(SELECT tipo, serie, numero_seq FROM registro WHERE numero_seq IS NOT NULL
+                    UNION ALL
+                    SELECT \'REM\' AS tipo, serie, numero_seq FROM remito) AS emitidos';
+
         $series = Db::todas(
-            'SELECT tipo, serie,
+            "SELECT tipo, serie,
                     COUNT(*)            AS emitidos,
                     MIN(numero_seq)     AS minimo,
                     MAX(numero_seq)     AS maximo,
                     COUNT(DISTINCT numero_seq) AS distintos
-               FROM registro
-              WHERE numero_seq IS NOT NULL
+               FROM $fuente
               GROUP BY tipo, serie
-              ORDER BY tipo, serie'
+              ORDER BY tipo, serie"
         );
 
         $salida = [];
@@ -114,8 +120,7 @@ final class Numerador
                 // Se listan los faltantes de verdad, no sólo la cuenta: el que
                 // audita necesita el número para ir a buscarlo.
                 $usados = array_map('intval', array_column(Db::todas(
-                    'SELECT numero_seq FROM registro
-                      WHERE tipo = :t AND serie = :s AND numero_seq IS NOT NULL',
+                    "SELECT numero_seq FROM $fuente WHERE tipo = :t AND serie = :s",
                     [':t' => $tipo, ':s' => $serie]
                 ), 'numero_seq'));
                 $set = array_flip($usados);

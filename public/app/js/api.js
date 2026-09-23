@@ -90,6 +90,33 @@ async function crudo(ruta, opciones = {}) {
   return cuerpo.datos;
 }
 
+/**
+ * Un documento (HTML imprimible o PDF) como Blob, con la sesion.
+ *
+ * Los documentos no se pueden abrir con un enlace comun: la sesion viaja en
+ * la cabecera Authorization y un enlace no la manda, asi que el servidor
+ * contestaria 401. Se piden con fetch y se abren como blob.
+ */
+export async function documento(ruta) {
+  const tok = await sesion.token();
+  let res;
+  try {
+    res = await fetch(BASE + ruta, {
+      headers: tok ? { Authorization: 'Bearer ' + tok } : {},
+      cache: 'no-store',
+      credentials: 'same-origin',
+    });
+  } catch {
+    throw new ErrorApi(0, 'SIN_RED', 'Sin conexión.');
+  }
+  if (!res.ok) {
+    let e = {};
+    try { e = (await res.json())?.error || {}; } catch { /* no era JSON */ }
+    throw new ErrorApi(res.status, e.codigo, e.mensaje || 'No se pudo abrir el documento.');
+  }
+  return res.blob();
+}
+
 /** Serializa los pedidos: nunca hay mas de uno en vuelo. */
 export function pedir(ruta, opciones) {
   const siguiente = () => crudo(ruta, opciones);

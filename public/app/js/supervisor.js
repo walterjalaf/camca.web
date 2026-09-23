@@ -251,8 +251,162 @@ function pintarConsultas(d) {
 }
 
 // ------------------------------------------------------------------
-// Pestañas
+// Documentos: el circuito de cada trabajo
 // ------------------------------------------------------------------
+// Los nombres del circuito, por lo que significan para quien coordina.
+const FLUJO = {
+  planificado: 'planificado', asignado: 'asignado', en_curso: 'en curso',
+  ejecutado: 'ejecutado', verificado: 'verificado', certificado: 'certificado',
+  facturable: 'facturable', facturado: 'facturado', reprogramado: 'reprogramado', anulado: 'anulado',
+};
+const CAMPO = { ejecutada: 'hecha', no_ejecutada: 'no hecha', planificada: 'sin resolver' };
+const CONFORMIDAD = {
+  conforme: '<span class="sello sello--ok">conforme</span>',
+  rechazado: '<span class="sello sello--mal">rechazado</span>',
+  pendiente: '<span class="sello sello--gris">sin conformidad</span>',
+};
+
+let trabajos = [];
+
+async function cargarTrabajos() {
+  $('trabajos').innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/trabajos?fecha=' + encodeURIComponent($('trb-fecha').value || fechaArt()));
+    marcarConexion(true, 'conectado');
+    trabajos = d.trabajos;
+    pintarTrabajos();
+  } catch (e) {
+    error('trabajos', e);
+  }
+}
+
+/** Se puede verificar si el campo la dio por hecha y el circuito no pasó de ejecutado. */
+const verificable = (t) => t.estado === 'ejecutada' &&
+  ['planificado', 'asignado', 'en_curso', 'ejecutado'].includes(t.flujo);
+
+function pintarTrabajos() {
+  const n = (f) => trabajos.filter(f).length;
+  const porVerificar = n(verificable);
+  $('trb-verificar-todas').disabled = porVerificar === 0;
+  $('trb-resumen').textContent = trabajos.length === 0 ? '' :
+    fmt.plural(trabajos.length, 'trabajo', 'trabajos') + ' · ' +
+    porVerificar + ' por verificar · ' +
+    n((t) => t.flujo === 'verificado' && !t.remito) + ' verificados sin remito · ' +
+    n((t) => t.remito) + ' con remito';
+
+  if (!trabajos.length) {
+    $('trabajos').innerHTML = '<div class="app-tarjeta"><p class="app-titulo">Sin trabajos</p>' +
+      '<p class="app-nota">No hay ninguna ruta planificada para esa fecha.</p></div>';
+    return;
+  }
+
+  // Agrupados por jornada, en el orden de la hoja de ruta.
+  const grupos = new Map();
+  for (const t of trabajos) {
+    if (!grupos.has(t.jornada_id)) grupos.set(t.jornada_id, []);
+    grupos.get(t.jornada_id).push(t);
+  }
+
+  $('trabajos').innerHTML = [...grupos.values()].map((lista) =>
+    '<article class="app-tarjeta jornada">' +
+      '<p class="app-titulo jornada-titulo">' + esc(lista[0].ruta) + '</p>' +
+      '<div class="tabla-envoltorio"><table class="tabla">' +
+        '<thead><tr><th class="num">#</th><th>Sitio</th><th>Campo</th><th>Circuito</th>' +
+        '<th>R28</th><th>Remito</th><th>Acciones</th></tr></thead><tbody>' +
+        lista.map(filaTrabajo).join('') +
+      '</tbody></table></div>' +
+    '</article>').join('');
+}
+
+function filaTrabajo(t) {
+  const acciones = [];
+  if (verificable(t)) {
+    acciones.push('<button class="app-btn" type="button" data-accion="verificar" data-parada="' + t.id + '">Verificar</button>');
+  }
+  if (t.flujo === 'verificado' && !t.remito) {
+    acciones.push('<button class="app-btn app-btn--principal" type="button" data-accion="remito" data-parada="' + t.id + '">Emitir remito</button>');
+  }
+  if (t.r28) {
+    acciones.push('<button class="app-btn" type="button" data-accion="abrir" data-ruta="/registro/' + t.r28.id + '?formato=html">R28</button>');
+  }
+  if (t.remito) {
+    acciones.push('<button class="app-btn" type="button" data-accion="abrir" data-ruta="/remito/' + t.remito.id + '?formato=html">Remito</button>');
+    acciones.push('<button class="app-btn" type="button" data-accion="abrir" data-ruta="/remito/' + t.remito.id + '?formato=pdf">PDF</button>');
+  }
+
+  const campo = t.estado === 'no_ejecutada'
+    ? '<span class="sello sello--aviso">no hecha</span>' + (t.motivo ? '<div class="trabajo-sitio">' + esc(t.motivo) + '</div>' : '')
+    : esc(CAMPO[t.estado] ?? t.estado);
+
+  return '<tr data-fila="' + t.id + '">' +
+    '<td class="num">' + t.orden + '</td>' +
+    '<td><b>' + esc(t.sitio) + '</b>' + (t.cliente ? '<div class="trabajo-sitio">' + esc(t.cliente) + '</div>' : '') + '</td>' +
+    '<td>' + campo + '</td>' +
+    '<td>' + esc(FLUJO[t.flujo] ?? t.flujo) + '</td>' +
+    '<td class="trabajo-doc">' + (t.r28 ? esc(t.r28.numero) : '—') + '</td>' +
+    '<td class="trabajo-doc">' + (t.remito ? esc(t.remito.numero) + ' ' + (CONFORMIDAD[t.remito.conformidad] ?? '') : '—') + '</td>' +
+    '<td><div class="trabajo-acciones">' + acciones.join('') + '</div><p class="trabajo-error" hidden></p></td>' +
+  '</tr>';
+}
+
+function errorEnFila(paradaId, e) {
+  const p = document.querySelector('[data-fila="' + paradaId + '"] .trabajo-error');
+  if (!p) return;
+  p.textContent = e?.message || 'No se pudo.';
+  p.hidden = false;
+}
+
+async function accionTrabajo(boton) {
+  const accion = boton.dataset.accion;
+
+  if (accion === 'abrir') {
+    // La ventana se abre YA, dentro del click: si se abriera después del
+    // fetch, el navegador la trataría como un popup no pedido y la bloquearía.
+    const ventana = window.open('', '_blank');
+    try {
+      const blob = await api.documento(boton.dataset.ruta);
+      const url = URL.createObjectURL(blob);
+      if (ventana) ventana.location.href = url; else location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      ventana?.close();
+      errorEnFila(boton.closest('[data-fila]')?.dataset.fila, e);
+    }
+    return;
+  }
+
+  const paradaId = Number(boton.dataset.parada);
+  boton.disabled = true;
+  try {
+    if (accion === 'verificar') {
+      await api.pedir('/trabajo/mover', { metodo: 'POST', cuerpo: { parada_id: paradaId, hacia: 'verificado' } });
+    } else if (accion === 'remito') {
+      await api.pedir('/remito', { metodo: 'POST', cuerpo: { parada_id: paradaId } });
+    }
+    await cargarTrabajos();
+  } catch (e) {
+    boton.disabled = false;
+    errorEnFila(paradaId, e);
+  }
+}
+
+async function verificarTodas() {
+  const boton = $('trb-verificar-todas');
+  boton.disabled = true;
+  // De a una y en orden: el servidor serializa igual, y si una falla las
+  // demás siguen. Al final se dice cuántas no pudieron y por qué.
+  const fallas = [];
+  for (const t of trabajos.filter(verificable)) {
+    try {
+      await api.pedir('/trabajo/mover', { metodo: 'POST', cuerpo: { parada_id: t.id, hacia: 'verificado' } });
+    } catch (e) {
+      fallas.push([t.id, e]);
+    }
+  }
+  await cargarTrabajos();
+  for (const [id, e] of fallas) errorEnFila(id, e);
+}
+
 // ------------------------------------------------------------------
 // Desvíos: lo planificado contra lo ejecutado
 // ------------------------------------------------------------------
@@ -322,7 +476,10 @@ function pintarDesvios(d) {
     '</div>';
 }
 
-const cargadores = { jornadas: cargarJornadas, flota: cargarFlota, desvios: cargarDesvios, consultas: cargarConsultas };
+const cargadores = {
+  jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
+  desvios: cargarDesvios, consultas: cargarConsultas,
+};
 const yaCargado = new Set();
 
 function mostrar(vista) {
@@ -363,6 +520,17 @@ function mostrar(vista) {
   $('dsv-buscar').addEventListener('click', cargarDesvios);
   $('dsv-tipo').addEventListener('change', cargarDesvios);
   $('btn-hoy').addEventListener('click', () => { $('fecha').value = fechaArt(); cargarJornadas(); });
+
+  $('trb-fecha').value = fechaArt();
+  $('trb-fecha').addEventListener('change', cargarTrabajos);
+  $('trb-ver').addEventListener('click', cargarTrabajos);
+  $('trb-verificar-todas').addEventListener('click', verificarTodas);
+  // Un solo escuchador para toda la tabla: se repinta entera después de cada
+  // acción y los botones se crean de nuevo.
+  $('trabajos').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-accion]');
+    if (b) accionTrabajo(b);
+  });
 
   for (const b of document.querySelectorAll('.pestana')) {
     b.addEventListener('click', () => mostrar(b.dataset.vista));

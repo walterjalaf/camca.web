@@ -130,6 +130,23 @@ $ok($numeros[0] !== null && preg_match('/^R28-A-\d{6}$/', $numeros[0]) === 1,
 $contador = (int) Db::col("SELECT ultimo FROM numerador WHERE tipo = 'R28' AND serie = 'A'");
 $ok($contador === $N, 'el contador quedó donde corresponde', (string) $contador);
 
+// Cada emisión deja un eslabón de auditoría. Con 50 escritores simultáneos la
+// cadena tiene que seguir siendo UNA cadena: cada eslabón apunta al anterior y
+// su hash se recalcula. Antes de 0016 esto era justo lo que se trababa.
+$eslabones = Db::todas('SELECT id, hash_prev, hash, contenido FROM auditoria ORDER BY id');
+$previo = null;
+$rotos = [];
+foreach ($eslabones as $e) {
+    if ($e['hash_prev'] !== $previo) $rotos[] = '#' . $e['id'] . ' apunta a otro previo';
+    $esperado = hash('sha256', ($previo ?? str_repeat('0', 64)) . '|' . $e['contenido']);
+    if (!hash_equals($esperado, (string) $e['hash'])) $rotos[] = '#' . $e['id'] . ' no recalcula';
+    $previo = (string) $e['hash'];
+}
+$ok(count($eslabones) >= $N, "la cadena de auditoría tiene un eslabón por emisión", count($eslabones) . ' eslabones');
+$ok($rotos === [], 'y sigue siendo UNA cadena, sin bifurcaciones', implode(', ', array_slice($rotos, 0, 3)));
+$ok(Db::col("SELECT ultimo_hash FROM cadena WHERE nombre = 'auditoria'") === $previo,
+    'con la cabeza apuntando al último eslabón');
+
 // ===========================================================================
 $titulo('3. Un borrador no consume numeración');
 Db::q("INSERT INTO parada_ejecucion (id, jornada_id, sitio_id, orden, cantidad_plan, cantidad_real, estado, origen)

@@ -42,6 +42,7 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 | H12 | **Contenido exacto de R23 y R28** | Se propone un esquema a partir del dataset real y **versionado** (S4), para que CAMCA lo valide sin que haya que tocar código |
 | H13 | **De dónde salen las teselas del mapa** | Medido: el corredor real son **1.815 teselas ≈ 25 MB** (`node tools/corredor_teselas.mjs`). El bulk download de los servidores de OpenStreetMap viola su política de uso, así que hay dos caminos: renderizar desde datos OSM con un motor propio, o contratar un proveedor. **No bloquea**: el mapa de la jornada ya funciona sin teselas |
 | H14 | **Cabeceras del sitio institucional** | El sitio no tiene dónde poner cabeceras: la CSP viaja en `<meta>`, y el navegador **ignora** `frame-ancestors`, `report-uri` y `sandbox` cuando vienen por meta. Hasta que alguien pegue el bloque de `docs/deploy/htaccess-raiz-camca.txt` (H1), **camcasoluciones.com.ar se puede embeber en un iframe ajeno**. `/app/` y `/api/` sí están protegidos: tienen `.htaccess` propios que sí se despliegan |
+| H15 | **Qué clase de remito necesita CAMCA** | La plataforma emite una **constancia de servicio** («no válida como factura», S9). Si para las entregas y retiros de unidades hace falta un remito fiscal de traslado (RG 1415, CAI o ARCA), es un documento aparte que hay que agregar. La constancia de servicio no cambia |
 ---
 
 ## Lo que NO está en el presupuesto

@@ -1,0 +1,108 @@
+<?php
+declare(strict_types=1);
+if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
+
+/**
+ * El circuito de cada trabajo, para la oficina. Pasos F2.1 a F2.3.
+ *
+ *   GET  /api/v1/trabajos?fecha=AAAA-MM-DD   las paradas del día con su flujo,
+ *                                            sus documentos y lo que se puede hacer
+ *   POST /api/v1/trabajo/mover               mueve un trabajo por el circuito
+ *
+ * Hasta acá Trabajo::mover() existía y estaba probado, pero ningún handler lo
+ * llamaba: la oficina no tenía cómo verificar un trabajo, y sin trabajo
+ * verificado no hay remito. Esto es la puerta.
+ */
+
+$metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+if ($metodo === 'POST') {
+    $datos = Http::cuerpo();
+    $v = new Validar($datos);
+    $paradaId = $v->entero('parada_id', 1, PHP_INT_MAX);
+    $hacia = $v->enum('hacia', Trabajo::ESTADOS);
+    $motivo = $v->texto('motivo', 3, 255, false);
+    $v->fin();
+
+    $alineados = [];
+    // Verificar un trabajo que el chofer ya cerró como hecho no puede exigirle
+    // a la oficina que antes lo pase a mano por en_curso y ejecutado: eso lo
+    // dijo el campo. Se alinea por mover(), así cada paso queda en la historia.
+    if ($hacia === 'verificado') {
+        $alineados = Trabajo::alinearConCampo($paradaId, Policy::id());
+    }
+
+    $r = Trabajo::mover($paradaId, $hacia, [
+        'usuario_id' => Policy::id(),
+        'motivo'     => $motivo,
+    ]);
+
+    Http::ok([
+        'movimiento' => $r,
+        'alineados'  => $alineados,
+        'permitidos' => Trabajo::permitidos($hacia),
+    ]);
+}
+
+// ------------------------------------------------------------------
+// Listado del día
+// ------------------------------------------------------------------
+$fecha = $_GET['fecha'] ?? gmdate('Y-m-d', time() - 3 * 3600);
+if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $fecha)) {
+    throw new ErrorValidacion(['fecha' => 'Formato esperado AAAA-MM-DD.']);
+}
+
+$paradas = Db::todas(
+    "SELECT pe.id, pe.jornada_id, pe.orden, pe.estado, pe.flujo, pe.motivo,
+            pe.cantidad_plan, pe.cantidad_real, pe.conciliacion,
+            s.nombre AS sitio, c.nombre AS cliente,
+            r.nombre AS ruta,
+            (SELECT COUNT(*) FROM evidencia e WHERE e.parada_id = pe.id AND e.completa = 1) AS ev_ok,
+            (SELECT COUNT(*) FROM evidencia e WHERE e.parada_id = pe.id AND e.completa = 0) AS ev_incompletas,
+            (SELECT g.id FROM registro g WHERE g.unico_activo = CONCAT('R28-', pe.id)) AS r28_id,
+            (SELECT g.numero FROM registro g WHERE g.unico_activo = CONCAT('R28-', pe.id)) AS r28_numero,
+            (SELECT m.id FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_id,
+            (SELECT m.numero FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_numero,
+            (SELECT m.conformidad FROM remito m WHERE m.unico_activo = CONCAT('REM-', pe.id)) AS remito_conformidad
+       FROM parada_ejecucion pe
+       JOIN jornada j        ON j.id = pe.jornada_id
+       JOIN ruta_plantilla r ON r.id = j.ruta_id
+       JOIN sitio s          ON s.id = pe.sitio_id
+  LEFT JOIN cliente c        ON c.id = s.cliente_id
+      WHERE j.fecha = :f
+      ORDER BY r.dia_semana, pe.jornada_id, pe.orden",
+    [':f' => $fecha]
+);
+
+$salida = array_map(static function (array $p): array {
+    $flujo = (string) $p['flujo'];
+    return [
+        'id'            => (int) $p['id'],
+        'jornada_id'    => (int) $p['jornada_id'],
+        'ruta'          => $p['ruta'],
+        'orden'         => (int) $p['orden'],
+        'sitio'         => $p['sitio'],
+        'cliente'       => $p['cliente'],
+        'estado'        => $p['estado'],
+        'flujo'         => $flujo,
+        'motivo'        => $p['motivo'],
+        'cantidad_plan' => (int) $p['cantidad_plan'],
+        'cantidad_real' => $p['cantidad_real'] === null ? null : (int) $p['cantidad_real'],
+        'conciliacion'  => $p['conciliacion'],
+        'evidencias'    => ['ok' => (int) $p['ev_ok'], 'incompletas' => (int) $p['ev_incompletas']],
+        'r28'    => $p['r28_id'] === null ? null : ['id' => (int) $p['r28_id'], 'numero' => $p['r28_numero']],
+        'remito' => $p['remito_id'] === null ? null : [
+            'id' => (int) $p['remito_id'], 'numero' => $p['remito_numero'], 'conformidad' => $p['remito_conformidad'],
+        ],
+        // Lo que la pantalla puede ofrecer. Sale de la misma tabla que usa
+        // mover(): la pantalla no puede ofrecer un camino que el servidor
+        // después rechaza por inexistente.
+        'permitidos'    => Trabajo::permitidos($flujo),
+    ];
+}, $paradas);
+
+Http::ok([
+    'fecha'    => $fecha,
+    'trabajos' => $salida,
+    'resumen'  => array_count_values(array_column($salida, 'flujo')),
+]);

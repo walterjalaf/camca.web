@@ -22,13 +22,14 @@ import AppLayout from '@layouts/AppLayout.astro';
   <nav class="pestanas" id="pestanas">
     <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
     <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
+    <button type="button" class="pestana" data-vista="trabajos" aria-pressed="false">Documentos</button>
     <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
     <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
   </nav>
 
   <!-- Cierre del día -->
   <section data-panel="jornadas">
-    <div class="app-tarjeta" style="margin-bottom:16px">
+    <div class="app-tarjeta tarjeta-filtro">
       <div class="filtro-fecha">
         <div class="app-campo">
           <label for="fecha">Fecha</label>
@@ -45,9 +46,28 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="flota"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Documentos: el circuito de cada trabajo, el R28 y el remito.
+       Es donde la oficina verifica lo que dijo el campo y emite lo que el
+       cliente firma. Todo movimiento pasa por el servidor, que es el que
+       sabe qué caminos existen: la pantalla sólo ofrece los que él dice. -->
+  <section data-panel="trabajos" hidden>
+    <div class="app-tarjeta tarjeta-filtro">
+      <div class="filtro-fecha">
+        <div class="app-campo">
+          <label for="trb-fecha">Fecha</label>
+          <input id="trb-fecha" type="date" />
+        </div>
+        <button class="app-btn" id="trb-ver" type="button">Ver</button>
+        <button class="app-btn app-btn--principal" id="trb-verificar-todas" type="button" disabled>Verificar las hechas</button>
+      </div>
+      <p class="app-nota" id="trb-resumen"></p>
+    </div>
+    <div id="trabajos"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Desvíos: lo planificado contra lo ejecutado -->
   <section data-panel="desvios" hidden>
-    <div class="app-tarjeta" style="margin-bottom:16px">
+    <div class="app-tarjeta tarjeta-filtro">
       <!-- El rango por defecto es la semana y no el día: una ruta semanal se
            mira por semana, y un desvío de un martes se entiende comparándolo
            con el resto de la semana, no solo. -->
@@ -72,7 +92,7 @@ import AppLayout from '@layouts/AppLayout.astro';
 
   <!-- Consultas -->
   <section data-panel="consultas" hidden>
-    <div class="app-tarjeta" style="margin-bottom:16px">
+    <div class="app-tarjeta tarjeta-filtro">
       <p class="app-nota" id="consultas-resumen">Cargando…</p>
     </div>
     <div id="consultas"></div>
@@ -89,6 +109,7 @@ import AppLayout from '@layouts/AppLayout.astro';
   }
   .pestana[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: #fff; }
 
+  .tarjeta-filtro { margin-bottom: 16px; }
   .filtro-fecha { display: flex; gap: 12px; align-items: end; flex-wrap: wrap; }
   .filtro-fecha .app-campo { margin: 0; }
   .filtro-fecha .app-btn { min-width: 110px; }
@@ -122,6 +143,16 @@ import AppLayout from '@layouts/AppLayout.astro';
   .conteos b { display: block; font-family: var(--font-display); font-size: 22px; line-height: 1;
                color: var(--app-acento-fuerte); font-variant-numeric: tabular-nums; }
   .conteos span { font-size: 12.5px; color: var(--app-txt-2); }
+
+  /* Documentos. Una fila por trabajo; las acciones van al final y son botones
+     de verdad (44 px de alto), no enlaces diminutos: se usan muchas veces
+     seguidas al cerrar un día. */
+  .trabajo-acciones { display: flex; gap: 6px; flex-wrap: nowrap; }
+  .trabajo-acciones .app-btn { min-width: 0; min-height: 44px; padding: 6px 12px; font-size: 13.5px; }
+  .trabajo-error { color: var(--app-error); font-size: 13.5px; margin: 4px 0 0; }
+  .trabajo-doc { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .trabajo-sitio { font-size: 13px; color: var(--app-txt-2); }
+  .jornada-titulo { margin: 0 0 8px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }

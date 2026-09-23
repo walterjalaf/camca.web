@@ -1,0 +1,224 @@
+// ============================================================
+// El panel de oficina, en un navegador de verdad, contra servidor y base reales.
+//
+// prueba_ui.mjs mira la app SIN servidor, que es lo que importa en el campo.
+// La oficina es lo contrario: siempre tiene red, y lo que se prueba es que los
+// botones hagan lo que dicen contra el servidor de verdad. Un botón que manda
+// el campo con otro nombre, o un documento que se abre en blanco porque el
+// enlace no lleva la sesión, sólo se ven así.
+//
+// Uso:
+//   npm run build
+//   CAMCA_PRIV=/ruta/a/camca_priv node tools/prueba_oficina.mjs
+// ============================================================
+
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync, spawn } from 'node:child_process';
+
+const RAIZ = process.cwd();
+const DIST = path.join(RAIZ, 'dist');
+const SALIDA = process.env.SALIDA_UI ?? path.join(RAIZ, 'node_modules', '.camca-capturas');
+fs.mkdirSync(SALIDA, { recursive: true });
+
+if (!fs.existsSync(path.join(DIST, 'api', 'index.php'))) {
+  console.error('Falta dist/api. Corré primero:  npm run build');
+  process.exit(1);
+}
+if (!process.env.CAMCA_PRIV) {
+  console.error('Falta CAMCA_PRIV apuntando a una carpeta con config.php.');
+  process.exit(1);
+}
+
+let fallas = 0;
+const ok = (cond, texto, extra = '') => {
+  console.log((cond ? '  ok   ' : '  FALLA') + '  ' + texto + (extra ? '   ' + extra : ''));
+  if (!cond) fallas++;
+};
+const titulo = (t) => console.log('\n' + t);
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// El PHP con pdo_mysql, y con sodium si existe (la firma de F2.3 lo necesita).
+const PHP = (() => {
+  const candidatos = [process.env.PHP_BIN, 'php', 'C:/xampphp/php/php.exe', 'C:/xampp/php/php.exe'].filter(Boolean);
+  for (const c of candidatos) {
+    try {
+      const v = execSync(`"${c}" -r "echo (int) extension_loaded('pdo_mysql');" 2>&1`, { encoding: 'utf8' });
+      if (v.trim() === '1') return c;
+    } catch { /* probar el siguiente */ }
+  }
+  console.error('No encontré un PHP con pdo_mysql. Pasalo en PHP_BIN.');
+  process.exit(1);
+})();
+const PHP_ARGS = (() => {
+  try {
+    const s = execSync(`"${PHP}" -r "echo (int) extension_loaded('sodium');"`, { encoding: 'utf8' }).trim();
+    if (s === '1') return [];
+    execSync(`"${PHP}" -d extension=sodium -r "exit(extension_loaded('sodium') ? 0 : 1);"`, { stdio: 'ignore' });
+    return ['-d', 'extension=sodium'];
+  } catch { return []; }
+})();
+
+async function cargarChromium() {
+  let g = null;
+  try { g = execSync('npm root -g').toString().trim(); } catch { /* sin npm global */ }
+  for (const nombre of ['playwright', 'playwright-core']) {
+    for (const base of [RAIZ, g, g && path.join(g, '@playwright', 'mcp')].filter(Boolean)) {
+      const p = path.join(base, 'node_modules', nombre, 'index.js');
+      if (!fs.existsSync(p)) continue;
+      const m = await import('file:///' + p.split(path.sep).join('/'));
+      return (m.default ?? m).chromium;
+    }
+  }
+  console.error('Falta Playwright. Instalalo con:  npm i -g playwright');
+  process.exit(1);
+}
+
+// ---------------------------------------------------------------- base y servidor
+titulo('1. Base sembrada y servidor PHP sirviendo dist/');
+
+const sem = JSON.parse(execSync(
+  `"${PHP}" ${PHP_ARGS.join(' ')} tools/sembrar_oficina.php camca_prueba_oficina`,
+  { encoding: 'utf8', env: process.env }
+).trim().split('\n').pop());
+ok(sem.paradas.length > 0, 'jornada de hoy sembrada', sem.paradas.length + ' paradas · ' + sem.fecha);
+
+const router = path.join(sem.priv, 'router_oficina.php');
+const distFw = DIST.split(path.sep).join('/');
+fs.writeFileSync(router, `<?php
+$u = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+if (str_starts_with($u, '/api/')) {
+    $_SERVER['SCRIPT_NAME'] = '/api/index.php';
+    require '${distFw}/api/index.php';
+    return true;
+}
+$f = '${distFw}' . $u;
+if (is_dir($f)) $f = rtrim($f, '/') . '/index.html';
+if (is_file($f)) {
+    $mime = ['html' => 'text/html; charset=utf-8', 'js' => 'text/javascript; charset=utf-8',
+      'css' => 'text/css; charset=utf-8', 'json' => 'application/json; charset=utf-8',
+      'webmanifest' => 'application/manifest+json', 'svg' => 'image/svg+xml',
+      'png' => 'image/png', 'woff2' => 'font/woff2', 'webp' => 'image/webp'][strtolower(pathinfo($f, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
+    header('Content-Type: ' . $mime);
+    readfile($f);
+    return true;
+}
+http_response_code(404);
+echo 'no';
+return true;
+`);
+
+const PUERTO = 8790 + Math.floor(Math.random() * 100);
+const servidor = spawn(PHP, [...PHP_ARGS, '-S', '127.0.0.1:' + PUERTO, '-t', DIST, router], {
+  env: { ...process.env, CAMCA_PRIV: sem.priv, PHP_CLI_SERVER_WORKERS: '4' },
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+const logServidor = [];
+servidor.stdout.on('data', (d) => logServidor.push(String(d)));
+servidor.stderr.on('data', (d) => logServidor.push(String(d)));
+const URL_BASE = 'http://127.0.0.1:' + PUERTO;
+
+let vivo = false;
+for (let i = 0; i < 40 && !vivo; i++) {
+  await esperar(250);
+  try { vivo = (await fetch(URL_BASE + '/api/v1/health?token=h')).status < 500; } catch { /* todavía no */ }
+}
+ok(vivo, 'el servidor responde', URL_BASE);
+if (!vivo) { console.log(logServidor.join('')); servidor.kill(); process.exit(1); }
+
+// ---------------------------------------------------------------- navegador
+const chromium = await cargarChromium();
+const navegador = await chromium.launch();
+const ctx = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
+const page = await ctx.newPage();
+const erroresJs = [];
+page.on('pageerror', (e) => erroresJs.push(e.message.slice(0, 160)));
+page.on('dialog', async (d) => { erroresJs.push('DIÁLOGO NATIVO: ' + d.message()); await d.dismiss(); });
+page.on('console', (m) => { if (m.type() === 'error') erroresJs.push('console: ' + m.text().slice(0, 160)); });
+
+titulo('2. La oficina entra con email y contraseña');
+await page.goto(URL_BASE + '/app/', { waitUntil: 'load' });
+await page.waitForSelector('#btn-modo', { state: 'visible', timeout: 10000 });
+if (await page.isHidden('#pantalla-oficina')) await page.click('#btn-modo');
+await page.fill('#email', sem.email);
+await page.fill('#clave', sem.clave);
+await page.click('#form-oficina button[type=submit]');
+await page.waitForURL('**/app/supervisor/**', { timeout: 15000 });
+ok(true, 'entra al panel');
+
+titulo('3. Documentos: verificar lo que el campo dio por hecho');
+await page.click('.pestana[data-vista="trabajos"]');
+await page.waitForSelector('#trabajos table', { timeout: 10000 });
+const filas = await page.locator('#trabajos tbody tr').count();
+ok(filas === sem.paradas.length, 'lista todas las paradas del día', filas + ' filas');
+ok(await page.isEnabled('#trb-verificar-todas'), 'el botón de verificar en bloque está habilitado');
+ok(await page.locator('button[data-accion="remito"]').count() === 0,
+   'antes de verificar no se ofrece emitir remito');
+
+await page.click('#trb-verificar-todas');
+await page.waitForFunction(() => document.querySelectorAll('button[data-accion="remito"]').length > 0, null, { timeout: 30000 });
+const conRemito = await page.locator('button[data-accion="remito"]').count();
+ok(conRemito === sem.paradas.length - 1, 'las hechas quedan verificadas y ofrecen remito',
+   conRemito + ' de ' + (sem.paradas.length - 1));
+const filaNoHecha = page.locator(`tr[data-fila="${sem.no_hecha}"]`);
+ok(await filaNoHecha.locator('button[data-accion]').count() === 0,
+   'la NO hecha no ofrece verificar ni remito');
+ok((await filaNoHecha.innerText()).includes('Portón cerrado'), 'y muestra el motivo que dio el chofer');
+
+titulo('4. Emitir un remito y abrirlo');
+const primera = page.locator(`tr[data-fila="${sem.paradas[0]}"]`);
+await primera.locator('button[data-accion="remito"]').click();
+await page.waitForFunction((id) => document.querySelector(`tr[data-fila="${id}"]`)?.innerText.includes('REM-A-'),
+  sem.paradas[0], { timeout: 15000 });
+const textoFila = await page.locator(`tr[data-fila="${sem.paradas[0]}"]`).innerText();
+ok(/REM-A-000001/.test(textoFila), 'la fila muestra el número del remito', (textoFila.match(/REM-A-\d+/) ?? ['—'])[0]);
+ok(/R28-A-\d{6}/.test(textoFila), 'y el del R28 que se emitió con él', (textoFila.match(/R28-A-\d+/) ?? ['—'])[0]);
+ok(/sin conformidad/i.test(textoFila), 'con la conformidad a la vista');
+
+const [pestanaRemito] = await Promise.all([
+  ctx.waitForEvent('page'),
+  page.locator(`tr[data-fila="${sem.paradas[0]}"] button[data-accion="abrir"]`, { hasText: 'Remito' }).click(),
+]);
+await pestanaRemito.waitForLoadState('load');
+await pestanaRemito.waitForFunction(() => document.body && document.body.innerText.length > 50, null, { timeout: 10000 });
+const textoRemito = await pestanaRemito.innerText('body');
+ok(textoRemito.includes('REM-A-000001'), 'el remito se abre en otra pestaña, con la sesión', pestanaRemito.url().slice(0, 30));
+ok(textoRemito.includes('no válido como factura'), 'y es el documento, no una página de error');
+await pestanaRemito.screenshot({ path: path.join(SALIDA, 'remito-1280.png'), fullPage: true });
+await pestanaRemito.close();
+
+// Chromium sin interfaz no tiene visor de PDF: el blob se DESCARGA en vez de
+// mostrarse. Se comprueba lo que importa —que el servidor entregó un PDF con
+// la sesión y que el navegador lo recibió entero— y no el visor.
+const respPdf = page.waitForResponse((r) => r.url().includes('/remito/') && r.url().includes('formato=pdf'));
+const descarga = ctx.waitForEvent('page').then((p) => p.waitForEvent('download', { timeout: 8000 }).catch(() => null));
+await page.locator(`tr[data-fila="${sem.paradas[0]}"] button[data-accion="abrir"]`, { hasText: 'PDF' }).click();
+const rp = await respPdf;
+ok(rp.status() === 200 && (rp.headers()['content-type'] ?? '').includes('application/pdf'),
+   'el PDF sale del servidor con la sesión', 'HTTP ' + rp.status());
+const d = await descarga;
+ok(d !== null, 'el navegador lo entrega al usuario (acá, como descarga)', d ? d.suggestedFilename() : 'sin descarga');
+const bytesPdf = d ? fs.readFileSync(await d.path()) : Buffer.alloc(0);
+ok(bytesPdf.subarray(0, 8).toString() === '%PDF-1.4' && bytesPdf.toString('latin1').trimEnd().endsWith('%%EOF'),
+   'y lo que recibió es el PDF entero', bytesPdf.length + ' bytes');
+
+titulo('5. En un teléfono');
+await page.setViewportSize({ width: 390, height: 844 });
+await esperar(300);
+const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+ok(desborde <= 0, 'la página no se desborda a 390 px (la tabla hace scroll adentro de su tarjeta)', desborde + ' px');
+await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-390.png'), fullPage: true });
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-1280.png'), fullPage: true });
+
+titulo('6. Nada se rompió por el camino');
+ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos', erroresJs.slice(0, 3).join(' | '));
+const log = logServidor.join('');
+const e500 = (log.match(/\[500\]/g) ?? []).length;
+ok(e500 === 0, 'cero respuestas 500 del servidor', String(e500));
+
+await navegador.close();
+servidor.kill();
+console.log('\nCapturas en ' + SALIDA);
+console.log(fallas === 0 ? 'TODO VERDE' : fallas + ' FALLAS');
+process.exit(fallas === 0 ? 0 : 1);

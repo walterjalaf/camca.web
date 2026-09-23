@@ -260,6 +260,19 @@ final class Formulario
     // ------------------------------------------------------------------
 
     /**
+     * La razón social con la que se emite HOY (supuesto S3). Se congela en
+     * cada documento: cambiar la configuración no reescribe los viejos.
+     */
+    public static function emisor(): array
+    {
+        return [
+            'razon_social' => Config::get('emisor.razon_social', 'CAMCA S.A.S.'),
+            'cuit'         => Config::get('emisor.cuit', '30-71792648-6'),
+            'domicilio'    => Config::get('emisor.domicilio', 'Calingasta, San Juan'),
+        ];
+    }
+
+    /**
      * Emite un registro de una parada y lo congela.
      *
      * $estado 'borrador' no consume numeración ni bloquea la unicidad; sirve
@@ -292,11 +305,7 @@ final class Formulario
         $json = Hash::canonical($d['valores']);
         $sha  = hash('sha256', $json);
 
-        $emisor = Hash::canonical([
-            'razon_social' => Config::get('emisor.razon_social', 'CAMCA S.A.S.'),
-            'cuit'         => Config::get('emisor.cuit', '30-71792648-6'),
-            'domicilio'    => Config::get('emisor.domicilio', 'Calingasta, San Juan'),
-        ]);
+        $emisor = Hash::canonical(self::emisor());
 
         $serie = (string) Config::get('numeracion.serie', 'A');
         $vivo = $estado === 'emitido' ? $tipo . '-' . $paradaId : null;

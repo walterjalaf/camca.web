@@ -133,7 +133,7 @@ for (const rel of ['public/app/.htaccess', 'api-src/.htaccess']) {
 // esta regla impide es que la cuenta AUMENTE mientras tanto, que es como una
 // deuda pasa de temporal a permanente.
 {
-  const TOPE = 51;
+  const TOPE = 48;
   let cuenta = 0;
   const archivos = [
     ...archivos_(join(raiz, 'src'), (p) => p.endsWith('.astro')),

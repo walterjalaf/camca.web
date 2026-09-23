@@ -54,4 +54,12 @@ return [
     // chofer desde el telefono: es un acto administrativo.
     'POST /registro'       => ['handler' => 'registro', 'roles' => [Policy::SUPERVISOR]],
     'GET /registro/{id}'   => ['handler' => 'registro', 'roles' => [Policy::SUPERVISOR]],
+
+    // --- Circuito del trabajo y remitos (Obj. 2) ---
+    'GET /trabajos'        => ['handler' => 'trabajos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /trabajo/mover'  => ['handler' => 'trabajos', 'roles' => [Policy::SUPERVISOR]],
+    // Emitir un remito consume numeracion y afirma algo ante el cliente: es un
+    // acto de la oficina, igual que el R28.
+    'POST /remito'         => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
+    'GET /remito/{id}'     => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
 ];

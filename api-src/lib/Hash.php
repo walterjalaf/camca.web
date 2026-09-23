@@ -45,14 +45,24 @@ final class Hash
 
     /**
      * Agrega una entrada a la cadena de auditoría y devuelve su hash.
-     * El SELECT ... FOR UPDATE serializa a los escritores concurrentes: sin eso
-     * dos peticiones simultáneas producen dos eslabones con el mismo previo y
-     * la cadena deja de ser una cadena.
+     *
+     * La cabeza se toma de la fila 'auditoria' de `cadena`, con FOR UPDATE por
+     * clave primaria: serializa a los escritores concurrentes —sin eso dos
+     * peticiones simultáneas producen dos eslabones con el mismo previo y la
+     * cadena deja de ser una cadena— bloqueando UNA fila exacta.
+     *
+     * Antes se hacía con `ORDER BY id DESC LIMIT 1 FOR UPDATE` sobre la propia
+     * tabla, y eso toma el hueco del final del índice: dos escritores se
+     * trababan entre sí (ver 0016). Y como esto no se reintentaba, el
+     * documento quedaba emitido y el que lo emitió recibía un error.
+     *
+     * Se reintenta si InnoDB lo elige como víctima y NO hay una transacción
+     * de afuera; si la hay, la reintenta el que la abrió.
      */
     public static function auditar(string $entidad, ?int $entidadId, string $accion, array $datos): string
     {
-        return Db::tx(static function () use ($entidad, $entidadId, $accion, $datos): string {
-            $previo = Db::col('SELECT hash FROM auditoria ORDER BY id DESC LIMIT 1 FOR UPDATE');
+        return Db::txReintentable(static function () use ($entidad, $entidadId, $accion, $datos): string {
+            $previo = self::cabeza('auditoria');
             $contenido = [
                 'entidad'    => $entidad,
                 'entidad_id' => $entidadId,
@@ -73,10 +83,36 @@ final class Hash
                     ':c'  => self::canonical($contenido),
                     ':hp' => $previo,
                     ':h'  => $hash,
-                    ':fa' => 'ninguna',   // Fase 1 · Obj. 2 lo cambia a Ed25519
+                    ':fa' => 'ninguna',   // cada eslabón no se firma: se firma la cabeza diaria (F2.5)
                 ]
             );
+            self::avanzar('auditoria', $hash, Db::insertarId());
             return $hash;
         });
+    }
+
+    /**
+     * La cabeza de una cadena, bloqueada hasta el fin de la transacción.
+     * Se llama SIEMPRE adentro de una.
+     */
+    public static function cabeza(string $cadena): ?string
+    {
+        $fila = Db::una('SELECT ultimo_hash FROM cadena WHERE nombre = :n FOR UPDATE', [':n' => $cadena]);
+        if ($fila === null) {
+            // Sin la fila no hay a quién bloquear, y dos escritores harían dos
+            // eslabones con el mismo previo. Mejor no escribir que romper la
+            // cadena: esto sólo pasa si falta la migración 0016.
+            throw new ErrorMantenimiento('CADENA_SIN_CABEZA', "Falta la cabeza de la cadena '$cadena'.");
+        }
+        return $fila['ultimo_hash'] === null ? null : (string) $fila['ultimo_hash'];
+    }
+
+    /** Mueve la cabeza al eslabón recién escrito. En la misma transacción que cabeza(). */
+    public static function avanzar(string $cadena, string $hash, int $id): void
+    {
+        Db::q(
+            'UPDATE cadena SET ultimo_hash = :h, ultimo_id = :i, actualizado_utc = UTC_TIMESTAMP() WHERE nombre = :n',
+            [':h' => $hash, ':i' => $id, ':n' => $cadena]
+        );
     }
 }

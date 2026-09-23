@@ -232,7 +232,7 @@ HTML
         };
     }
 
-    private static function fecha(string $iso): string
+    public static function fecha(string $iso): string
     {
         $t = strtotime($iso . ' 12:00:00 UTC');
         if ($t === false) return $iso;
@@ -241,7 +241,7 @@ HTML
         return gmdate('j', $t) . ' de ' . $meses[(int) gmdate('n', $t) - 1] . ' de ' . gmdate('Y', $t);
     }
 
-    private static function fechaHora(?string $utc): string
+    public static function fechaHora(?string $utc): string
     {
         if ($utc === null) return '—';
         $t = strtotime($utc . ' UTC');
@@ -273,7 +273,7 @@ HTML
      * pantalla. Sin colores de fondo en los bloques, que la mitad de las
      * impresoras de oficina no imprimen y la otra mitad sacan en gris sucio.
      */
-    private static function css(): string
+    public static function css(): string
     {
         return <<<'CSS'
 * { box-sizing: border-box; }

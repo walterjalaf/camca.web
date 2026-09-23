@@ -270,6 +270,49 @@ final class Trabajo
     }
 
     /**
+     * Lleva el circuito hasta 'ejecutado' cuando el campo ya lo dio por hecho.
+     *
+     * El chofer cierra la parada desde el teléfono y eso escribe `estado`, no
+     * `flujo` (ver 0012: son dos columnas a propósito). Hasta que alguien de la
+     * oficina la toma, el circuito sigue en 'planificado'. Esto hace los pasos
+     * que faltan —en_curso, ejecutado— por mover(), así que cada uno queda en
+     * el historial con su eslabón de auditoría y el contexto dice de dónde
+     * salió: del cierre en el campo, con su hora.
+     *
+     * No inventa nada: si el chofer no la cerró como hecha y el circuito
+     * todavía no llegó a 'ejecutado', se rechaza con la razón de verdad («no
+     * se hizo») en vez de dejar que mover() conteste «transición inválida»,
+     * que es cierto pero no le dice a la oficina qué pasa.
+     *
+     * @return array los movimientos hechos, en orden (puede ser vacío)
+     */
+    public static function alinearConCampo(int $paradaId, ?int $usuarioId = null): array
+    {
+        $p = Db::una('SELECT id, flujo, estado, motivo, cierre_utc FROM parada_ejecucion WHERE id = :id', [':id' => $paradaId]);
+        if ($p === null) throw new ErrorNoEncontrado('No existe esa parada.');
+
+        if ($p['estado'] !== 'ejecutada' && in_array($p['flujo'], ['planificado', 'asignado', 'en_curso'], true)) {
+            self::verificarInvariantes($p, 'ejecutado');   // lanza SIN_RESULTADO_EN_CAMPO
+        }
+        if ($p['estado'] !== 'ejecutada') return [];
+
+        $camino = match ((string) $p['flujo']) {
+            'planificado', 'asignado' => ['en_curso', 'ejecutado'],
+            'en_curso'                => ['ejecutado'],
+            default                   => [],
+        };
+
+        $hechos = [];
+        foreach ($camino as $hacia) {
+            $hechos[] = self::mover($paradaId, $hacia, [
+                'usuario_id' => $usuarioId,
+                'contexto'   => ['origen' => 'cierre_en_campo', 'cierre_utc' => $p['cierre_utc']],
+            ]);
+        }
+        return $hechos;
+    }
+
+    /**
      * Historial completo de un trabajo, en orden.
      *
      * Devuelve además el estado reconstruido paso a paso, para poder comprobar

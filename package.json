@@ -18,11 +18,13 @@
     "prueba:numeracion": "php tools/prueba_numeracion.php",
     "prueba:conciliacion": "php tools/prueba_conciliacion.php",
     "prueba:desvios": "php tools/prueba_desvios.php",
-    "prueba:todo": "node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && php tools/prueba_formularios.php && php tools/prueba_flujo.php && php tools/prueba_numeracion.php && php tools/prueba_conciliacion.php && php tools/prueba_desvios.php && php tools/prueba_documento.php && node tools/aceptacion_obj1.mjs",
+    "prueba:todo": "node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && php tools/prueba_formularios.php && php tools/prueba_flujo.php && php tools/prueba_numeracion.php && php tools/prueba_conciliacion.php && php tools/prueba_desvios.php && php tools/prueba_documento.php && php tools/prueba_remito.php && node tools/aceptacion_obj1.mjs && node tools/prueba_oficina.mjs",
     "prueba:documento": "php tools/prueba_documento.php",
     "corredor": "node tools/corredor_teselas.mjs",
     "prueba:csp": "node tools/prueba_csp.mjs",
-    "aceptacion": "node tools/aceptacion_obj1.mjs"
+    "aceptacion": "node tools/aceptacion_obj1.mjs",
+    "prueba:remito": "php tools/prueba_remito.php",
+    "prueba:oficina": "node tools/prueba_oficina.mjs"
   },
   "dependencies": {
     "astro": "^5.6.0",

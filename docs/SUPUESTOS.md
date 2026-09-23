@@ -128,3 +128,21 @@ detrás sin tocar nada más.
 | **Cómo se revierte** | Mientras no haya backups hechos con ella, se puede generar otro par. Después no: perder la privada vuelve ilegibles todos los backups cifrados con ella, sin excepción |
 | **Lo introduce** | Fase 0 paso 18; F2.3 para la clave de firma |
 | **Humano** | H6 |
+
+## S9 · Qué clase de remito emite la plataforma
+
+| | |
+|---|---|
+| **Falta decidir** | Si el remito digital tiene que ser un comprobante fiscal (RG 1415, con CAI o electrónico ante ARCA) o alcanza con una constancia de servicio |
+| **Se asumió** | **Constancia de servicio prestado**: «Remito de servicio. Documento no válido como factura.» No lleva CAI ni ampara traslado de bienes |
+| **Por qué** | CAMCA presta un servicio en el sitio del cliente (limpieza y mantenimiento de baños químicos); no traslada mercadería del cliente. El remito fiscal de traslado aplica a bienes en tránsito. La constancia es lo que el cliente firma y lo que después respalda la factura, que es el Objetivo 2 |
+| **Cómo se revierte** | La leyenda es una clave de configuración (`remito.leyenda` en `camca_priv/config.php`). Si CAMCA necesita remito fiscal para las **entregas y retiros** de unidades (que sí trasladan un bien propio), eso es otro documento con su CAI o su código ARCA, y se agrega como un tipo nuevo sin tocar este |
+| **Lo introduce** | F2.1 |
+| **Humano** | H15 |
+
+**Cómo se arma, para que se entienda por qué no puede contradecir al R28.**
+El remito se deriva del **R28 congelado**, no de las tablas vivas. Lleva el
+número y la huella del R28 del que salió. Y sólo se emite sobre trabajo
+**verificado**: alguien de la oficina tiene que haber mirado la evidencia antes
+de que exista un papel que el cliente firma. `tools/prueba_remito.php` lo
+comprueba campo por campo en los 12 remitos de una jornada real.
