@@ -139,10 +139,10 @@ Rama `plataforma-fase4`.
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
-| Fase 2 | 125 | 105 | 15,0 % |
+| **Fase 2** | **125** | **125** | **17,9 %** |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **317** | **45,3 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **337** | **48,1 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -163,6 +163,7 @@ Rama `plataforma-fase4`.
 | F2.3 | 35 | `b6abd45` | `npm run prueba:certificacion`: alterar un byte de un remito viejo da exactamente UN problema, nombrado (REM-A-000002, su contenido). Además resiste recalcular todas las huellas, borrar un eslabón, «desanular» y firmar con una clave propia cargada en la base; 17 emisiones concurrentes dejan una sola cadena; un tercero verifica una firma con sólo la clave pública |
 | F2.4 | 15 | `57b493e` | `npm run prueba:verificacion`: el QR del HTML y el del PDF, leídos con jsQR, llevan a la verificación de ese remito; nada personal en la respuesta; código inexistente → 404; recorrer códigos → 429. `npm run prueba:oficina`: otro teléfono sin sesión abre la dirección del QR y su navegador comprueba la firma Ed25519 |
 | F2.5 | 10 | `3bf3d9b` | `npm run prueba:ancla`: cron del ancla, mail, backup cifrado, descifrado con la privada, restauración en base limpia y verificación contra el ancla del paquete. La historia reescrita y refirmada con la clave robada pasa el verificador sin ancla y el ancla la delata |
+| F2.6 | 20 | `a1f7798` | `npm run aceptacion:obj2`: el día entero de un remito con teléfono offline, oficina y un tercer teléfono, contra servidor PHP, MariaDB y navegador reales. Queda en CI (job `integracion`) junto con todas las pruebas de base de las fases 1 y 2 |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -182,6 +183,7 @@ Rama `plataforma-fase4`.
 | F2.3 | El R28 decía «Firmado digitalmente» con sólo activar la firma en la configuración, **sin llevar firma alguna**: la leyenda miraba lo que la instalación podía hacer y no lo que el papel era |
 | F2.3 | Un trabajo con remito ya en manos del cliente podía volver a «ejecutado» o anularse, dejando el papel afirmando algo que la oficina ya no sostenía |
 | F2.5 | La firma sola no alcanza: con la clave (que vive en el servidor) la historia se reescribe y se refirma entera y **el verificador sin ancla no encuentra nada**. La prueba lo demuestra y deja el ancla como la única defensa contra ese caso |
+| F2.6 | La aceptación del Objetivo 1 **no estaba en CI** aunque el plan decía que sí: ninguna prueba con base corría fuera de la máquina de desarrollo |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
