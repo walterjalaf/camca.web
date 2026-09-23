@@ -32,6 +32,9 @@
   --app-error: #b3261e;
   --app-ok: var(--brand);
   --app-barra: var(--ink);
+  /* Color del anillo de foco. Se redefine sobre fondos oscuros: un anillo
+     verde bosque sobre la barra verde bosque no se ve. */
+  --app-foco: var(--app-acento-fuerte);
 
   --app-radio: 10px;
   --app-tap: 48px;
@@ -46,6 +49,16 @@
    la pisa y el elemento se ve igual. Paso de verdad: los tres botones de la
    camara aparecian juntos, y "Tomar foto" se podia apretar sin camara abierta. */
 [hidden] { display: none !important; }
+
+/* ---- Foco visible ----
+   Habia anillo de foco en los campos de texto y en NINGUN boton. Como toda
+   la app de oficina se maneja con Tab —fecha, pestanias, filas— eso dejaba a
+   quien no usa mouse sin saber donde esta parado. Se pone una sola regla,
+   global, con :focus-visible para que no aparezca al tocar con el dedo. */
+:focus-visible {
+  outline: 3px solid var(--app-foco);
+  outline-offset: 2px;
+}
 
 html, body {
   margin: 0;
@@ -83,12 +96,20 @@ a { color: var(--app-acento); }
   background: var(--app-barra);
   color: #fff;
   padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
   position: sticky;
   top: 0;
   z-index: 20;
+  /* Sobre este fondo el anillo verde es invisible. */
+  --app-foco: #ffffff;
+}
+/* El envoltorio es el que alinea, y en escritorio el que centra: sin el, el
+   titulo quedaba pegado al borde izquierdo de un monitor de 27" mientras el
+   contenido de abajo estaba centrado a 1180 px. */
+.app-barra-inner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
 }
 .app-barra h1 {
   font-family: var(--font-display);
@@ -131,6 +152,15 @@ a { color: var(--app-acento); }
 
 /* ---- Contenido ---- */
 .app-main { flex: 1; padding: var(--app-gap); display: grid; gap: var(--app-gap); align-content: start; }
+
+/* Un hijo de grid trae min-width:auto, o sea que se ensancha hasta entrar su
+   contenido. Con una tabla adentro eso gana sobre el overflow del envoltorio:
+   la tarjeta crece, la tabla NO se desplaza, y el desborde termina recortado
+   por el overflow-x:hidden del body. El usuario no ve la ultima columna y no
+   tiene forma de llegar a ella. */
+.app-main > *,
+.app-columnas > *,
+.app-tarjeta { min-width: 0; }
 
 .app-tarjeta {
   background: var(--app-superficie);
@@ -269,6 +299,153 @@ a { color: var(--app-acento); }
 }
 
 /* ============================================================
+   COMPONENTES COMPARTIDOS
+
+   Viven aca, no en el <style> de cada pagina, porque campo y supervisor
+   mostraban lo MISMO con dos vocabularios distintos: "etiqueta" con fondo
+   saturado y texto blanco de un lado, "sello" con fondo tenue y texto oscuro
+   del otro. Dos gramaticas para el mismo dato obligan a releer cada pantalla
+   desde cero.
+   ============================================================ */
+
+/* ---- Tablas ----
+   El envoltorio con scroll propio es obligatorio y NO puede estar adentro de
+   un media query de escritorio: el desborde es un problema de pantalla chica.
+   La regla de la casa es que la pagina nunca hace scroll horizontal; el precio
+   es que la tabla lo haga adentro suyo. */
+.tabla-envoltorio {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.tabla {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  /* Sin esto la tabla se comprime en vez de desplazarse y las columnas quedan
+     de una letra de ancho. */
+  min-width: 560px;
+}
+.tabla th {
+  text-align: left;
+  font-family: var(--font-display);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--app-texto-suave);
+  border-bottom: 2px solid var(--app-linea);
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+.tabla td {
+  padding: 12px;
+  border-bottom: 1px solid var(--app-linea);
+  vertical-align: top;
+}
+/* Las cifras se alinean a la derecha y con cifras de ancho fijo: una columna
+   de kilometros que baila al actualizarse se lee mal y se compara peor. */
+.tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---- Etiquetas ----
+   Fondo tenue y texto oscuro, nunca al reves. El gris saturado con texto
+   blanco daba 3,13:1 y el ambar 4,28:1: los dos por debajo del minimo, y
+   justo en los datos que dicen si una parada se marco a mano o hay que
+   confirmarla.
+
+   El color NUNCA es el unico portador: cada variante lleva ademas su palabra
+   ("a mano", "confirmar", "firmada"). */
+.etiqueta,
+.sello {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  /* Verde por defecto: la etiqueta sin modificador afirma algo bueno. */
+  background: #e3f1e9;
+  color: #1d5638;
+  border-color: #c2e0d1;
+}
+.sello { font-size: 11px; padding: 4px 10px; }
+
+.etiqueta--gris, .sello--gris {
+  background: #ebe8e1; color: #3f4a44; border-color: #d8d3c7;
+}
+.etiqueta--aviso, .sello--aviso {
+  background: #fbeacd; color: #7a4d0c; border-color: #e6c98d;
+}
+.etiqueta--mal, .sello--mal {
+  background: #fbeae8; color: #8c241c; border-color: #e9c9c5;
+}
+.sello--ok { background: #e3f1e9; color: #1d5638; border-color: #c2e0d1; }
+
+/* ---- Barra de avance de una jornada ----
+   La version anterior sumaba las paradas NO ejecutadas al relleno verde: una
+   jornada con 5 hechas y 6 no hechas mostraba la barra llena. La pantalla
+   decia "terminaste" de un dia en el que faltaba la mitad del trabajo.
+
+   Ahora son tres tratamientos y la distincion no depende del color:
+
+     macizo   ->  hecho y CONFIRMADO POR EL SERVIDOR
+     rayado   ->  hecho, pero todavia adentro del telefono
+     rayado al reves -> resuelto con motivo (no es avance)
+     riel vacio -> sin resolver
+
+   El segundo es el que importa: es la diferencia entre "esta a salvo" y "si
+   se rompe el telefono, esto se pierde", y hasta ahora se pintaban igual. */
+.barra {
+  height: 12px;
+  background: var(--app-linea);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 10px;
+  display: flex;
+}
+.barra-seg {
+  height: 100%;
+  transition: width .3s ease;
+  min-width: 0;
+}
+/* Separador claro entre segmentos: dos verdes contiguos tienen la misma
+   luminancia, asi que el limite no puede depender del tono. */
+.barra-seg + .barra-seg { box-shadow: inset 2px 0 0 var(--app-superficie); }
+
+.barra-seg--confirmada { background: var(--app-ok); }
+.barra-seg--sin-subir {
+  background: repeating-linear-gradient(135deg,
+    var(--app-ok) 0 4px, #a8d6c0 4px 8px);
+}
+.barra-seg--motivo {
+  background: repeating-linear-gradient(45deg,
+    #8a6a45 0 4px, #d8cdbc 4px 8px);
+}
+
+/* La leyenda no es decorativa: es la que hace legible la barra sin color. */
+.leyenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13.5px;
+  color: var(--app-texto-suave);
+}
+.leyenda li { display: inline-flex; align-items: center; gap: 6px; }
+.leyenda b { color: var(--app-texto); font-variant-numeric: tabular-nums; }
+.leyenda i {
+  width: 12px; height: 12px; border-radius: 3px; flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, .18);
+}
+.leyenda .m-confirmada { background: var(--app-ok); }
+.leyenda .m-sin-subir  { background: repeating-linear-gradient(135deg, var(--app-ok) 0 3px, #a8d6c0 3px 6px); }
+.leyenda .m-motivo     { background: repeating-linear-gradient(45deg, #8a6a45 0 3px, #d8cdbc 3px 6px); }
+.leyenda .m-resta      { background: var(--app-linea); }
+
+/* ============================================================
    CAPA DE ESCRITORIO.
 
    La plataforma se usa en una computadora: la base tiene pantalla, el
@@ -291,17 +468,11 @@ a { color: var(--app-acento); }
 
   body { font-size: 16px; }
 
-  .app-barra {
-    padding: 12px 28px;
-    gap: 16px;
-  }
+  .app-barra { padding: 12px 28px; }
   .app-barra h1 { font-size: 21px; }
   .app-barra-inner {
     max-width: var(--app-ancho);
     margin-inline: auto;
-    width: 100%;
-    display: flex;
-    align-items: center;
     gap: 16px;
   }
 
@@ -349,31 +520,8 @@ a { color: var(--app-acento); }
 
   .dias { flex-wrap: wrap; overflow-x: visible; }
 
-  /* --- Tablas del panel de supervision --- */
-  .tabla-envoltorio { overflow-x: auto; }
-  .tabla {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 15px;
-  }
-  .tabla th {
-    text-align: left;
-    font-family: var(--font-display);
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: .05em;
-    color: var(--app-texto-suave);
-    border-bottom: 2px solid var(--app-linea);
-    padding: 10px 12px;
-    white-space: nowrap;
-  }
-  .tabla td {
-    padding: 12px;
-    border-bottom: 1px solid var(--app-linea);
-    vertical-align: top;
-  }
+  /* El hover de fila solo existe donde hay mouse. */
   .tabla tr:hover td { background: #fbfaf7; }
-  .tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
 }
 
 @media (min-width: 1400px) {

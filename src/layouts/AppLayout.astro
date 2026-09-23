@@ -53,9 +53,11 @@ const { title, sinBarra = false } = Astro.props;
     <div class="app-shell">
       {!sinBarra && (
         <header class="app-barra">
-          <span class="app-logo"><Logo height={26} /></span>
-          <h1>{title}</h1>
-          <span class="app-estado" id="app-estado" data-estado="sin-red">sin red</span>
+          <div class="app-barra-inner">
+            <span class="app-logo"><Logo height={26} /></span>
+            <h1>{title}</h1>
+            <span class="app-estado" id="app-estado" data-estado="sin-red" role="status">sin red</span>
+          </div>
         </header>
       )}
 

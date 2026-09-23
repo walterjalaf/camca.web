@@ -12,6 +12,7 @@
 
 import * as api from './api.js';
 import * as sesion from './sesion.js';
+import * as fmt from './formato.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -89,11 +90,34 @@ function pintarJornadas(d) {
     // Los km se presentan por lo que son. Sin odómetro es una estimación por
     // posiciones, y el haversine infla por ruido de GPS: decirle "real" a eso
     // es mentir en un número que puede terminar en una discusión de factura.
+    // El formato sale de formato.js y no de toFixed(): en es-AR el separador
+    // decimal es la coma, y "12.4 km" se lee como doce mil cuatrocientos.
     const km = j.km_real === null
-      ? j.km_estimado + ' km estimados'
+      ? fmt.km(j.km_estimado) + ' estimados'
       : (j.km_fuente === 'odometro'
-          ? j.km_real.toFixed(1) + ' km (odómetro)'
-          : j.km_real.toFixed(1) + ' km (aproximado por posiciones)');
+          ? fmt.km(j.km_real) + ' (odómetro)'
+          : fmt.km(j.km_real) + ' (aproximado por posiciones)');
+
+    // La misma barra y la misma leyenda que ve el chofer. Que las dos
+    // pantallas cuenten la jornada con la misma gramática es lo que permite
+    // hablar por teléfono sin tener que traducir.
+    const total = j.total || 0;
+    const ancho = (n) => (total ? ((n / total) * 100).toFixed(2) : '0') + '%';
+    const leyenda = [
+      { marca: 'm-confirmada', n: j.hechas, texto: 'hechas' },
+      { marca: 'm-motivo', n: j.no_hechas, texto: 'con motivo' },
+      { marca: 'm-resta', n: j.pendientes, texto: 'sin resolver' },
+    ].filter((x) => x.n > 0);
+
+    const barra =
+      '<div class="barra" role="img" aria-label="' +
+        esc(leyenda.map((x) => x.n + ' ' + x.texto).join(', ') || 'Sin paradas') + '">' +
+        '<div class="barra-seg barra-seg--confirmada" style="width:' + ancho(j.hechas) + '"></div>' +
+        '<div class="barra-seg barra-seg--motivo" style="width:' + ancho(j.no_hechas) + '"></div>' +
+      '</div>' +
+      '<ul class="leyenda">' +
+        leyenda.map((x) => '<li><i class="' + x.marca + '"></i><b>' + x.n + '</b> ' + x.texto + '</li>').join('') +
+      '</ul>';
 
     return '<article class="app-tarjeta jornada">' +
       '<div class="jornada-cabeza">' +
@@ -101,11 +125,19 @@ function pintarJornadas(d) {
         '<p class="app-nota">' + esc(j.chofer || 'sin chofer asignado') + ' · ' + esc(ESTADOS[j.estado] ?? j.estado) + '</p></div>' +
         sello +
       '</div>' +
+      barra +
       '<div class="jornada-cifras">' +
         '<div class="cifra"><b>' + j.hechas + '</b><span>hechas</span></div>' +
         '<div class="cifra"><b>' + j.no_hechas + '</b><span>no hechas</span></div>' +
         '<div class="cifra"><b>' + j.pendientes + '</b><span>sin resolver</span></div>' +
         '<div class="cifra"><b>' + j.evidencias.ok + '</b><span>evidencias</span></div>' +
+        // La evidencia incompleta sube al renglón de cifras. Estaba solo en la
+        // lista de alertas, abajo: se leía después de haber decidido que la
+        // jornada estaba bien.
+        (j.evidencias.incompletas > 0
+          ? '<div class="cifra"><b style="color:#7a4d0c">' + j.evidencias.incompletas +
+            '</b><span>sin subir</span></div>'
+          : '') +
       '</div>' +
       '<p class="app-nota">' + esc(km) +
         (j.cerrada ? ' · cerrada ' + horaLocal(j.cerrada) : '') + '</p>' +

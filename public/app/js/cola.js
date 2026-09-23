@@ -96,6 +96,31 @@ export async function adjuntosPendientes() {
   return todos(ADJUNTOS, 'estado', 'pendiente');
 }
 
+/**
+ * Que paradas de una jornada tienen trabajo TODAVIA adentro del telefono.
+ *
+ * Devuelve un Set de numeros de parada. Es lo que permite que la pantalla
+ * distinga "hecho y a salvo en el servidor" de "hecho, pero si este telefono
+ * se cae al canal esto no existio". Hasta ahora las dos cosas se pintaban del
+ * mismo verde, que es exactamente la mentira que no nos podemos permitir.
+ *
+ * Mira eventos Y adjuntos: una parada con la foto sin subir no esta completa
+ * aunque el evento liviano ya haya viajado.
+ */
+export async function ordenesPendientes(jornadaId = null) {
+  const [ev, ad] = await Promise.all([pendientes(), adjuntosPendientes()]);
+  const s = new Set();
+  for (const r of ev.concat(ad)) {
+    if (r.parada_orden === null || r.parada_orden === undefined) continue;
+    // Un registro sin jornada_id cuenta para la jornada que se este mirando:
+    // es de una version vieja del registro y no se puede descartar.
+    if (jornadaId !== null && r.jornada_id !== null && r.jornada_id !== undefined
+        && r.jornada_id !== jornadaId) continue;
+    s.add(Number(r.parada_orden));
+  }
+  return s;
+}
+
 export async function cuantosPendientes() {
   const [e, a] = await Promise.all([
     contar(ALMACEN, 'estado', 'pendiente'),

@@ -107,6 +107,62 @@ if (existsSync(cola) && /from\s+['"]\.\/sesion\.js['"]/.test(readFileSync(cola, 
     '    de la sesión: si el PIN vence o el refresh falla, no se toca ni un evento (R1).');
 }
 
+// ---- Clases de la app que nadie define ----
+// Dos bugs reales salieron de aca: .app-barra-inner estaba estilada y no
+// existia en el HTML (la barra no se centraba en escritorio), y el boton
+// "Deshacer" pedia .ancho cuando el modificador se llama .app-btn--ancho (se
+// quedaba angosto en un monitor). Los dos son invisibles: no rompen nada,
+// solo se ven mal, y por eso sobreviven meses.
+{
+  // De un .astro se toma SOLO lo que hay adentro de <style>. Sacarle los
+  // comentarios al archivo entero no funciona: un atributo como
+  // accept="image/*" abre un comentario que se come la hoja de estilos hasta
+  // el proximo */, y entonces el guard da por indefinida media app.
+  const soloCss = (texto, esAstro) => {
+    const fuente = esAstro
+      ? [...texto.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/g)].map((m) => m[1]).join('\n')
+      : texto;
+    // Una frase con un punto pegado a una palabra alcanzaria para dar por
+    // definida una clase que no existe.
+    return fuente.replace(/\/\*[\s\S]*?\*\//g, ' ');
+  };
+
+  const css = [
+    ...archivos(join(raiz, 'src/styles'), (p) => p.endsWith('.css')),
+    ...archivos(join(raiz, 'src/pages/app'), (p) => p.endsWith('.astro')),
+    ...archivos(join(raiz, 'src/layouts'), (p) => p.endsWith('.astro')),
+  ].map((p) => soloCss(readFileSync(p, 'utf8'), p.endsWith('.astro'))).join('\n');
+
+  const definidas = new Set((css.match(/\.[a-z][a-z0-9_-]*/gi) ?? []).map((c) => c.slice(1)));
+
+  // Sin lista blanca de prefijos a proposito: la primera version filtraba por
+  // prefijo conocido y por eso dejaba pasar exactamente el caso que la motivo
+  // (una clase inventada como .ancho). /app/ no carga mas CSS que este, asi que
+  // toda clase que use tiene que estar definida aca.
+
+  const usadas = new Map();
+  for (const p of [
+    ...archivos(join(raiz, 'public/app/js'), (x) => x.endsWith('.js')),
+    ...archivos(join(raiz, 'src/pages/app'), (x) => x.endsWith('.astro')),
+    ...archivos(join(raiz, 'src/layouts'), (x) => x.endsWith('.astro')),
+  ]) {
+    const txt = readFileSync(p, 'utf8');
+    for (const m of txt.matchAll(/class(?:Name)?\s*=\s*["'`]([^"'`]+)["'`]/g)) {
+      for (const c of m[1].split(/\s+/).filter(Boolean)) {
+        // Las clases armadas por interpolacion no se pueden verificar en estatico.
+        if (!c.includes('{') && !c.includes('$')) usadas.set(c, relative(raiz, p));
+      }
+    }
+  }
+
+  for (const [clase, donde] of usadas) {
+    if (!definidas.has(clase)) {
+      err('clase-sin-css', `${donde} usa la clase ".${clase}" y ningun CSS la define.\n` +
+        `    No rompe el build: simplemente se ve mal y nadie se entera.`);
+    }
+  }
+}
+
 // ---- Resultado ----
 if (fallas.length) {
   console.error(`\n✖ guard.mjs — ${fallas.length} regla(s) violada(s), el build no sale:\n`);

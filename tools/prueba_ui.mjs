@@ -1,0 +1,289 @@
+// Verificacion de la capa de presentacion contra un navegador de verdad.
+//
+// No mira maquetas: levanta dist/, siembra el estado local que tendria un
+// telefono a media jornada y abre /app/campo/ SIN servidor de API, que es
+// exactamente la situacion en la que la barra tiene que decir la verdad.
+
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { execSync } from 'node:child_process';
+
+const RAIZ = path.resolve(process.cwd(), 'dist');
+const SALIDA = process.env.SALIDA_UI ?? process.cwd();
+
+if (!fs.existsSync(path.join(RAIZ, 'app', 'campo', 'index.html'))) {
+  console.error('Falta dist/. Corré primero:  npm run build');
+  process.exit(1);
+}
+
+// Playwright NO es dependencia del proyecto: el sitio compila sin él, y meterlo
+// en package.json agregaria ~300 MB a un repo que se despliega por FTP. Se
+// busca donde esté y, si no está, se dice cómo instalarlo en vez de morir con
+// un error de resolución de módulos.
+async function cargarChromium() {
+  let gRoot = null;
+  try { gRoot = execSync('npm root -g').toString().trim(); } catch { /* sin npm global */ }
+  const bases = [process.cwd(), gRoot, gRoot && path.join(gRoot, '@playwright', 'mcp')].filter(Boolean);
+  for (const nombre of ['playwright', 'playwright-core']) {
+    for (const base of bases) {
+      const p = path.join(base, 'node_modules', nombre, 'index.js');
+      if (!fs.existsSync(p)) continue;
+      const m = await import('file:///' + p.split(path.sep).join('/'));
+      return (m.default ?? m).chromium;
+    }
+  }
+  console.error('Falta Playwright. Instalalo con:  npm i -g playwright');
+  process.exit(1);
+}
+const chromium = await cargarChromium();
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const servidor = http.createServer((req, res) => {
+  const u = decodeURIComponent(req.url.split('?')[0]);
+  // El servidor de API no existe a proposito: se prueba el camino sin senial.
+  if (u.startsWith('/api/')) { res.writeHead(503); res.end('sin servidor'); return; }
+  let p = path.join(RAIZ, u);
+  if (fs.existsSync(p) && fs.statSync(p).isDirectory()) p = path.join(p, 'index.html');
+  if (!fs.existsSync(p)) { res.writeHead(404); res.end('no'); return; }
+  res.writeHead(200, { 'Content-Type': MIME[path.extname(p)] ?? 'application/octet-stream' });
+  fs.createReadStream(p).pipe(res);
+});
+await new Promise((r) => servidor.listen(0, '127.0.0.1', r));
+const BASE = 'http://127.0.0.1:' + servidor.address().port;
+
+// ---------------------------------------------------------------- utilidades
+const lum = (rgb) => {
+  const c = rgb.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+};
+const ratio = (a, b) => {
+  const x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+};
+const parse = (s) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+
+let fallas = 0;
+const ok = (cond, texto, extra = '') => {
+  console.log((cond ? '  ok   ' : '  FALLA') + '  ' + texto + (extra ? '   ' + extra : ''));
+  if (!cond) fallas++;
+};
+
+// ---------------------------------------------------------------- escenarios
+function jornada({ id, total, hechas, motivo, kmReal, kmFuente }) {
+  const paradas = [];
+  for (let i = 1; i <= total; i++) {
+    const estado = i <= hechas ? 'ejecutada' : (i <= hechas + motivo ? 'no_ejecutada' : 'planificada');
+    paradas.push({
+      orden: i,
+      sitio_id: 100 + i,
+      nombre: 'Parada ' + i,
+      direccion: 'Calle Centenario ' + (1000 + i) + ' Este',
+      lat: -31.55 - i / 1000, lon: -68.53 - i / 1000,
+      estado,
+      cantidad_plan: 2,
+      cantidad_real: estado === 'ejecutada' ? 2 : null,
+      origen: estado === 'ejecutada' ? 'flota' : 'ninguno',
+      fotos: estado === 'ejecutada' ? 1 : 0,
+      firmada: false,
+      ambiguo: i === 4,
+      motivo: estado === 'no_ejecutada' ? 'Portón cerrado' : null,
+      geo_calidad: i === 2 ? 'sospechosa' : 'buena',
+      geo_nota: i === 2 ? 'Sólo 3 decimales de precisión.' : null,
+      arribo_utc: null,
+      responsable: null,
+    });
+  }
+  return {
+    id, fecha: '2026-09-21', ruta: 'Lunes · Chimbas', es_hoy: true,
+    banios_plan: 26, km_estimado: 36.5, km_real: kmReal, km_fuente: kmFuente,
+    clusters_ambiguos: [], paradas,
+  };
+}
+
+const navegador = await chromium.launch();
+const ctx = await navegador.newContext({ viewport: { width: 1280, height: 1000 } });
+const page = await ctx.newPage();
+page.on('pageerror', (e) => { console.log('  ERROR DE PAGINA: ' + e.message); fallas++; });
+
+async function sembrar(j, ordenesEnCola) {
+  await page.goto(BASE + '/app/', { waitUntil: 'domcontentloaded' });
+  await page.evaluate(async ({ j, ordenesEnCola }) => {
+    const db = await import('/app/js/db.js');
+    const cola = await import('/app/js/cola.js');
+    // Se borra lo anterior para que cada escenario arranque limpio.
+    for (const a of ['cola', 'adjuntos']) {
+      for (const r of await db.todos(a, 'estado', 'pendiente')) await db.borrar(a, r.uuid);
+    }
+    await db.guardar('meta', {
+      secreto: 'abcdef0123456789abcdef0123456789',
+      token: 'tok', csrf: 'csrf',
+      usuario: { id: 7, nombre: 'Juan Pérez', rol: 'chofer' },
+      establecida_ms: Date.now(), ultimo_online_ms: Date.now(),
+    }, 'sesion');
+    await db.guardar('jornada', {
+      fecha: 'actual',
+      datos: { hoy: j.fecha, base: { lat: -31.52, lon: -68.55 }, jornadas: [j] },
+      guardado_ms: Date.now(),
+    });
+    for (const orden of ordenesEnCola) {
+      await cola.encolar('parada_cerrada', { cantidad_real: 2 }, { jornada_id: j.id, parada_orden: orden });
+    }
+  }, { j, ordenesEnCola });
+
+  await page.goto(BASE + '/app/campo/', { waitUntil: 'load' });
+  await page.waitForSelector('#resumen:not([hidden])', { timeout: 8000 });
+  await page.waitForTimeout(400);
+}
+
+// ============================================================ ESCENARIO 1
+// El caso que rompia: 5 hechas y 6 con motivo sobre 11. La barra vieja
+// mostraba 100% verde. Dos de las hechas siguen adentro del telefono.
+console.log('\n1. La jornada que la barra vieja daba por terminada (5 hechas + 6 con motivo de 11)');
+await sembrar(jornada({ id: 1, total: 11, hechas: 5, motivo: 6, kmReal: null, kmFuente: null }), [2, 5]);
+
+let m = await page.evaluate(() => ({
+  conf: getComputedStyle(document.getElementById('barra-confirmada')).width,
+  sin: getComputedStyle(document.getElementById('barra-sin-subir')).width,
+  mot: getComputedStyle(document.getElementById('barra-motivo')).width,
+  riel: getComputedStyle(document.getElementById('barra')).width,
+  leyenda: document.getElementById('leyenda').textContent.trim().replace(/\s+/g, ' '),
+  aria: document.getElementById('barra').getAttribute('aria-label'),
+  banios: document.getElementById('resumen-banios').textContent,
+  cierre: document.getElementById('cierre-detalle').textContent,
+  cifra: document.getElementById('resumen-hechas').textContent + document.getElementById('resumen-total').textContent,
+}));
+
+const px = (s) => parseFloat(s);
+const pct = (v) => (px(v) / px(m.riel)) * 100;
+ok(Math.abs(pct(m.conf) - (3 / 11) * 100) < 0.6, 'verde macizo = 3 de 11 (confirmadas)', pct(m.conf).toFixed(1) + '%');
+ok(Math.abs(pct(m.sin) - (2 / 11) * 100) < 0.6, 'verde rayado = 2 de 11 (hechas sin subir)', pct(m.sin).toFixed(1) + '%');
+ok(Math.abs(pct(m.mot) - (6 / 11) * 100) < 0.6, 'rayado inverso = 6 de 11 (con motivo)', pct(m.mot).toFixed(1) + '%');
+ok(pct(m.conf) + pct(m.sin) < 50, 'lo verde NO llega al 84,6% que pintaba antes', (pct(m.conf) + pct(m.sin)).toFixed(1) + '%');
+ok(m.leyenda.includes('3 hechas y enviadas') && m.leyenda.includes('2 hechas sin subir') && m.leyenda.includes('6 con motivo'),
+   'la leyenda dice los tres numeros', JSON.stringify(m.leyenda));
+ok(/hechas y enviadas/.test(m.aria ?? ''), 'el lector de pantalla recibe lo mismo que el ojo', m.aria);
+ok(m.cierre.includes('siguen guardadas solo en este teléfono') && m.cierre.includes('Podés cerrar igual'),
+   'el cierre avisa lo que falta salir del telefono sin bloquear');
+ok(m.banios.includes('36,5 km estimados'), 'los km sin odometro usan coma y se declaran estimados', m.banios);
+ok(m.cifra === '5/11', 'la cifra grande sigue contando hechas sobre total', m.cifra);
+
+// ============================================================ ESCENARIO 2
+console.log('\n2. Jornada con odometro y paradas sin resolver (13 paradas)');
+await sembrar(jornada({ id: 2, total: 13, hechas: 5, motivo: 6, kmReal: 41.25, kmFuente: 'odometro' }), [2, 5]);
+m = await page.evaluate(() => ({
+  banios: document.getElementById('resumen-banios').textContent,
+  leyenda: document.getElementById('leyenda').textContent.trim().replace(/\s+/g, ' '),
+  cierre: document.getElementById('cierre-detalle').textContent,
+}));
+ok(m.banios.includes('41,3 km (odómetro)'), 'con odometro se dice la procedencia, con coma', m.banios);
+ok(!/\d\.\d\s*km/.test(m.banios), 'no queda ningun km con punto decimal', m.banios);
+ok(m.leyenda.includes('2 sin hacer'), 'las paradas sin resolver aparecen en la leyenda', m.leyenda);
+ok(m.cierre.startsWith('Quedan 2 paradas sin resolver.'), 'el cierre las nombra primero', m.cierre);
+
+// ============================================================ 3. Contraste
+console.log('\n3. Contraste de las etiquetas (minimo 4,5:1)');
+const chips = await page.evaluate(() => {
+  const salida = [];
+  const cont = document.createElement('div');
+  cont.style.cssText = 'position:fixed;top:0;left:0';
+  cont.innerHTML = ['', 'etiqueta--gris', 'etiqueta--aviso', 'etiqueta--mal']
+    .map((c) => '<span class="etiqueta ' + c + '">texto</span>').join('');
+  document.body.appendChild(cont);
+  for (const el of cont.children) {
+    const s = getComputedStyle(el);
+    salida.push({ clase: el.className, bg: s.backgroundColor, fg: s.color });
+  }
+  cont.remove();
+  return salida;
+});
+for (const c of chips) {
+  const r = ratio(parse(c.fg), parse(c.bg));
+  ok(r >= 4.5, c.clase.padEnd(26) + r.toFixed(2) + ':1');
+}
+
+// ============================================================ 4. Foco
+console.log('\n4. Anillo de foco con teclado');
+const foco = await page.evaluate(() => {
+  const b = document.querySelector('.parada-acciones .app-btn');
+  if (!b) return null;
+  b.focus();
+  const s = getComputedStyle(b);
+  return { visible: b.matches(':focus-visible'), ancho: s.outlineWidth, estilo: s.outlineStyle, color: s.outlineColor, etiqueta: b.textContent };
+});
+ok(foco !== null, 'hay botones de parada para enfocar');
+ok(foco && foco.estilo !== 'none' && parseFloat(foco.ancho) >= 2,
+   'el boton enfocado tiene anillo', foco ? foco.estilo + ' ' + foco.ancho : '');
+
+const focoBarra = await page.evaluate(() => {
+  const h = document.querySelector('.app-barra');
+  return getComputedStyle(h).getPropertyValue('--app-foco').trim();
+});
+ok(focoBarra === '#ffffff', 'sobre la barra oscura el anillo se invierte a blanco', focoBarra);
+
+// ============================================================ 5. Barra centrada
+console.log('\n5. Barra superior en escritorio');
+const barra = await page.evaluate(() => {
+  const inner = document.querySelector('.app-barra-inner');
+  const main = document.querySelector('.app-main');
+  if (!inner) return null;
+  return { ancho: inner.getBoundingClientRect().width, main: main.getBoundingClientRect().width,
+           izq: inner.getBoundingClientRect().left, izqMain: main.getBoundingClientRect().left };
+});
+ok(barra !== null, 'el envoltorio .app-barra-inner existe en el HTML');
+ok(barra && Math.abs(barra.izq - barra.izqMain) < 1,
+   'el titulo arranca donde arranca el contenido', barra ? barra.izq + ' vs ' + barra.izqMain : '');
+
+// ============================================================ 6. Tabla y scroll
+console.log('\n6. Tabla del panel en pantalla de telefono (390 px)');
+await page.setViewportSize({ width: 390, height: 780 });
+await page.waitForTimeout(250);
+const tabla = await page.evaluate(() => {
+  const d = document.createElement('div');
+  d.className = 'app-tarjeta';
+  d.innerHTML = '<div class="tabla-envoltorio"><table class="tabla"><thead><tr>' +
+    ['Unidad', 'Patente', 'Última posición', 'Antigüedad', 'Velocidad', 'Odómetro']
+      .map((h) => '<th>' + h + '</th>').join('') +
+    '</tr></thead><tbody><tr>' +
+    ['AH102HY FRAM', 'AH102HY', '-31.55133, -68.51102', '4 min', '38 km/h', 'sí']
+      .map((c) => '<td>' + c + '</td>').join('') + '</tr></tbody></table></div>';
+  document.querySelector('.app-main').appendChild(d);
+  const env = d.querySelector('.tabla-envoltorio');
+  const r = {
+    overflow: getComputedStyle(env).overflowX,
+    scrollea: env.scrollWidth > env.clientWidth,
+    anchoDoc: document.documentElement.scrollWidth,
+    anchoTarjeta: d.getBoundingClientRect().width,
+    anchoMain: document.querySelector('.app-main').getBoundingClientRect().width,
+    ventana: window.innerWidth,
+  };
+  d.remove();
+  return r;
+});
+ok(tabla.overflow === 'auto', 'el envoltorio tiene scroll propio tambien en el telefono', tabla.overflow);
+ok(tabla.scrollea, 'la tabla efectivamente se desplaza adentro suyo en vez de comprimirse');
+ok(tabla.anchoDoc <= tabla.ventana + 1, 'la pagina NO hace scroll horizontal', tabla.anchoDoc + ' / ' + tabla.ventana);
+ok(tabla.anchoTarjeta <= tabla.anchoMain + 1, 'la tarjeta no se ensancha por la tabla (no queda recortada)', tabla.anchoTarjeta + ' / ' + tabla.anchoMain);
+
+// ---------------------------------------------------------------- capturas
+await page.screenshot({ path: path.join(SALIDA, 'campo-390.png'), fullPage: true });
+await page.setViewportSize({ width: 1280, height: 1000 });
+await page.waitForTimeout(250);
+await page.screenshot({ path: path.join(SALIDA, 'campo-1280.png'), fullPage: true });
+
+await navegador.close();
+servidor.close();
+
+console.log('\n' + (fallas === 0 ? 'TODO VERDE' : fallas + ' FALLAS'));
+process.exit(fallas === 0 ? 0 : 1);

@@ -28,7 +28,12 @@ import AppLayout from '@layouts/AppLayout.astro';
             <b id="resumen-hechas">0</b><span id="resumen-total">/0</span>
           </div>
         </div>
-        <div class="barra"><div class="barra-fill" id="barra-fill"></div></div>
+        <div class="barra" id="barra" role="img" aria-label="Avance de la jornada">
+          <div class="barra-seg barra-seg--confirmada" id="barra-confirmada" style="width:0%"></div>
+          <div class="barra-seg barra-seg--sin-subir" id="barra-sin-subir" style="width:0%"></div>
+          <div class="barra-seg barra-seg--motivo" id="barra-motivo" style="width:0%"></div>
+        </div>
+        <ul class="leyenda" id="leyenda"></ul>
         <p class="app-nota" id="resumen-banios" style="margin-top:8px">—</p>
       </section>
 
@@ -170,9 +175,6 @@ import AppLayout from '@layouts/AppLayout.astro';
   .resumen-cifra b { font-size: 34px; color: var(--app-acento-fuerte); }
   .resumen-cifra span { font-size: 17px; color: var(--app-texto-suave); }
 
-  .barra { height: 10px; background: var(--app-linea); border-radius: 99px; overflow: hidden; margin-top: 10px; }
-  .barra-fill { height: 100%; width: 0%; background: var(--app-ok); border-radius: 99px; transition: width .3s ease; }
-
   .dias { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; }
   .dia-tab {
     flex-shrink: 0; min-height: 44px; padding: 10px 16px; border-radius: 99px;
@@ -203,13 +205,6 @@ import AppLayout from '@layouts/AppLayout.astro';
   .parada-meta { display: flex; flex-wrap: wrap; gap: 10px; font-size: 13.5px; color: var(--app-texto-suave); margin-bottom: 8px; }
   .parada-meta a { font-weight: 700; }
 
-  .etiqueta {
-    display: inline-block; font-family: var(--font-mono); font-size: 10px; letter-spacing: .06em;
-    text-transform: uppercase; padding: 3px 7px; border-radius: 99px; color: #fff; background: var(--app-ok);
-  }
-  .etiqueta--aviso { background: var(--app-alerta); color: #3b2a08; }
-  .etiqueta--gris  { background: #8a9490; }
-
   .parada-alerta {
     font-size: 13.5px; background: #fdf3e0; border: 1px solid #e6c98d; color: #7a5713;
     border-radius: 8px; padding: 8px 10px; margin-bottom: 8px;
@@ -217,7 +212,9 @@ import AppLayout from '@layouts/AppLayout.astro';
 
   .parada-acciones { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
   .parada-acciones .app-btn { font-size: 14px; padding: 10px; }
-  .parada-acciones .ancho { grid-column: 1 / -1; }
+  /* Deshacer va solo: ocupa la fila entera para no quedar como media accion
+     al lado de un hueco. */
+  .parada-acciones .app-btn--fila { grid-column: 1 / -1; width: 100%; }
 
   .dwell { height: 6px; background: var(--app-linea); border-radius: 99px; overflow: hidden; margin-bottom: 8px; }
   .dwell-fill { height: 100%; background: var(--app-acento); width: 0%; }

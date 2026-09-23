@@ -15,6 +15,7 @@ import { Geocerca } from './geocerca.js';
 import { arrancarSync, sincronizarAhora } from './sync.js';
 import { cerrarParada, montarDialogo } from './evidencia.js';
 import { pedirMotivo, montarMotivo } from './motivo.js';
+import * as fmt from './formato.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -121,7 +122,22 @@ function jornadaActual() {
       ?? estado.jornadas[0];
 }
 
-function pintar() {
+/**
+ * Que paradas de esta jornada siguen viviendo adentro del telefono.
+ *
+ * Si la cola no se puede leer se asume LO PEOR: que nada se envio. Una barra
+ * que se queda corta molesta; una que miente para el lado bueno hace que
+ * alguien archive como terminado un dia que todavia no salio del telefono.
+ */
+async function ordenesEnElTelefono(j) {
+  try {
+    return await cola.ordenesPendientes(j.id);
+  } catch {
+    return new Set(j.paradas.filter((p) => p.estado !== 'planificada').map((p) => p.orden));
+  }
+}
+
+async function pintar() {
   const j = jornadaActual();
   $('cargando').hidden = true;
   if (!j) {
@@ -132,10 +148,15 @@ function pintar() {
   }
   estado.seleccionada = j.fecha;
 
+  // Se consulta UNA vez y se reparte: el resumen y el cierre tienen que
+  // contar lo mismo. Consultando cada uno por su cuenta pueden mostrar dos
+  // numeros distintos de la misma jornada.
+  const pend = await ordenesEnElTelefono(j);
+
   pintarDias();
-  pintarResumen(j);
+  pintarResumen(j, pend);
   pintarParadas(j);
-  pintarCierre(j);
+  pintarCierre(j, pend);
 
   // La proxima parada pendiente define si conviene gastar bateria en precision.
   const prox = j.paradas.find((p) => p.estado === 'planificada');
@@ -159,25 +180,65 @@ function pintarDias() {
   }
 }
 
-function pintarResumen(j) {
-  const hechas = j.paradas.filter((p) => p.estado === 'ejecutada').length;
-  const noHechas = j.paradas.filter((p) => p.estado === 'no_ejecutada').length;
+function pintarResumen(j, pend) {
   const total = j.paradas.length;
-  const baniosHechos = j.paradas
-    .filter((p) => p.estado === 'ejecutada')
-    .reduce((a, p) => a + (p.cantidad_real ?? p.cantidad_plan), 0);
+  const hechas = j.paradas.filter((p) => p.estado === 'ejecutada');
+  const conMotivo = j.paradas.filter((p) => p.estado === 'no_ejecutada').length;
+  const sinHacer = total - hechas.length - conMotivo;
+
+  // El corte que importa. "Hecha" no es un estado: son dos.
+  //   confirmada -> el servidor la tiene; si el telefono se rompe, existe.
+  //   sin subir  -> esta hecha, pero vive solo aca adentro.
+  // Antes se pintaban del mismo verde, y encima el relleno sumaba las no
+  // ejecutadas: una jornada con 5 hechas y 6 con motivo mostraba la barra
+  // llena. La pantalla decia "terminaste" de un dia a medio hacer.
+  const sinSubir = hechas.filter((p) => pend.has(p.orden)).length;
+  const confirmadas = hechas.length - sinSubir;
+
+  const baniosHechos = hechas.reduce((a, p) => a + (p.cantidad_real ?? p.cantidad_plan), 0);
 
   $('resumen').hidden = false;
   $('resumen-ruta').textContent = j.ruta;
   $('resumen-fecha').textContent =
     new Date(j.fecha + 'T12:00:00').toLocaleDateString('es-AR', { day: '2-digit', month: 'long' }) +
     (j.es_hoy ? ' · hoy' : '');
-  $('resumen-hechas').textContent = String(hechas);
+  $('resumen-hechas').textContent = String(hechas.length);
   $('resumen-total').textContent = '/' + total;
-  $('barra-fill').style.width = total ? Math.round(((hechas + noHechas) / total) * 100) + '%' : '0%';
+
+  // Ojo: estos numeros van a CSS, no a la pantalla. El separador decimal de
+  // CSS es el punto SIEMPRE, sin importar el idioma; localizarlos aca romperia
+  // el ancho de la barra.
+  const ancho = (n) => (total ? ((n / total) * 100).toFixed(2) : '0') + '%';
+  $('barra-confirmada').style.width = ancho(confirmadas);
+  $('barra-sin-subir').style.width = ancho(sinSubir);
+  $('barra-motivo').style.width = ancho(conMotivo);
+
+  // La leyenda no es adorno: es lo que hace legible la barra sin depender del
+  // color. Los segmentos en cero no se nombran, para no llenar de ceros una
+  // pantalla que se mira de reojo.
+  const partes = [
+    { marca: 'm-confirmada', n: confirmadas, texto: 'hechas y enviadas' },
+    { marca: 'm-sin-subir', n: sinSubir, texto: 'hechas sin subir' },
+    { marca: 'm-motivo', n: conMotivo, texto: 'con motivo' },
+    { marca: 'm-resta', n: sinHacer, texto: 'sin hacer' },
+  ].filter((x) => x.n > 0);
+
+  $('leyenda').innerHTML = partes
+    .map((x) => '<li><i class="' + x.marca + '"></i><b>' + x.n + '</b> ' + x.texto + '</li>')
+    .join('');
+  $('barra').setAttribute('aria-label', partes.length
+    ? 'Avance: ' + partes.map((x) => x.n + ' ' + x.texto).join(', ')
+    : 'Sin paradas en esta jornada');
+
+  // Los km se dicen con su procedencia. Sin odometro son una estimacion por
+  // posiciones, que infla alrededor de un 9% por ruido de GPS, y este numero
+  // puede terminar adentro de una factura.
+  const km = (j.km_real === null || j.km_real === undefined)
+    ? fmt.km(j.km_estimado) + ' estimados'
+    : fmt.km(j.km_real) + (j.km_fuente === 'odometro' ? ' (odómetro)' : ' (aproximado por posiciones)');
+
   $('resumen-banios').textContent =
-    baniosHechos + ' de ' + j.banios_plan + ' baños atendidos' +
-    (j.km_real ? ' · ' + j.km_real.toFixed(1) + ' km' : ' · ' + j.km_estimado + ' km estimados');
+    baniosHechos + ' de ' + j.banios_plan + ' baños atendidos · ' + km;
 }
 
 function pintarParadas(j) {
@@ -243,15 +304,28 @@ function botones(p) {
     return '<button class="app-btn app-btn--principal" data-accion="hecha" data-orden="' + p.orden + '">Hecha</button>' +
            '<button class="app-btn" data-accion="no-hecha" data-orden="' + p.orden + '">No se hizo</button>';
   }
-  return '<button class="app-btn ancho" data-accion="reabrir" data-orden="' + p.orden + '">Deshacer</button>';
+  return '<button class="app-btn app-btn--fila" data-accion="reabrir" data-orden="' + p.orden + '">Deshacer</button>';
 }
 
-function pintarCierre(j) {
-  const pendientes = j.paradas.filter((p) => p.estado === 'planificada').length;
+function pintarCierre(j, pend) {
+  const sinResolver = j.paradas.filter((p) => p.estado === 'planificada').length;
+  const enElTelefono = j.paradas.filter((p) => p.estado !== 'planificada' && pend.has(p.orden)).length;
+
   $('cierre').hidden = !j.es_hoy;
-  $('cierre-detalle').textContent = pendientes === 0
+
+  const partes = [sinResolver === 0
     ? 'Todas las paradas están resueltas.'
-    : 'Quedan ' + pendientes + (pendientes === 1 ? ' parada sin resolver.' : ' paradas sin resolver.');
+    : 'Quedan ' + fmt.plural(sinResolver, 'parada sin resolver', 'paradas sin resolver') + '.'];
+
+  // Se dice, y se dice que NO bloquea. Callarlo hace que alguien de por
+  // terminado un dia que todavia vive adentro de un telefono; convertirlo en
+  // un impedimento dejaria al chofer sin poder cerrar arriba del cerro.
+  if (enElTelefono > 0) {
+    partes.push(fmt.plural(enElTelefono, 'parada sigue guardada', 'paradas siguen guardadas') +
+      ' solo en este teléfono. Podés cerrar igual: se envían cuando haya señal.');
+  }
+
+  $('cierre-detalle').textContent = partes.join(' ');
 }
 
 const escapar = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -361,12 +435,22 @@ setInterval(() => {
 // ------------------------------------------------------------------
 // Avisos
 // ------------------------------------------------------------------
-window.addEventListener('camca:cola', (e) => {
+window.addEventListener('camca:cola', async (e) => {
   const n = e.detail;
   const el = $('pendientes');
-  if (!n || n.total === 0) { el.hidden = true; return; }
-  el.hidden = false;
-  el.textContent = 'Tenés ' + n.total + ' cosas sin enviar. Se mandan solas cuando haya señal.';
+  if (!n || n.total === 0) el.hidden = true;
+  else {
+    el.hidden = false;
+    el.textContent = 'Tenés ' + n.total + ' cosas sin enviar. Se mandan solas cuando haya señal.';
+  }
+
+  // La barra de avance sale de la cola: si no se repinta aca, sigue mostrando
+  // como enviado algo que recien se encolo, o como pendiente algo que ya salio.
+  const j = jornadaActual();
+  if (!j) return;
+  const pend = await ordenesEnElTelefono(j);
+  pintarResumen(j, pend);
+  pintarCierre(j, pend);
 });
 
 window.addEventListener('camca:gps-error', (e) => {
