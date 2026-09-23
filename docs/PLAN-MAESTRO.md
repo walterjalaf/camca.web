@@ -220,3 +220,15 @@ inyección en el PDF — eso también es resultado de la revisión.
 1. ~~Revisión adversarial de la Fase 1 (§1.9)~~ — hecha, 10 hallazgos arreglados. La `ultra` la puede lanzar el usuario como segunda opinión.
 2. Los pendientes humanos que siguen abiertos: `docs/PENDIENTES-HUMANOS.md`.
 3. **Nunca merge a `main` ni deploy sin el OK del usuario** (§1.4 y §1.7).
+
+### Revisión adversarial de la Fase 2 (§1.9)
+
+Hecha sobre el diff de `plataforma-fase2` con dos lentes independientes —seguridad y
+corrección— y verificación propia de cada hallazgo antes de tocar nada. Commit `e9dab9b`.
+
+| Lente | Hallazgo más serio | Resultado |
+|---|---|---|
+| Seguridad | El sync no controlaba que la jornada fuera del chofer: uno podía escribirle a otro la conformidad del cliente, que después se certifica | 5 hallazgos, los 5 arreglados y probados |
+| Corrección | Un cierre que llegaba después de verificar cambiaba cantidad y conformidad de un trabajo con remito ya emitido | 8 hallazgos, los 8 arreglados; 5 con prueba propia, las carreras y la foto consistente razonadas sobre el orden de los bloqueos |
+
+Al probar los arreglos apareció un bug de Fase 0: un `parada_cerrada` sin `origen` se rechazaba para siempre.
