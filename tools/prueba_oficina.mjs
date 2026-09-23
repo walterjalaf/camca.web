@@ -15,6 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
+import jsQR from 'jsqr';
 
 const RAIZ = process.cwd();
 const DIST = path.join(RAIZ, 'dist');
@@ -77,8 +78,15 @@ async function cargarChromium() {
 // ---------------------------------------------------------------- base y servidor
 titulo('1. Base sembrada y servidor PHP sirviendo dist/');
 
+// El puerto se elige ANTES de sembrar: la dirección pública va en la
+// configuración, y es a donde apunta el QR de cada remito (F2.4).
+const PUERTO = 8790 + Math.floor(Math.random() * 100);
+const URL_BASE = 'http://127.0.0.1:' + PUERTO;
+const extraCfg = path.join(SALIDA, 'oficina-config.json');
+fs.writeFileSync(extraCfg, JSON.stringify({ sitio: { url_publica: URL_BASE } }));
+
 const sem = JSON.parse(execSync(
-  `"${PHP}" ${PHP_ARGS.join(' ')} tools/sembrar_oficina.php camca_prueba_oficina`,
+  `"${PHP}" ${PHP_ARGS.join(' ')} tools/sembrar_oficina.php camca_prueba_oficina "${extraCfg}"`,
   { encoding: 'utf8', env: process.env }
 ).trim().split('\n').pop());
 ok(sem.paradas.length > 0, 'jornada de hoy sembrada', sem.paradas.length + ' paradas · ' + sem.fecha);
@@ -108,7 +116,6 @@ echo 'no';
 return true;
 `);
 
-const PUERTO = 8790 + Math.floor(Math.random() * 100);
 const servidor = spawn(PHP, [...PHP_ARGS, '-S', '127.0.0.1:' + PUERTO, '-t', DIST, router], {
   env: { ...process.env, CAMCA_PRIV: sem.priv, PHP_CLI_SERVER_WORKERS: '4' },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -116,8 +123,6 @@ const servidor = spawn(PHP, [...PHP_ARGS, '-S', '127.0.0.1:' + PUERTO, '-t', DIS
 const logServidor = [];
 servidor.stdout.on('data', (d) => logServidor.push(String(d)));
 servidor.stderr.on('data', (d) => logServidor.push(String(d)));
-const URL_BASE = 'http://127.0.0.1:' + PUERTO;
-
 let vivo = false;
 for (let i = 0; i < 40 && !vivo; i++) {
   await esperar(250);
@@ -222,7 +227,58 @@ if (sem.firma) {
   const t = await pc.innerText('body');
   ok(/remito certificado/i.test(t) && /María Gómez/.test(t), 'el papel dice «Remito certificado» y quién conformó');
   await pc.screenshot({ path: path.join(SALIDA, 'remito-certificado-1280.png'), fullPage: true });
+
+  // ------------------------------------------------ F2.4: el QR, desde otro teléfono
+  // Se «fotografía» el QR tal como se ve en el papel: el SVG se pasa a
+  // píxeles en el propio navegador y los lee jsQR, que no es nuestro.
+  const px = await pc.evaluate(async () => {
+    const svg = document.querySelector('svg.qr');
+    if (!svg) return null;
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg.outerHTML);
+    await img.decode();
+    const lado = 400;
+    const cv = document.createElement('canvas');
+    cv.width = lado; cv.height = lado;
+    const g = cv.getContext('2d');
+    g.drawImage(img, 0, 0, lado, lado);
+    return { lado, datos: Array.from(g.getImageData(0, 0, lado, lado).data) };
+  });
   await pc.close();
+  const leido = px ? jsQR(Uint8ClampedArray.from(px.datos), px.lado, px.lado) : null;
+  ok(leido?.data?.startsWith(URL_BASE + '/verificar/?c='), 'el QR del papel se lee y lleva a la verificación', leido?.data ?? 'ilegible');
+
+  if (leido?.data) {
+    // Otro teléfono: sin sesión, sin nada guardado, con pantalla de teléfono.
+    const ajeno = await navegador.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const tel = await ajeno.newPage();
+    const erroresTel = [];
+    tel.on('pageerror', (e) => erroresTel.push(e.message));
+    await tel.goto(leido.data, { waitUntil: 'load' });
+    await tel.waitForSelector('.verif-veredicto', { timeout: 10000 });
+    await tel.waitForFunction(() => !/Comprobando/.test(document.getElementById('verif-navegador')?.textContent ?? ''),
+      null, { timeout: 10000 }).catch(() => {});
+    const vista = await tel.evaluate(() => ({
+      veredicto: document.querySelector('.verif-veredicto h2')?.textContent ?? '',
+      nivel: document.querySelector('.verif-veredicto')?.dataset.nivel,
+      cuerpo: document.body.innerText,
+      navegador: document.getElementById('verif-navegador')?.textContent ?? '',
+      referrer: document.querySelector('meta[name="referrer"]')?.content,
+      desborde: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    ok(vista.nivel === 'certificado', 'otro teléfono, sin sesión, ve «' + vista.veredicto + '»');
+    ok(/recalculó la huella/.test(vista.navegador), 'y su propio navegador rehace la cuenta', vista.navegador);
+    ok(!/María Gómez|30\.123\.456|Juan Pérez/.test(vista.cuerpo), 'sin datos personales: ni quién recibió, ni su DNI, ni el chofer');
+    ok(vista.referrer === 'no-referrer', 'y el código de la dirección no se filtra a otros sitios por el Referer');
+    ok(vista.desborde <= 0, 'la página entra en 390 px', vista.desborde + ' px');
+    await tel.screenshot({ path: path.join(SALIDA, 'verificar-390.png'), fullPage: true });
+
+    await tel.goto(URL_BASE + '/verificar/?c=ABCDE-FGHJK', { waitUntil: 'load' });
+    await tel.waitForSelector('.verif-veredicto', { timeout: 10000 });
+    ok(/No hay ningún remito/.test(await tel.innerText('.verif-veredicto')), 'un código que no existe lo dice');
+    ok(erroresTel.length === 0, 'sin errores de JavaScript en la página pública', erroresTel.join(' | '));
+    await ajeno.close();
+  }
 } else {
   console.log('  (sin sodium en este PHP: la certificación no se puede probar acá)');
 }

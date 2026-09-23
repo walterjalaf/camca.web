@@ -171,3 +171,17 @@ retiradas que liste `firma.claves_publicas` en `config.php`. **Nunca** en la
 tabla `firma_clave` de la base: si confiara en ella, cualquiera con acceso a la
 base podría cargar su propia clave y volver a firmar la historia entera.
 `tools/prueba_certificacion.php` lo prueba haciendo exactamente eso.
+
+## S11 · Qué muestra la verificación pública
+
+| | |
+|---|---|
+| **Falta decidir** | Qué datos de un remito puede ver cualquiera que tenga el código (o el QR) |
+| **Se asumió** | Lo necesario para decir si el papel es auténtico y cotejarlo: número, fecha, emisor, servicio y cantidad, si hubo conformidad, si está anulado, y la prueba criptográfica completa. El cliente va **en iniciales**. **No** se muestran quién recibió ni su DNI, el chofer, el sitio, la dirección, coordenadas, fotos, la firma ni el motivo de un rechazo |
+| **Por qué** | El plan pide «sin datos personales de más» (Ley 25.326). Muchos clientes del dataset son personas con nombre y apellido, y muchos sitios son domicilios. Quien verifica tiene el papel en la mano: las iniciales alcanzan para cotejar |
+| **Cómo se revierte** | Es un solo archivo: `api-src/handlers/verificar.php`. Agregar un campo es agregarlo ahí |
+| **Lo introduce** | F2.4 |
+
+La página no se indexa, no entra al sitemap, no manda el código en el
+`Referer` y el endpoint tiene un límite por IP: con 50 bits al azar no hay nada
+que recorrer, pero tampoco hay por qué dejar intentarlo.

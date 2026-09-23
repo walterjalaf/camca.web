@@ -62,4 +62,11 @@ return [
     // acto de la oficina, igual que el R28.
     'POST /remito'         => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
     'GET /remito/{id}'     => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
+
+    // --- Verificación pública (F2.4) ---
+    // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
+    // backstop contra quien quiera recorrer códigos; con 50 bits al azar no
+    // hay nada que recorrer, pero tampoco hay por qué dejarlo intentar.
+    'GET /verificar/{codigo}' => ['handler' => 'verificar', 'roles' => [Policy::PUBLICO],
+                                  'limite' => ['ip' => [120, 3600]]],
 ];

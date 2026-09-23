@@ -1,0 +1,94 @@
+---
+/**
+ * /verificar/ — Verificación pública de un remito. Obj. 2, paso F2.4.
+ *
+ * La abre quien escanea el QR del papel, desde su propio teléfono y sin
+ * cuenta. Tiene que contestar UNA pregunta —¿este papel es auténtico?— en el
+ * primer vistazo, y después dar todo lo necesario para que alguien que no
+ * confía en nosotros repita la cuenta por su lado.
+ *
+ * No se indexa (noindex, y fuera del sitemap): cada resultado es de un papel
+ * concreto, y una página de verificación indexada es una invitación a
+ * recorrer códigos.
+ */
+import BaseLayout from '@layouts/BaseLayout.astro';
+---
+<BaseLayout
+  title="Verificar un remito | CAMCA"
+  description="Comprobá si un remito de servicio de CAMCA es auténtico, está firmado digitalmente y no fue alterado."
+  path="/verificar"
+  noindex
+  sinReferrer
+>
+  <section class="section section--paper section--flat verif">
+    <div class="container verif-inner">
+      <p class="eyebrow">Verificación de documentos</p>
+      <h1 class="h2">¿Este remito es auténtico?</h1>
+      <p class="lead">Escaneá el código QR del remito o escribí el código de verificación que figura al pie del papel.</p>
+
+      <form class="verif-form" id="verif-form" action="/verificar/" method="get">
+        <label for="verif-codigo">Código de verificación</label>
+        <div class="verif-fila">
+          <input id="verif-codigo" name="c" type="text" autocomplete="off" autocapitalize="characters"
+                 spellcheck="false" placeholder="XXXXX-XXXXX" maxlength="13" required />
+          <button class="btn btn--brand" type="submit">Verificar</button>
+        </div>
+      </form>
+
+      <div id="verif-resultado" class="verif-resultado" aria-live="polite"></div>
+      <noscript><p class="verif-nota">Para verificar hace falta JavaScript activado en el navegador.</p></noscript>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline type="module" src="/verificar/verificar.js"></script>
+
+<style is:global>
+  .verif { padding-top: calc(var(--nav-h) + var(--space-lg)); min-height: 80vh; }
+  .verif-inner { max-width: 820px; }
+  .verif-inner .lead { margin-top: var(--space-sm); }
+
+  .verif-form { margin-top: var(--space-md); }
+  .verif-form label { display: block; font-weight: 700; font-size: 14px; color: var(--ink); margin-bottom: 6px; }
+  .verif-fila { display: flex; gap: 10px; flex-wrap: wrap; }
+  .verif-fila input {
+    flex: 1 1 220px; min-height: 48px; padding: 10px 14px; font: 600 20px/1.2 var(--font-mono);
+    letter-spacing: .08em; text-transform: uppercase; color: var(--soft);
+    background: #fff; border: 2px solid rgba(11, 59, 36, .35); border-radius: var(--radius-md);
+  }
+  .verif-fila input:focus { outline: 3px solid var(--brand); outline-offset: 2px; }
+  .verif-fila .btn { min-height: 48px; background: var(--ink); border-color: var(--ink); color: #fff; }
+  .verif-fila .btn:hover { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+  .verif-resultado { margin-top: var(--space-md); }
+  .verif-veredicto {
+    border-left: 6px solid var(--camca-stone); background: #fff; border-radius: var(--radius-md);
+    padding: 18px 20px; box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+  }
+  .verif-veredicto h2 { font-family: var(--font-display); font-size: clamp(24px, 4vw, 32px); line-height: 1.1; margin: 0; color: var(--ink); }
+  .verif-veredicto p { margin: 8px 0 0; color: rgba(26, 26, 26, .78); }
+  .verif-veredicto[data-nivel="certificado"] { border-left-color: var(--brand); }
+  .verif-veredicto[data-nivel="certificado"] h2 { color: #1f5c3a; }
+  .verif-veredicto[data-nivel="anulado"],
+  .verif-veredicto[data-nivel="firmado"],
+  .verif-veredicto[data-nivel="sin_firma"] { border-left-color: var(--gold); }
+  .verif-veredicto[data-nivel="no_verifica"],
+  .verif-veredicto[data-nivel="no_existe"] { border-left-color: #8c241c; background: #fbf0ef; }
+  .verif-veredicto[data-nivel="no_verifica"] h2,
+  .verif-veredicto[data-nivel="no_existe"] h2 { color: #8c241c; }
+
+  .verif-datos { width: 100%; border-collapse: collapse; margin-top: var(--space-sm); background: #fff; border-radius: var(--radius-md); }
+  .verif-datos th, .verif-datos td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line-dark); vertical-align: top; }
+  .verif-datos th { width: 38%; font-weight: 600; color: rgba(26, 26, 26, .65); font-size: 14px; }
+  .verif-datos td { color: var(--soft); overflow-wrap: anywhere; }
+
+  .verif-cripto { margin-top: var(--space-sm); background: #fff; border-radius: var(--radius-md); padding: 12px 14px; }
+  .verif-cripto summary { cursor: pointer; font-weight: 700; color: var(--ink); min-height: 32px; }
+  .verif-cripto dl { margin: 10px 0 0; }
+  .verif-cripto dt { font-weight: 600; font-size: 13px; color: rgba(26, 26, 26, .65); margin-top: 10px; }
+  .verif-cripto dd { margin: 2px 0 0; font: 12.5px/1.45 var(--font-mono); overflow-wrap: anywhere; color: var(--soft); }
+  .verif-navegador { margin-top: 10px; font-weight: 600; }
+  .verif-navegador[data-ok="si"] { color: #1f5c3a; }
+  .verif-navegador[data-ok="no"] { color: #8c241c; }
+  .verif-nota { margin-top: var(--space-sm); color: rgba(26, 26, 26, .7); font-size: 15px; }
+</style>

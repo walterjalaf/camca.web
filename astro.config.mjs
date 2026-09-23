@@ -12,7 +12,8 @@ export default defineConfig({
   // La plataforma no va al sitemap. Sin este filtro, cualquier pagina nueva
   // bajo src/pages/ se publica sola en sitemap-0.xml.
   integrations: [
-    sitemap({ filter: (page) => !new URL(page).pathname.startsWith('/app') }),
+    // /verificar tampoco: cada resultado es de un papel concreto (F2.4).
+    sitemap({ filter: (page) => !/^\/(app|verificar)(\/|$)/.test(new URL(page).pathname) }),
   ],
   build: {
     inlineStylesheets: 'auto',

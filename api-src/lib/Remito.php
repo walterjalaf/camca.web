@@ -593,13 +593,22 @@ final class Remito
 
         $cert = self::certificacion($r);
         $certHtml = '<section class="bloque certificacion" data-nivel="' . $e($cert['nivel']) . '"><h2>' .
-            $e($cert['titulo']) . '</h2>';
+            $e($cert['titulo']) . '</h2><div class="cert-cuerpo"><div>';
         foreach ($cert['lineas'] as $l) $certHtml .= '<p>' . $e($l) . '</p>';
         if ($cert['huella'] !== null) {
             $certHtml .= '<p class="pie-nota">Huella en la cadena: <code>' . $e(substr($cert['huella'], 0, 32)) . '</code>' .
                 ($cert['clave'] !== null ? ' · clave <code>' . $e($cert['clave']) . '</code>' : '') . '</p>';
         }
-        $certHtml .= '</section>';
+        $certHtml .= '</div>';
+        $url = self::urlVerificacion($r);
+        if ($url !== null) {
+            // El QR lleva a la verificación pública (F2.4). Va en SVG en línea:
+            // la CSP de la API no deja cargar imágenes, y un SVG en línea no
+            // es una imagen para la CSP. Lo arma Qr.php con sus propios números.
+            $certHtml .= '<div class="qr-caja">' . Qr::svg(Qr::matriz($url), 'Código QR para verificar este remito') .
+                '<p>Escaneá o entrá a<br>' . $e(self::hostPublico()) . '/verificar</p></div>';
+        }
+        $certHtml .= '</div></section>';
 
         $marca = $r['estado'] === 'anulado' ? '<div class="marca">ANULADO</div>' : '';
         $leyendaFiscal = (string) Config::get('remito.leyenda', 'Remito de servicio. Documento no válido como factura.');
@@ -777,6 +786,13 @@ HTML;
             $pdf->texto('Huella en la cadena: ' . substr($cert['huella'], 0, 32) .
                         ($cert['clave'] !== null ? '   clave ' . $cert['clave'] : ''), 8);
         }
+        $url = self::urlVerificacion($r);
+        if ($url !== null) {
+            $lado = 84.0;
+            $pdf->espacio(4);
+            $pdf->grafico($lado, $lado, Qr::pdf(Qr::matriz($url), $lado), Pdf::margen() + Pdf::anchoUtil() - $lado);
+            $pdf->textoDerecha('Escanee o entre a ' . self::hostPublico() . '/verificar', 8);
+        }
 
         $pdf->espacio(10);
         $pdf->linea(0.4);
@@ -880,6 +896,25 @@ HTML;
         ];
     }
 
+    /**
+     * La dirección que lleva el QR. Con el código en la consulta (?c=) y no en
+     * la ruta: así funciona aunque el .htaccess de /verificar/ no esté, que es
+     * la parte del despliegue que depende de una persona (H1).
+     */
+    public static function urlVerificacion(array $r): ?string
+    {
+        $codigo = str_replace('-', '', (string) ($r['codigo'] ?? ''));
+        if ($codigo === '') return null;
+        return rtrim((string) Config::get('sitio.url_publica', 'https://camcasoluciones.com.ar'), '/') .
+            '/verificar/?c=' . $codigo;
+    }
+
+    private static function hostPublico(): string
+    {
+        $u = (string) Config::get('sitio.url_publica', 'https://camcasoluciones.com.ar');
+        return (string) (parse_url($u, PHP_URL_HOST) ?? $u) . (parse_url($u, PHP_URL_PORT) ? ':' . parse_url($u, PHP_URL_PORT) : '');
+    }
+
     private static function cantidad(mixed $n): string
     {
         return $n === null ? '—' : number_format((float) $n, 0, ',', '.');
@@ -910,6 +945,10 @@ table.items .num { text-align: right; font-variant-numeric: tabular-nums; }
 .firma-caja svg.firma { display: block; width: 100%; height: auto; }
 .firma-alerta { color: #8c241c; font-weight: 700; }
 .certificacion p { margin: 0 0 .1cm; }
+.cert-cuerpo { display: flex; gap: .8cm; align-items: flex-start; justify-content: space-between; }
+.qr-caja { flex: 0 0 3.2cm; text-align: center; }
+.qr-caja svg.qr { display: block; width: 3.2cm; height: 3.2cm; }
+.qr-caja p { font-size: 8pt; color: #4a5852; margin: .1cm 0 0; line-height: 1.3; }
 .certificacion[data-nivel="certificado"] h2 { color: #1f5c3a; border-bottom-color: #1f5c3a; }
 .certificacion[data-nivel="alerta"] h2, .certificacion[data-nivel="alerta"] p { color: #8c241c; font-weight: 700; }
 CSS;

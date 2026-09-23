@@ -53,6 +53,7 @@ require_once __DIR__ . '/Formulario.php';
 require_once __DIR__ . '/Conciliador.php';
 require_once __DIR__ . '/Desvios.php';
 require_once __DIR__ . '/Pdf.php';
+require_once __DIR__ . '/Qr.php';
 require_once __DIR__ . '/Documento.php';
 require_once __DIR__ . '/Firma.php';
 require_once __DIR__ . '/Certificacion.php';
