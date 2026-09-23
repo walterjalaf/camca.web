@@ -353,6 +353,50 @@ ok(tabla.scrollea, 'la tabla efectivamente se desplaza adentro suyo en vez de co
 ok(tabla.anchoDoc <= tabla.ventana + 1, 'la pagina NO hace scroll horizontal', tabla.anchoDoc + ' / ' + tabla.ventana);
 ok(tabla.anchoTarjeta <= tabla.anchoMain + 1, 'la tarjeta no se ensancha por la tabla (no queda recortada)', tabla.anchoTarjeta + ' / ' + tabla.anchoMain);
 
+// ============================================================ 7. Pantalla de entrada
+// El boton "Usar otro codigo" borra las credenciales del telefono. La
+// confirmacion NO puede ser un confirm() nativo: el miedo real del chofer ahi
+// es perder el dia de trabajo, y el dialogo del sistema no tiene lugar para
+// decirle que la cola no se toca.
+console.log('\n7. Confirmacion de "usar otro codigo" (pantalla de entrada)');
+await page.goto(BASE + '/app/', { waitUntil: 'load' });
+await page.waitForSelector('#pantalla-pin:not([hidden])', { timeout: 8000 });
+await page.waitForTimeout(300);
+
+const entrada = await page.evaluate(async () => {
+  const pend = document.getElementById('aviso-pendientes');
+  document.getElementById('btn-otro-telefono').click();
+  await new Promise((r) => setTimeout(r, 200));
+  const caja = document.getElementById('confirmar-otro');
+  const foco = document.activeElement?.id;
+  return {
+    pendVisible: !pend.hidden,
+    pendTexto: pend.textContent.replace(/\s+/g, ' ').trim(),
+    pendIcono: !!pend.querySelector('svg.ico'),
+    visible: !caja.hidden,
+    rol: caja.getAttribute('role'),
+    texto: caja.textContent.replace(/\s+/g, ' ').trim(),
+    foco,
+  };
+});
+ok(entrada.pendVisible, 'la pantalla de entrada avisa que hay trabajo sin enviar');
+ok(entrada.pendIcono, 'y lo hace con icono propio, no con un emoji');
+ok(/Faltan enviar/.test(entrada.pendTexto), 'con la misma gramatica que la hoja de ruta', entrada.pendTexto.slice(0, 70));
+ok(entrada.visible, 'la confirmacion aparece en la pantalla');
+ok(entrada.rol === 'alertdialog', 'anunciada como dialogo de alerta', entrada.rol);
+ok(/No se borran/.test(entrada.texto),
+   'y dice lo unico que importa: que la cola NO se borra', entrada.texto.slice(0, 90));
+ok(entrada.foco === 'btn-otro-si', 'el foco entra en la confirmacion', entrada.foco);
+
+const cancelado = await page.evaluate(async () => {
+  document.getElementById('btn-otro-no').click();
+  await new Promise((r) => setTimeout(r, 150));
+  return { oculta: document.getElementById('confirmar-otro').hidden, foco: document.activeElement?.id };
+});
+ok(cancelado.oculta, 'cancelar la cierra');
+ok(cancelado.foco === 'btn-otro-telefono', 'y devuelve el foco al boton que la abrio', cancelado.foco);
+ok(dialogos === 0, 'sin un solo dialogo nativo en toda la corrida', dialogos + ' dialogos');
+
 // ---------------------------------------------------------------- capturas
 await page.screenshot({ path: path.join(SALIDA, 'campo-390.png'), fullPage: true });
 await page.setViewportSize({ width: 1280, height: 1000 });

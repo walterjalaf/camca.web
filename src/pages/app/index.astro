@@ -91,6 +91,23 @@ import AppLayout from '@layouts/AppLayout.astro';
     <button class="app-btn app-btn--peligro" id="btn-otro-telefono" type="button" style="margin-top:14px">
       Usar otro código
     </button>
+
+    <!-- La confirmacion vive en la pantalla, no en un confirm() nativo. Un
+         dialogo del sistema congela el hilo, se lee distinto en cada telefono
+         y —lo que importa aca— no puede decir CUANTO trabajo sin enviar hay
+         ni que no se borra. Esta decision la toma alguien parado al lado de
+         la camioneta: tiene que poder leerla. -->
+    <div class="aviso aviso--bloqueo" id="confirmar-otro" role="alertdialog"
+         aria-labelledby="confirmar-otro-texto" hidden style="margin-top:12px">
+      <span id="confirmar-otro-icono"></span>
+      <div>
+        <span id="confirmar-otro-texto"></span>
+        <div class="confirmar-acciones">
+          <button class="app-btn app-btn--peligro" id="btn-otro-si" type="button">Sí, usar otro código</button>
+          <button class="app-btn" id="btn-otro-no" type="button">Cancelar</button>
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- ESTADO 3: oficina (supervisor / administración) -->

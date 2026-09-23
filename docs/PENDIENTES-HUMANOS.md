@@ -1,0 +1,52 @@
+# Pendientes que necesitan una persona
+
+Nada de esto lo puede resolver el código, y **nada de esto detiene el
+desarrollo** (protocolo §1.3 de `PLAN-MAESTRO.md`). Está acá para que no se
+pierda y para que quede claro quién lo destraba.
+
+Cuando uno se resuelve: se tacha, se anota la fecha y quién lo hizo, y si
+cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
+
+---
+
+## Bloquean la puesta en producción
+
+| # | Qué | Quién | Por qué no se puede hacer desde acá | Dónde está el procedimiento |
+|---|---|---|---|---|
+| H1 | **Preflight en hPanel** (21 puntos: versión de PHP, extensiones, `disable_functions`, `open_basedir`, crons, inodos, `.htaccess` de la raíz) | Quien tenga el acceso a hPanel | Necesita entrar al panel de Hostinger | `docs/deploy/RUNBOOK.md` §1 |
+| H2 | **Crear la base MySQL** y cargar `camca_priv/config.php` fuera de `public_html` | Ídem | Necesita el panel y credenciales reales | `RUNBOOK.md` §1 y `config.ejemplo.php` |
+| H3 | **Casilla del dominio con SPF y DKIM** | Ídem | Sin esto el formulario de contacto queda "arreglado" pero los mails caen en spam | `RUNBOOK.md` §1 |
+| H4 | **Token de Wialon de sólo lectura**, emitido y pegado en `camca_priv/config.php` | CAMCA | Es una credencial real; el token da acceso a toda la flota y **nunca** puede ir al repositorio ni al navegador | `RUNBOOK.md` §1.3 |
+
+## Bloquean el cierre de la Fase 0
+
+| # | Qué | Quién | Detalle |
+|---|---|---|---|
+| H5 | **Aceptación con un chofer y una camioneta**: media ruta del lunes en modo avión, 6 paradas en ≤3 toques cada una, foto y firma en al menos 3 | CAMCA + CIAF | Es el paso 19. Criterio completo en el plan y en `RUNBOOK.md` |
+| H6 | **Custodia de la clave privada del backup** | Dirección de CAMCA | La clave se genera con `php tools/generar_claves_backup.php` en la computadora de quien la va a custodiar, **nunca en el servidor**. Recomendación: dos copias en manos distintas más una impresa. Hay que anotar quién tiene cada una y desde cuándo. Un backup cifrado cuya clave nadie sabe dónde está es un archivo de ruido aleatorio con nombre de backup |
+
+## Datos que sólo se corrigen en el terreno
+
+| # | Qué | Quién |
+|---|---|---|
+| H7 | **Las 5 coordenadas sospechosas**: Villa Tacu y Maipú/club Huarpes con 3 decimales (±111 m contra un radio de 50 m); Barrio Aimara y Frente Industrias Melo compartiendo coordenada exacta siendo lugares distintos; Centro Odontológico en dos puntos a 1,8 km | CAMCA, con el GPS en la mano | La app ya las marca como sospechosas y pide marcarlas a mano, así que no rompen nada; simplemente el auto-tildado no las cubre |
+| H8 | **Normalización de clientes**: 49 clientes provisorios sin CUIT, y "Terusi" / "Terusi Costanera" / "Terusi UCC" casi seguro son uno | CAMCA | La herramienta de fusión con confirmación humana es F3.1; la decisión de qué se fusiona con qué es de CAMCA |
+
+## Decisiones que cambian el diseño si llegan tarde
+
+| # | Qué | Impacto si se define tarde |
+|---|---|---|
+| H9 | **Inventario de teléfonos: Android o iPhone** | iOS no tiene Background Sync, Safari borra IndexedDB a los 7 días sin interacción, y la PWA instalada usa un almacenamiento **distinto** del de la pestaña. Mientras tanto se asume S1 (funciona en los dos, sin depender de Background Sync) |
+| H10 | **Cuántas unidades reportan GPS** | La red de seguridad ante un teléfono roto sólo cubre a los choferes cuya unidad reporta posición. Mientras tanto se asume S2 (funciona con 0..N unidades y lo muestra) |
+| H11 | **Marco legal de la posición del vehículo** | La posición de un camión con un chofer adentro es dato personal (Ley 25.326, AAIP). Es obligación del cliente; no bloquea el desarrollo, pero puede cambiar cuánto tiempo se guardan las posiciones |
+| H12 | **Contenido exacto de R23 y R28** | Se propone un esquema a partir del dataset real y **versionado** (S4), para que CAMCA lo valide sin que haya que tocar código |
+
+---
+
+## Lo que NO está en el presupuesto
+
+- El **acompañamiento de la primera semana** de operación y la guardia
+  posterior. El Presupuesto 2 cubre desarrollo, no operación.
+- La **emisión fiscal ante ARCA**. Se entrega la propuesta de facturación
+  aprobada y la exportación contable (S6); el webservice WSFE sólo si CAMCA lo
+  pide expresamente.

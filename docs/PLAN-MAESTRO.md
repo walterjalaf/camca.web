@@ -26,8 +26,9 @@ presupuestaria** (lo que ese trabajo vale contra el presupuesto del ANR), no un 
    acción destructiva sobre datos reales, la necesidad de una credencial real, o un riesgo de
    seguridad que no se pueda resolver sin cambiar el alcance.
 5. **"Hecho" = verificado.** Cada paso lleva una verificación **ejecutable** (script en `tools/`,
-   prueba en CI o captura), con la prueba negativa cuando aplica. Build + `guard` en verde. Un paso
-   sin verificación no suma horas al avance.
+   prueba en CI o captura), con la prueba negativa cuando aplica. Build + `guard` en verde, y
+   `npm run prueba:ui` en verde en todo paso que toque la app. Un paso sin verificación no suma
+   horas al avance.
 6. **Se mantienen las reglas duras R1–R8** de la Fase 0 (cola sagrada, login offline, migraciones
    sólo aditivas con `-- FIN`, rate limit por identidad, nada que dependa de APIs que Safari no
    tiene, el corte de sesión nunca bloquea la captura, guarda de SAPI en `cli/`, sin bulk de tiles
@@ -52,7 +53,7 @@ Rama `plataforma-fase1`.
 
 | # | Paso | h | Verificación |
 |---|---|---|---|
-| F1.1 | **Cierre de deuda de Fase 0**: reemplazar `prompt()` de cantidad/motivo por campos propios usables con guantes; actualizar `ESTADO-FASE0.md` con lo commiteado después (cámara/firma, panel de oficina) | 6 | Captura en viewport de teléfono; `grep -rn "prompt(" public/app/js` da cero |
+| F1.1 | **Cierre de deuda de Fase 0**: cero diálogos nativos en la app (el `prompt()` de cantidad/motivo ya lo reemplazó el diálogo de evidencia; queda el `confirm()` de `entrar.js`); actualizar `ESTADO-FASE0.md` con lo commiteado después (cámara/firma, panel de oficina) | 6 | `npm run prueba:ui` en verde, incluida la comprobación de cero `alert`/`confirm`/`prompt` (`promptInstalar.prompt()` es la API de instalación de la PWA y no cuenta) |
 | F1.2 | **Modelo R23/R28 configurable**: `formulario_def` (esquema JSON **versionado**; un registro emitido guarda la versión con la que se emitió), R23 = orden de trabajo planificada (cliente, sitio, servicio, cantidades, fecha), R28 = registro de ejecución derivado de `parada_ejecucion` | 14 | Migraciones aditivas aplican desde base vacía y sobre la de Fase 0; cambiar el esquema no altera registros ya emitidos |
 | F1.3 | **Máquina de estados del trabajo**: `planificado → asignado → en_curso → ejecutado → verificado → certificado → facturable → facturado`, más `reprogramado`/`anulado` con motivo obligatorio. Una sola función de transición en PHP, tabla de transiciones permitidas, cada cambio auditado | 12 | Prueba de todas las transiciones ilegales → rechazadas; historial completo reconstruible |
 | F1.4 | **Numeración formal R23/R28**: correlativo por serie sin huecos, transaccional; un anulado no libera su número | 6 | 50 emisiones concurrentes → 50 números consecutivos únicos; detector de huecos en CLI |

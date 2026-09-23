@@ -568,6 +568,11 @@ a { color: var(--app-acento); }
   color: var(--app-error-txt);
 }
 
+/* Las acciones de una confirmacion en linea. Van juntas y del mismo tamanio:
+   la peligrosa no se esconde, pero tampoco es la unica que se ve. */
+.confirmar-acciones { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.confirmar-acciones .app-btn { flex: 1; min-width: 140px; font-size: 14px; }
+
 /* ---- Etiquetas ----
    Fondo tenue y texto oscuro, nunca al reves. El gris saturado con texto
    blanco daba 3,13:1 y el ambar 4,28:1: los dos por debajo del minimo, y

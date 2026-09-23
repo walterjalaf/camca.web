@@ -107,6 +107,24 @@ if (existsSync(cola) && /from\s+['"]\.\/sesion\.js['"]/.test(readFileSync(cola, 
     '    de la sesión: si el PIN vence o el refresh falla, no se toca ni un evento (R1).');
 }
 
+// ---- Ningún diálogo nativo en la app de campo ----
+// alert(), confirm() y prompt() congelan el hilo del navegador entero: nada
+// responde hasta que alguien toque el botón del sistema. En un teléfono con
+// guantes, al sol y con la app en modo standalone eso es peor que inútil, y
+// además el diálogo del sistema no tiene lugar para decir CUÁL parada falta ni
+// que la cola no se borra. Los tres estaban en producción.
+// promptInstalar.prompt() NO cuenta: es la API de instalación de PWA.
+for (const f of archivos(join(raiz, 'public/app/js'), (p) => p.endsWith('.js'))) {
+  const txt = readFileSync(f, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/.*$/gm, ' ');
+  const m = txt.match(/(^|[^.\w])(alert|confirm|prompt)\s*\(/m);
+  if (m) {
+    err('dialogo-nativo', `${relative(raiz, f)} llama a ${m[2]}(). Congela el hilo entero del\n` +
+      `    navegador y no puede decir qué falta. Va un aviso en la pantalla, con role="alert".`);
+  }
+}
+
 // ---- Clases de la app que nadie define ----
 // Dos bugs reales salieron de aca: .app-barra-inner estaba estilada y no
 // existia en el HTML (la barra no se centraba en escritorio), y el boton

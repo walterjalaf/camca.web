@@ -11,6 +11,8 @@ import * as sesion from './sesion.js';
 import * as api from './api.js';
 import * as cola from './cola.js';
 import { pedirPersistencia, siFalla } from './db.js';
+import { ico } from './iconos.js';
+import * as fmt from './formato.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -74,9 +76,10 @@ async function refrescarPendientes() {
   if (n.total === 0) { el.hidden = true; return; }
   el.hidden = false;
   const partes = [];
-  if (n.eventos) partes.push(n.eventos + (n.eventos === 1 ? ' registro' : ' registros'));
-  if (n.adjuntos) partes.push(n.adjuntos + (n.adjuntos === 1 ? ' foto o firma' : ' fotos o firmas'));
-  el.textContent = 'Tenés ' + partes.join(' y ') + ' sin enviar. Se mandan solos cuando haya señal.';
+  if (n.eventos) partes.push(fmt.plural(n.eventos, 'marca', 'marcas'));
+  if (n.adjuntos) partes.push(fmt.plural(n.adjuntos, 'foto o firma', 'fotos o firmas'));
+  el.innerHTML = ico('nubesube') + '<span>Faltan enviar ' + partes.join(' y ') +
+    '. Se mandan solas cuando haya señal: no hace falta que hagas nada.</span>';
 }
 window.addEventListener('camca:cola', refrescarPendientes);
 
@@ -179,12 +182,37 @@ $('form-pin')?.addEventListener('submit', async (ev) => {
 
 $('btn-otro-telefono')?.addEventListener('click', async () => {
   const n = await cola.cuantosPendientes().catch(() => ({ total: 0 }));
-  const aviso = n.total > 0
-    ? 'Tenés ' + n.total + ' cosas sin enviar. NO se borran, pero conviene mandarlas antes. ¿Seguir igual?'
-    : '¿Activar este teléfono con otro código?';
-  if (!confirm(aviso)) return;
+  const caja = $('confirmar-otro');
+
+  // Se dice QUE hay sin enviar y, sobre todo, que NO se borra. El miedo real
+  // del chofer en este boton es perder el dia de trabajo, y un confirm()
+  // nativo no tiene lugar para desarmarlo.
+  const partes = [];
+  if (n.eventos) partes.push(fmt.plural(n.eventos, 'marca', 'marcas'));
+  if (n.adjuntos) partes.push(fmt.plural(n.adjuntos, 'foto o firma', 'fotos o firmas'));
+
+  $('confirmar-otro-icono').innerHTML = ico('alerta');
+  $('confirmar-otro-texto').innerHTML = n.total > 0
+    ? '<b>Tenés ' + partes.join(' y ') + ' sin enviar.</b>' +
+      'No se borran: siguen guardadas en este teléfono y salen cuando haya señal. ' +
+      'Aun así conviene mandarlas antes de cambiar de código.'
+    : '<b>¿Activar este teléfono con otro código?</b>' +
+      'Vas a tener que pedir un código nuevo para volver a entrar.';
+
+  caja.hidden = false;
+  $('btn-otro-si').focus();
+});
+
+$('btn-otro-no')?.addEventListener('click', () => {
+  $('confirmar-otro').hidden = true;
+  $('btn-otro-telefono')?.focus();
+});
+
+$('btn-otro-si')?.addEventListener('click', async () => {
+  $('confirmar-otro').hidden = true;
   await sesion.cerrar();   // borra credenciales; la cola queda intacta
   mostrar('enrolar');
+  $('codigo')?.focus();
 });
 
 // ------------------------------------------------------------------
