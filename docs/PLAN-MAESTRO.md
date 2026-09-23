@@ -64,7 +64,7 @@ Rama `plataforma-fase1`.
 | F1.9 | **Staging y CSP en modo enforce**: entorno de preview (subdominio si hPanel lo permite, si no `npm run preview` + checklist), CSP enforce sin romper la app ni el sitio | 6 | Recorrida completa de la app y del sitio con CSP enforce: cero violaciones en consola |
 | F1.10 | **Aceptación automatizada del Obj. 1**: jornada completa de punta a punta (planificar → capturar offline → sincronizar → conciliar → desvíos → emitir R28) | 8 | Script único en `tools/` que corre verde; queda como regresión en CI |
 
-**Al terminar F1.10 → hito 30 % cumplido.** Revisión adversarial de la fase y se sigue a la Fase 2.
+**F1.10 cerrado → hito 30 % CUMPLIDO** (212 h de 700 = 30,3 %). Queda la revisión adversarial de la fase antes de pasar a la Fase 2.
 
 ---
 
@@ -138,11 +138,11 @@ Rama `plataforma-fase4`.
 |---|---|---|---|
 | Fase 0 (código) | 100 | 100 | 14,3 % |
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
-| Fase 1 | 112 | 104 | — |
+| Fase 1 | 112 | **112** | **16,0 %** |
 | Fase 2 | 125 | 0 | — |
 | Fase 3 | 225 | 0 | — |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **204** | **29,1 %** → hito: **30 %** |
+| **Total** | **700** | **212** | **30,3 %** → **hito cumplido** |
 
 Pasos cerrados:
 
@@ -156,4 +156,5 @@ Pasos cerrados:
 | F1.6 | 16 | `f9c2f43` | `npm run prueba:desvios`: una jornada sembrada con diez desvios conocidos da exactamente esos diez, y una jornada correcta da cero |> contabilizada, pero es lo que habilita la regla §1.5 —`npm run prueba:ui`
 | F1.7 | 12 | `33d5f24` | `npm run prueba:documento`: 39 comprobaciones — HTML A4 autocontenido y PDF valido, los dos desde el registro congelado; corregir la jornada y publicar una v2 del formulario deja los dos archivos identicos byte a byte |> obligatorio— y deja el vocabulario visual (capa de roles, tres niveles de
 | F1.8 | 16 | `8f3d95b` | `node tools/corredor_teselas.mjs` mide el corredor (1.815 teselas, 25 MB) y `npm run prueba:ui` comprueba el mapa: modo por defecto LISTA (R8), 13 marcas, cero pedidos a la red, y ninguna marca tapada por otra |> aviso, jerarquía de evidencia, iconos propios) sobre el que se montan las
-| F1.9 | 6 | (este commit) | `npm run prueba:csp`: recorrida de las 13 paginas con CSP en enforce, cero violaciones y cero errores de JS; ademas comprueba que la politica no tenga los escapes que la vuelven adorno |> pantallas de la Fase 1.
+| F1.9 | 6 | `29ab4b1` | `npm run prueba:csp`: recorrida de las 13 paginas con CSP en enforce, cero violaciones y cero errores de JS; ademas comprueba que la politica no tenga los escapes que la vuelven adorno |> pantallas de la Fase 1.
+| F1.10 | 8 | (este commit) | `npm run aceptacion`: una jornada entera de punta a punta con servidor PHP, MariaDB y navegador reales. Encontro un bug que ninguna prueba anterior podia encontrar |

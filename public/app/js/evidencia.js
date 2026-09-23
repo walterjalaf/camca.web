@@ -39,6 +39,21 @@ export function cerrarParada(parada, contexto = {}) {
     $('dlg-error').textContent = '';
     $('dlg-miniaturas').innerHTML = '';
     $('dlg-camara-error').textContent = '';
+    $('dlg-firmante').value = '';
+
+    // EL BOTON SE REARMA ACA, EN CADA APERTURA.
+    //
+    // El camino exitoso lo deja en "Guardando…" y deshabilitado, y cerrar el
+    // dialogo no lo restauraba: la SEGUNDA parada abria el dialogo con el
+    // boton muerto. El chofer podia cerrar exactamente una parada por sesion
+    // de app, y la pantalla no decia por que — el boton se ve apenas mas
+    // palido y dice "Guardando…", que parece que esta trabajando.
+    //
+    // Lo encontro la aceptacion de punta a punta (F1.10). No lo encontro
+    // ninguna prueba anterior porque todas cierran UNA sola parada.
+    const confirmar = $('dlg-confirmar');
+    confirmar.disabled = false;
+    confirmar.textContent = 'Confirmar';
 
     // El diálogo se muestra ANTES de construir el pad, y el orden importa:
     // getBoundingClientRect() sobre un elemento oculto devuelve 0×0, el canvas
