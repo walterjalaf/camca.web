@@ -140,9 +140,9 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 215 | 95,6 % |
+| Fase 3 | 225 | 225 | 32,1 % (falta la revisión adversarial) |
 | Fase 4 + cierre | 128 | 0 | — |
-| **Total** | **700** | **552** | **78,9 %** (hito del 30 % cumplido) |
+| **Total** | **700** | **562** | **80,3 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -173,6 +173,7 @@ Rama `plataforma-fase4`.
 | F3.7 | 25 | `a7830d8` | `npm run prueba:asignacion`: doble asignación rechazada por cuadrilla, camioneta, ruta y persona (Ana cambió de cuadrilla y aun así no trabaja dos veces el mismo día; la base lo rechaza también por SQL directo); de 6 coordinadores por la misma camioneta, uno. Campaña «Los Azules» de 4 días planificada con 3 baños reservados; otra que se pisa un día con un baño o dos días con la camioneta se rechaza sin crear ninguno de sus días, diciendo cuáles; la licencia que vence el tercer día se advierte desde ese día. `npm run prueba:oficina` §6e: desde la pantalla |
 | F3.8 | 20 | `3a5af10` | `npm run prueba:flota`: el cron real contra un Wialon simulado; lo que el simulado mueve, el panel lo muestra, con el rastro y la cuadrilla del día. `grep` del token en `dist/`: cero en 185 archivos, y tampoco aparece en las respuestas, los logs, la auditoría ni el error de un token rechazado; el JS del panel no conoce la dirección de Wialon y la CSP no lo deja salir. `npm run prueba:oficina` §6f: posición nueva sin recargar la página |
 | F3.9 | 25 | `b34970c` | `npm run prueba:indicadores`: 16 cifras del tablero (cumplimiento, baños, remitos, km estimados y medidos, etapas del circuito, facturado y por facturar) iguales a consultas SQL escritas aparte, día por día, sin el día fuera del período; los desvíos, los mismos que la pestaña Desvíos. Un mes sin jornadas da cero y el % vacío. Paleta validada con el script de visualización. `npm run prueba:oficina` §6g |
+| F3.10 | 10 | `7afaccd` | `npm run prueba:portal`: 41 comprobaciones con dos clientes y un tercero fusionado en uno de ellos. Cada remito ajeno, en HTML y en PDF y desde los dos lados, da 404, y la respuesta es idéntica byte a byte a la de uno inexistente; recorriendo los ids sólo contestan los propios; las 10 rutas de la oficina le dan 404 y un método equivocado no devuelve 405. Cada uno ve exactamente sus desvíos sembrados, y ninguno de control interno. Quitar el acceso corta en el acto la sesión abierta, y reactivarlo no revive ninguna (la prueba negativa falla sin el arreglo). `npm run prueba:oficina` §6h: desde la pantalla, también a 390 px |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -196,6 +197,7 @@ Rama `plataforma-fase4`.
 | F3.2 | **El control «cero respuestas 500» nunca funcionó en Windows**: `php -S` ahí no anota el código de estado, así que contaba siempre cero. Pasado a los eventos `excepcion`/`fatal` del log de la API, apareció en el acto un 500 real (una interpolación `«$servicio»` que PHP leía como otra variable) |
 | F3.3 | Por F3.1 un remito conserva el cliente que tenía al emitirse. **Sin buscar las fusiones, el trabajo de un cliente fusionado no se le facturaba nunca a nadie**: no aparecía en la propuesta del que quedó, y al fusionado ya no se le puede armar una |
 | F3.9 | **El verde de «hecha» y el marrón de «con motivo» de la barra de la jornada (Fase 1) son el mismo color para un daltónico** (ΔE 0,8 con deuteranopía). Ahí lo salva el rayado obligatorio que ya tenía; los gráficos nuevos se diseñaron para no depender de ese par |
+| F3.10 | En el teléfono, **«Ver» y «PDF» del portal quedaban fuera de la pantalla**, dentro del scroll lateral de la tabla, y la comprobación de siempre («la página no se desborda») pasaba igual: la página no se desbordaba, la tabla sí. Lo mostró la captura, no la aserción; ahora se comprueba que el botón esté a la vista. Y el encabezado del portal decía «sin red» estando conectado |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
