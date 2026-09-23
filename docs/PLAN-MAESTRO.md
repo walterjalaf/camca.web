@@ -177,8 +177,31 @@ Rama `plataforma-fase4`.
 > tres niveles de aviso, jerarquía de evidencia, iconos propios) sobre el que
 > se montan todas las pantallas de la Fase 1.
 
+### Revisión adversarial (§1.9)
+
+Hecha sobre el diff de `plataforma-fase1` con dos lentes independientes
+—seguridad y corrección— y verificación propia de cada hallazgo antes de
+tocar nada. Commits `4b77088`, `fce403e` y `9409942`.
+
+| # | Hallazgo | Gravedad |
+|---|---|---|
+| 1 | **Un trabajo NO HECHO llegaba a facturarse**: el invariante sólo rechazaba `planificada`, así que una parada cerrada como no hecha pasaba limpio hasta `facturado` | crítica |
+| 2 | **Verificar sin nada que lo respalde**: la barrera contaba evidencias *incompletas*, y sin ninguna evidencia eso da cero | crítica |
+| 3 | **Un chofer podía cerrar la jornada de otro y adjudicársela**, con la auditoría firmando que la cerró él; y el 409 era un oráculo de jornadas ajenas | alta |
+| 4 | **`/app/` se podía embeber en un iframe** (login por PIN y firma del cliente): el `<meta>` ignora `frame-ancestors` | alta |
+| 5 | **`POST /registro` estaba muerto**: literal mayor que `PHP_INT_MAX` → *float* → `TypeError` bajo `strict_types` | alta |
+| 6 | **Contradicciones falsas todos los días**: la cobertura de flota se medía sobre la jornada entera, no sobre la franja de cada parada | alta |
+| 7 | **Doble evidencia acreditada al cliente equivocado**: una marca que el propio teléfono dejó como ambigua se usaba de desempate | alta |
+| 8 | **El tramo más largo no es el de la visita**: el R28 decía «arribo 09:00» con el celular marcando 18:00 | media |
+| 9 | **Una parada adelantada ensuciaba a todas las demás**: diez desvíos falsos por un solo hecho | media |
+| 10 | Cinco menores: km de la ruta en informes por cliente · jornada sin paradas invisible · fecha inexistente evadía el tope de 92 días · hueco de *cola* de la numeración reportado como sano · redacción del log sin cubrir el mensaje crudo de una excepción | media |
+
+Todos arreglados y con prueba propia. El revisor de seguridad además confirmó
+que NO hay SQL injection, XSS en el documento imprimible, path traversal ni
+inyección en el PDF — eso también es resultado de la revisión.
+
 ### Lo que falta para cerrar la fase
 
-1. **Revisión adversarial** de la Fase 1 (§1.9), y arreglar lo confirmado.
+1. ~~Revisión adversarial de la Fase 1 (§1.9)~~ — hecha, 10 hallazgos arreglados. La `ultra` la puede lanzar el usuario como segunda opinión.
 2. Los pendientes humanos que siguen abiertos: `docs/PENDIENTES-HUMANOS.md`.
 3. **Nunca merge a `main` ni deploy sin el OK del usuario** (§1.4 y §1.7).
