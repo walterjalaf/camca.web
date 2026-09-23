@@ -1647,11 +1647,162 @@ async function accionPlan(b) {
   }
 }
 
+// ------------------------------------------------------------------
+// Indicadores (F3.9): cumplimiento, desvíos, km, servicios y facturación.
+//
+// Formas elegidas para que ningún dato dependa de distinguir colores: la
+// paleta de la marca (verde, terracota, piedra) no separa tres categorías
+// con daltonismo (validado). Cumplimiento es UNA serie (el % del día);
+// etapas y desvíos son barras de una sola magnitud; sólo los km comparan dos
+// series, verde y terracota (validadas), con leyenda, rótulo al final y
+// marcador distinto. Cada gráfico tiene su tabla y su tooltip.
+// ------------------------------------------------------------------
+let indRango = 30;
+
+async function cargarIndicadores() {
+  const hasta = $('ind-hasta')?.value || fechaArt();
+  const desde = $('ind-desde')?.value || sumarDias(hasta, -(indRango - 1));
+  const cont = $('indicadores');
+  // Recargar conserva lo que había, atenuado: sin saltos ni «Cargando…».
+  if (cont.dataset.listo) cont.classList.add('ind-recargando'); else cont.innerHTML = '<p class="app-nota">Cargando…</p>';
+  try {
+    const d = await api.pedir('/indicadores?desde=' + desde + '&hasta=' + hasta);
+    marcarConexion(true, 'conectado');
+    pintarIndicadores(d);
+  } catch (e) {
+    error('indicadores', e);
+  } finally {
+    cont.classList.remove('ind-recargando');
+  }
+}
+
+const pct = (n) => (n === null ? '—' : n.toLocaleString('es-AR', { maximumFractionDigits: 1 }) + ' %');
+const tile = (etiqueta, valor, detalle = '') => '<div class="ind-tile"><span class="ind-tile-et">' + esc(etiqueta) + '</span>' +
+  '<b class="ind-tile-val">' + esc(valor) + '</b>' + (detalle ? '<span class="ind-tile-det">' + esc(detalle) + '</span>' : '') + '</div>';
+
+/** Un gráfico de líneas por día. series: [{nombre, clase, marcador, valores: [n|null]}] */
+function lineas(fechas, series, { maximo, formato, alto = 240, titulo }) {
+  const W = 560, H = alto, IZQ = 52, DER = 92, ARR = 12, ABA = 30;
+  const n = fechas.length;
+  const x = (i) => IZQ + (n === 1 ? (W - IZQ - DER) / 2 : (i * (W - IZQ - DER)) / (n - 1));
+  const y = (v) => ARR + (1 - v / maximo) * (H - ARR - ABA);
+  const ticks = [0, maximo / 2, maximo];
+  let svg = '<svg class="ind-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(titulo) + '">';
+  for (const t of ticks) svg += '<line class="ind-grid" x1="' + IZQ + '" x2="' + (W - DER) + '" y1="' + y(t) + '" y2="' + y(t) + '" />' +
+    '<text class="ind-eje" x="' + (IZQ - 6) + '" y="' + (y(t) + 4) + '" text-anchor="end">' + esc(formato(t)) + '</text>';
+  const cada = Math.max(1, Math.ceil(n / 8));
+  fechas.forEach((f, i) => { if (i % cada === 0 || i === n - 1) svg += '<text class="ind-eje" x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + fechaCorta(f).slice(0, 5) + '</text>'; });
+  for (const s of series) {
+    // Un tramo por cada racha de días con dato: un día sin jornadas es un
+    // hueco, no un cero.
+    let tramo = [];
+    const tramos = [];
+    s.valores.forEach((v, i) => { if (v === null) { if (tramo.length) tramos.push(tramo); tramo = []; } else tramo.push([x(i), y(v)]); });
+    if (tramo.length) tramos.push(tramo);
+    for (const t of tramos) svg += '<polyline class="ind-linea ' + s.clase + '" points="' + t.map((p) => p.join(',')).join(' ') + '" />';
+    s.valores.forEach((v, i) => {
+      if (v === null) return;
+      svg += s.marcador === 'cuadrado'
+        ? '<rect class="ind-marca ' + s.clase + '" x="' + (x(i) - 5.5) + '" y="' + (y(v) - 5.5) + '" width="11" height="11" />'
+        : '<circle class="ind-marca ' + s.clase + '" cx="' + x(i) + '" cy="' + y(v) + '" r="6" />';
+    });
+    const ult = s.valores.map((v, i) => [v, i]).filter(([v]) => v !== null).pop();
+    if (ult) svg += '<text class="ind-rotulo" x="' + (x(ult[1]) + 10) + '" y="' + (y(ult[0]) + 4) + '">' + esc(s.nombre) + '</text>';
+  }
+  // El blanco de cada día es la columna entera, no el punto de 8 px.
+  const ancho = n === 1 ? W - IZQ - DER : (W - IZQ - DER) / (n - 1);
+  fechas.forEach((f, i) => {
+    const tip = diaLargo(f) + ': ' + series.map((s) => s.nombre + ' ' + (s.valores[i] === null ? 'sin datos' : formato(s.valores[i]))).join(' · ');
+    svg += '<rect class="ind-hit" tabindex="0" x="' + (x(i) - ancho / 2) + '" y="0" width="' + ancho + '" height="' + (H - ABA) + '" data-tip="' + esc(tip) + '" />';
+  });
+  return svg + '</svg>';
+}
+
+/** Barras horizontales de una sola magnitud, con el valor en la punta. */
+function barras(filas, { clase, formato, titulo }) {
+  const W = 560, FILA = 36, IZQ = 190, DER = 60;
+  const max = Math.max(1, ...filas.map((f) => f.valor));
+  const H = filas.length * FILA + 8;
+  let svg = '<svg class="ind-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(titulo) + '">' +
+    '<line class="ind-grid" x1="' + IZQ + '" x2="' + IZQ + '" y1="0" y2="' + H + '" />';
+  filas.forEach((f, i) => {
+    const y = i * FILA + 8;
+    const w = (f.valor / max) * (W - IZQ - DER);
+    svg += '<text class="ind-eje ind-eje--cat" x="' + (IZQ - 10) + '" y="' + (y + 17) + '" text-anchor="end">' + esc(f.etiqueta) + '</text>';
+    // Punta redondeada de 4 px, base recta: la barra crece desde el eje.
+    if (w > 0) svg += '<path class="ind-barra ' + clase + '" d="M' + IZQ + ' ' + (y + 2) + ' h' + Math.max(0, w - 4) + ' a4 4 0 0 1 4 4 v12 a4 4 0 0 1 -4 4 h-' + Math.max(0, w - 4) + ' z" />';
+    svg += '<text class="ind-valor" x="' + (IZQ + w + 8) + '" y="' + (y + 17) + '">' + esc(formato(f.valor)) + '</text>' +
+      '<rect class="ind-hit" tabindex="0" x="0" y="' + y + '" width="' + W + '" height="' + (FILA - 4) + '" data-tip="' + esc(f.etiqueta + ': ' + formato(f.valor)) + '" />';
+  });
+  return svg + '</svg>';
+}
+
+const tablaDe = (cab, filas) => '<details class="ind-tabla"><summary>Ver como tabla</summary><div class="tabla-envoltorio"><table class="tabla"><thead><tr>' +
+  cab.map((c, i) => '<th' + (i ? ' class="num"' : '') + '>' + esc(c) + '</th>').join('') + '</tr></thead><tbody>' +
+  filas.map((f) => '<tr>' + f.map((c, i) => '<td' + (i ? ' class="num"' : '') + '>' + esc(c) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div></details>';
+
+function pintarIndicadores(d) {
+  const c = d.cumplimiento, t = c.total;
+  const fechas = c.por_dia.map((x) => x.fecha);
+  const pctDia = c.por_dia.map((x) => (x.planificadas ? Math.round(1000 * x.hechas / x.planificadas) / 10 : null));
+  const kmM = d.km.por_dia.map((x) => (x.con_medicion ? Math.round(x.medido * 10) / 10 : null));
+  const kmE = d.km.por_dia.map((x) => (x.jornadas ? Math.round(x.estimado * 10) / 10 : null));
+  const maxKm = Math.max(10, ...kmM.filter((v) => v !== null), ...kmE.filter((v) => v !== null));
+  const topeKm = Math.ceil(maxKm / 50) * 50;
+  const f = d.facturacion;
+  const etapas = [['sin_verificar', 'Hechos sin verificar'], ['verificado', 'Verificados'], ['certificado', 'Certificados'],
+    ['en_propuesta', 'En una propuesta'], ['facturado', 'Facturados']].map(([k, e]) => ({ etiqueta: e, valor: f.etapas[k] }));
+  const desvios = d.desvios.por_tipo.filter((x) => x.n > 0).sort((a, b) => b.n - a.n).map((x) => ({ etiqueta: x.nombre, valor: x.n }));
+  const kmTxt = (v) => v.toLocaleString('es-AR', { maximumFractionDigits: 0 }) + ' km';
+
+  $('indicadores').innerHTML =
+    '<div class="ind-tiles">' +
+      '<div class="ind-tile ind-tile--hero"><span class="ind-tile-et">Cumplimiento</span><b class="ind-hero">' + esc(pct(c.porcentaje)) + '</b>' +
+        '<span class="ind-tile-det">' + t.hechas + ' hechas de ' + t.planificadas + ' planificadas · ' + t.no_hechas + ' no hechas · ' + t.sin_resolver + ' sin resolver</span></div>' +
+      tile('Baños atendidos', fmt.entero(d.servicios.banos), fmt.plural(d.servicios.visitas, 'visita', 'visitas') + ' · ' + fmt.plural(d.servicios.remitos, 'remito', 'remitos')) +
+      tile('Desvíos', fmt.entero(d.desvios.total), (d.desvios.por_severidad.alta ?? 0) + ' de severidad alta') +
+      tile('Km medidos', kmTxt(d.km.total.medido), 'contra ' + kmTxt(d.km.total.estimado) + ' estimados · ' + d.km.total.con_medicion + ' de ' + d.km.total.jornadas + ' jornadas medidas') +
+      tile('Facturado', fmt.pesos(f.facturado_cent), fmt.pesos(f.en_propuesta_cent) + ' en propuesta') +
+      tile('Por facturar', fmt.pesos(f.por_facturar_cent), f.por_facturar_sin_tarifa ? f.por_facturar_sin_tarifa + ' remitos sin tarifa, no incluidos' : 'certificado, con la tarifa vigente') +
+    '</div>' +
+    '<div class="ind-graficos">' +
+      '<figure class="app-tarjeta ind-fig"><figcaption class="app-titulo">Cumplimiento por día</figcaption><p class="app-nota">Paradas hechas sobre planificadas. Un día sin jornadas queda en blanco.</p>' +
+        lineas(fechas, [{ nombre: '% hechas', clase: 'ind-s-verde', marcador: 'circulo', valores: pctDia }], { maximo: 100, formato: (v) => Math.round(v) + ' %', titulo: 'Cumplimiento diario' }) +
+        tablaDe(['Día', 'Planificadas', 'Hechas', 'No hechas', 'Sin resolver', '%'], c.por_dia.map((x, i) => [diaLargo(x.fecha), x.planificadas, x.hechas, x.no_hechas, x.sin_resolver, pctDia[i] === null ? '—' : pct(pctDia[i])])) + '</figure>' +
+      '<figure class="app-tarjeta ind-fig"><figcaption class="app-titulo">Kilómetros por día</figcaption>' +
+        '<ul class="leyenda ind-leyenda"><li><i class="ind-k ind-k--verde"></i> medidos</li><li><i class="ind-k ind-k--terracota"></i> estimados por ruta</li></ul>' +
+        lineas(fechas, [{ nombre: 'medidos', clase: 'ind-s-verde', marcador: 'circulo', valores: kmM }, { nombre: 'estimados', clase: 'ind-s-terracota', marcador: 'cuadrado', valores: kmE }],
+          { maximo: topeKm, formato: kmTxt, titulo: 'Kilómetros medidos y estimados por día' }) +
+        tablaDe(['Día', 'Estimados', 'Medidos', 'Jornadas medidas'], d.km.por_dia.map((x, i) => [diaLargo(x.fecha), kmE[i] ?? '—', kmM[i] ?? '—', x.con_medicion + ' de ' + x.jornadas])) + '</figure>' +
+      '<figure class="app-tarjeta ind-fig"><figcaption class="app-titulo">Dónde está el trabajo hecho</figcaption><p class="app-nota">Las visitas hechas del período, según hasta dónde llegaron en el circuito.</p>' +
+        barras(etapas, { clase: 'ind-s-verde', formato: fmt.entero, titulo: 'Visitas por etapa del circuito' }) +
+        tablaDe(['Etapa', 'Visitas'], etapas.map((x) => [x.etiqueta, x.valor])) + '</figure>' +
+      '<figure class="app-tarjeta ind-fig"><figcaption class="app-titulo">Desvíos por tipo</figcaption>' +
+        (desvios.length ? barras(desvios, { clase: 'ind-s-terracota', formato: fmt.entero, titulo: 'Desvíos por tipo' }) +
+          tablaDe(['Tipo', 'Desvíos'], desvios.map((x) => [x.etiqueta, x.valor])) : '<p class="app-nota">Sin desvíos en el período.</p>') + '</figure>' +
+    '</div><div class="ind-tip" id="ind-tip" role="tooltip" hidden></div>';
+  $('indicadores').dataset.listo = '1';
+}
+
+function tipIndicadores(ev) {
+  const hit = ev.target.closest?.('.ind-hit');
+  const tip = $('ind-tip');
+  if (!tip) return;
+  if (!hit) { tip.hidden = true; return; }
+  tip.textContent = hit.dataset.tip;
+  tip.hidden = false;
+  const caja = $('indicadores').getBoundingClientRect();
+  const r = hit.getBoundingClientRect();
+  const x = ev.clientX ?? (r.left + r.width / 2);
+  tip.style.left = Math.min(caja.width - 260, Math.max(0, x - caja.left + 12)) + 'px';
+  tip.style.top = (r.top - caja.top + (ev.clientY ? ev.clientY - r.top : 0) - 40) + 'px';
+}
+
 const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
-  planificacion: cargarPlanificacion,
+  planificacion: cargarPlanificacion, indicadores: cargarIndicadores,
 };
 const yaCargado = new Set();
 
@@ -1731,6 +1882,20 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  for (const ev of ['pointermove', 'focusin']) $('indicadores').addEventListener(ev, tipIndicadores);
+  $('indicadores').addEventListener('pointerleave', () => { if ($('ind-tip')) $('ind-tip').hidden = true; });
+  $('ind-filtro').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-dias]');
+    if (!b) return;
+    indRango = Number(b.dataset.dias);
+    for (const x of document.querySelectorAll('#ind-filtro button[data-dias]')) x.setAttribute('aria-pressed', String(x === b));
+    $('ind-hasta').value = fechaArt();
+    $('ind-desde').value = sumarDias(fechaArt(), -(indRango - 1));
+    cargarIndicadores();
+  });
+  $('ind-hasta').value = fechaArt();
+  $('ind-desde').value = sumarDias(fechaArt(), -(indRango - 1));
+  for (const id of ['ind-desde', 'ind-hasta']) $(id).addEventListener('change', cargarIndicadores);
   for (const id of ['planificacion', 'plan-panel']) {
     $(id).addEventListener('click', (ev) => {
       const b = ev.target.closest('button[data-plan]');

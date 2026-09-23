@@ -597,6 +597,20 @@ await page.click('#flota-actualizar');
 await page.waitForFunction(() => /-31\.53000/.test(document.querySelector('#flota table')?.innerText ?? ''), null, { timeout: 8000 });
 ok(await page.locator('#flota .flota-rastro').count() === 1, 'la nueva posición llega sin recargar la página, con el rastro de la última hora');
 await page.screenshot({ path: path.join(SALIDA, 'oficina-flota-1280.png'), fullPage: true });
+
+titulo('6g. Indicadores (F3.9)');
+await page.click('.pestana[data-vista="indicadores"]');
+await page.waitForSelector('#indicadores .ind-hero', { timeout: 10000 });
+ok(await page.locator('#indicadores .ind-fig').count() === 4 && /Cumplimiento/.test(await page.innerText('#indicadores .ind-tile--hero')),
+   'el tablero abre con el cumplimiento arriba y los cuatro gráficos');
+await page.locator('#indicadores .ind-hit').first().hover();
+ok(!(await page.isHidden('#ind-tip')) && /:/.test(await page.textContent('#ind-tip')), 'pasar por un día muestra su valor', await page.textContent('#ind-tip'));
+await page.locator('#indicadores .ind-tabla summary').first().click();
+ok(await page.locator('#indicadores .ind-tabla[open] tbody tr').count() > 0, 'y cada gráfico tiene su tabla');
+await page.click('#ind-filtro button[data-dias="7"]');
+await page.waitForFunction(() => document.querySelectorAll('#indicadores .ind-tabla tbody')[0]?.children.length === 7, null, { timeout: 8000 });
+ok(true, 'el filtro de 7 días rige todo lo de abajo');
+await page.screenshot({ path: path.join(SALIDA, 'oficina-indicadores-1280.png'), fullPage: true });
 await ctxAdm.close();
 
 titulo('7. En un teléfono');

@@ -119,6 +119,9 @@ return [
     'POST /campana'              => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
     'POST /campana/cancelar'     => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Dashboards de trazabilidad (F3.9) ---
+    'GET /indicadores'           => ['handler' => 'indicadores', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no
