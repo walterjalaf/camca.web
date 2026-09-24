@@ -28,7 +28,12 @@ if (str_ends_with($ruta, '/auth/clave/cambiar')) {
     $v->fin();
     Http::ok(Usuarios::cambiarMiClave($yo, $actual, $nueva));
 }
-if (str_ends_with($ruta, '/usuario')) Http::creado(Usuarios::alta($datos, $yo));
+$miClave = is_string($datos['mi_clave'] ?? null) ? $datos['mi_clave'] : null;
+unset($datos['mi_clave']);
+if (str_ends_with($ruta, '/usuario')) {
+    if (($datos['rol'] ?? null) === 'admin') Usuarios::confirmarClave($yo, $miClave);
+    Http::creado(Usuarios::alta($datos, $yo));
+}
 if (str_ends_with($ruta, '/dispositivo/revocar')) {
     $id = (int) $v->entero('dispositivo_id', 1, PHP_INT_MAX);
     $v->fin();
@@ -36,8 +41,18 @@ if (str_ends_with($ruta, '/dispositivo/revocar')) {
 }
 $id = (int) $v->entero('usuario_id', 1, PHP_INT_MAX);
 $v->fin();
-if (str_ends_with($ruta, '/usuario/clave')) Http::ok(Usuarios::nuevaClave($id, $yo));
-if (str_ends_with($ruta, '/usuario/baja')) Http::ok(Usuarios::baja($id, $yo));
-if (str_ends_with($ruta, '/usuario/reactivar')) Http::ok(Usuarios::reactivar($id, $yo));
+if (str_ends_with($ruta, '/usuario/clave')) {
+    Usuarios::confirmarClave($yo, $miClave);
+    Http::ok(Usuarios::nuevaClave($id, $yo));
+}
+if (str_ends_with($ruta, '/usuario/baja')) {
+    // Darse de baja a sí mismo se rechaza antes (BAJA_PROPIA), sin pedir nada.
+    if ($id !== $yo && Usuarios::rolDe($id) === 'admin') Usuarios::confirmarClave($yo, $miClave);
+    Http::ok(Usuarios::baja($id, $yo));
+}
+if (str_ends_with($ruta, '/usuario/reactivar')) {
+    if (Usuarios::rolDe($id) === 'admin') Usuarios::confirmarClave($yo, $miClave);
+    Http::ok(Usuarios::reactivar($id, $yo));
+}
 
 throw new ErrorNoEncontrado('Ruta no encontrada.');

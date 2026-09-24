@@ -89,7 +89,17 @@ $r = $http('GET', '/api/v1/instalar');
 $ok($r['estado'] === 200 && ($r['json']['datos']['instalado'] ?? true) === false, 'el instalador dice qué tiene el servidor');
 $ok(($r['json']['datos']['destino_escribible'] ?? false) === true && ($r['json']['datos']['php_ok'] ?? false) === true
     && ($r['json']['datos']['extensiones']['pdo_mysql'] ?? false) === true, 'PHP, pdo_mysql y la carpeta privada, en condiciones');
-$ok(!is_file($priv . '/config.php') && glob($priv . '/.prueba-*') === [], 'mirar no escribe nada');
+$ok(!is_file($priv . '/config.php') && glob($priv . '/*') === [], 'mirar no escribe nada');
+$ok(!isset($r['json']['datos']['destino']), 'y sin el token no muestra la ruta del servidor');
+// Revisión de la Fase 4: una instalación hecha a mano en OTRO de los lugares
+// donde la plataforma busca camca_priv también apaga el instalador.
+$otra = $dist . '/api/camca_priv';
+@mkdir($otra, 0700, true);
+file_put_contents($otra . '/INSTALADO', '{}');
+$ok($http('GET', '/api/v1/instalar')['estado'] === 404 && $http('POST', '/api/v1/instalar', $datos ?? ['token' => $token])['estado'] === 404,
+    'con una instalación en otro nivel de camca_priv, el instalador contesta 404');
+unlink($otra . '/INSTALADO');
+rmdir($otra);
 
 // ===========================================================================
 $titulo('2. Lo que no tiene que poder pasar');
@@ -131,7 +141,7 @@ $salud = $http('GET', '/api/v1/health', null, ['X-Camca-Health: ' . ($d['health_
 // Lo único que puede decir que está mal es el disco de ESTA máquina (el control
 // de «disco por encima del 85 %» es del servidor, no de la instalación).
 $problemas = array_filter($salud['json']['datos']['problemas'] ?? [], static fn($p) => !str_starts_with($p, 'disco'));
-$ok(($salud['json']['datos']['schema_version'] ?? 0) === 29 && $problemas === [] && ($salud['json']['datos']['migraciones_en_curso'] ?? 1) === 0,
+$ok(($salud['json']['datos']['schema_version'] ?? 0) === max(array_map(static fn($f) => (int) substr($f, 0, 4), array_keys($manifiesto))) && $problemas === [] && ($salud['json']['datos']['migraciones_en_curso'] ?? 1) === 0,
     'la salud del servidor da bien con su token: esquema completo, nada a medias', substr($salud['cuerpo'], 0, 160));
 $login = $http('POST', '/api/v1/auth/clave', ['email' => 'direccion@camca.test', 'clave' => 'una clave larga del admin']);
 $tok = (string) ($login['json']['datos']['token'] ?? '');

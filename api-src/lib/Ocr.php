@@ -52,6 +52,11 @@ Devolvé lo que está ESCRITO en el papel, no lo que te parece razonable:
 Si un campo no está, está tachado o no se puede leer con seguridad, poné null y agregalo a «dudosos». Si lo leíste pero no estás seguro de una letra o un número, poné tu mejor lectura y agregalo a «dudosos». Nunca completes un dato que no está en el papel.
 TXT;
 
+    /** Tope de gasto en la API por día, en dólares (revisión de la Fase 4). */
+    public const TOPE_DIARIO_USD = 5.0;
+    /** Una foto «procesando» desde hace más que esto se da por trabada y se puede reintentar. */
+    public const TRABADA_MIN = 10;
+
     public static function hoy(): string { return gmdate('Y-m-d', time() - 3 * 3600); }
     public static function modelo(): string { return (string) Config::get('ocr.modelo', 'claude-opus-5'); }
     public static function configurado(): bool { return self::clave() !== ''; }
@@ -104,7 +109,9 @@ TXT;
         $modelo = self::modelo();
         $cuerpo = [
             'model' => $modelo,
-            'max_tokens' => 16000,
+            // Diez campos de JSON y el razonamiento adaptativo entran holgados;
+            // el tope acota lo que puede costar una sola foto (unos 0,10 USD).
+            'max_tokens' => 4000,
             'system' => self::SISTEMA,
             'output_config' => ['format' => ['type' => 'json_schema', 'schema' => self::esquema()]],
             'messages' => [[
@@ -129,12 +136,15 @@ TXT;
 
         $inicio = microtime(true);
         $resp = null;
-        for ($intento = 0; $intento < 3; $intento++) {
+        // Dos intentos de 70 s como mucho: la pantalla espera 180 s. Con más,
+        // el navegador se cansaba antes, la persona volvía a subir la foto y
+        // se pagaba dos veces.
+        for ($intento = 0; $intento < 2; $intento++) {
             if ($intento > 0) usleep((int) (1000000 * 2 ** $intento * (0.5 + mt_rand() / mt_getrandmax())));
             $ch = curl_init((string) Config::get('ocr.url', self::URL_API));
             curl_setopt_array($ch, [
                 CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_HTTPHEADER => $cabeceras,
-                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 120, CURLOPT_CONNECTTIMEOUT => 10,
+                CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 70, CURLOPT_CONNECTTIMEOUT => 10,
                 CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_USERAGENT => 'CAMCA-Plataforma/1.0',
             ]);
             $texto = curl_exec($ch);
@@ -188,6 +198,10 @@ TXT;
         foreach (self::FIRMAS as $firma => $t) if (str_starts_with($bytes, $firma)) { $tipo = $t; break; }
         if ($tipo === null) throw new ErrorValidacion(['archivo' => 'Tiene que ser una foto JPG o PNG.']);
         $sha = hash('sha256', $bytes);
+        // La misma foto otra vez no se vuelve a leer (ni a pagar): se devuelve
+        // la que ya estaba, salvo que se haya descartado.
+        $previa = Db::col("SELECT id FROM ocr_remito WHERE archivo_sha256 = :s AND estado <> 'descartado' ORDER BY id DESC LIMIT 1", [':s' => $sha]);
+        if ($previa !== null && $previa !== false) return self::detalle((int) $previa) + ['repetida' => true];
         $ruta = self::rutaImagen($sha, $tipo[1]);
         if (!is_file($ruta)) {
             @mkdir(dirname($ruta), 0750, true);
@@ -217,31 +231,46 @@ TXT;
     {
         $r = Db::una('SELECT id, estado, archivo_sha256, archivo_mime FROM ocr_remito WHERE id = :i', [':i' => $id]);
         if ($r === null) throw new ErrorNoEncontrado('No existe esa foto.');
-        if (!in_array($r['estado'], ['pendiente', 'error'], true)) {
-            throw new ErrorConflicto('Esa foto ya tiene borrador o está cerrada.', 'OCR_YA_PROCESADO');
+        // Se RESERVA en un solo UPDATE antes de llamar a la API: de dos
+        // reprocesos a la vez, uno solo llama (y paga). La reserva de un
+        // proceso que murió vence a los TRABADA_MIN minutos.
+        $reservada = Db::q("UPDATE ocr_remito SET estado = 'procesando', procesando_desde = UTC_TIMESTAMP(), intentos = intentos + 1
+                             WHERE id = :i AND (estado IN ('pendiente','error')
+                                   OR (estado = 'procesando' AND procesando_desde < UTC_TIMESTAMP() - INTERVAL " . self::TRABADA_MIN . " MINUTE))",
+                           [':i' => $id])->rowCount() === 1;
+        if (!$reservada) {
+            throw new ErrorConflicto($r['estado'] === 'procesando' ? 'Esa foto ya se está leyendo.' : 'Esa foto ya tiene borrador o está cerrada.', 'OCR_YA_PROCESADO');
         }
-        Db::q('UPDATE ocr_remito SET intentos = intentos + 1 WHERE id = :i', [':i' => $id]);
         $bytes = (string) file_get_contents(self::rutaImagen($r['archivo_sha256'], $r['archivo_mime'] === 'image/png' ? 'png' : 'jpg'));
         try {
+            $gastado = (int) Db::col('SELECT COALESCE(SUM(costo_usd_micros), 0) FROM ocr_remito WHERE subido_utc > UTC_TIMESTAMP() - INTERVAL 1 DAY');
+            $tope = (float) Config::get('ocr.tope_diario_usd', self::TOPE_DIARIO_USD);
+            if ($gastado >= $tope * 1e6) {
+                throw new RuntimeException('Se llegó al tope de gasto del día (' . $tope . ' USD) para leer fotos: transcribila a mano o esperá a mañana.');
+            }
             $x = self::extraer($bytes, $r['archivo_mime']);
             // Sólo si nadie la cerró mientras tanto: la validación manual de
             // una persona gana siempre sobre un borrador que llega tarde.
-            Db::q("UPDATE ocr_remito SET estado = 'borrador', modelo = :m, tokens_entrada = :ti, tokens_salida = :to, costo_usd_micros = :c,
+            $escrito = Db::q("UPDATE ocr_remito SET estado = 'borrador', modelo = :m, tokens_entrada = :ti, tokens_salida = :to, costo_usd_micros = :c,
                           duracion_ms = :d, extraido_json = :j, error_texto = NULL
-                    WHERE id = :i AND estado IN ('pendiente','error')",
+                    WHERE id = :i AND estado = 'procesando'",
                   [':m' => $x['modelo'], ':ti' => $x['tokens_entrada'], ':to' => $x['tokens_salida'], ':c' => $x['costo_usd_micros'],
                    ':d' => $x['duracion_ms'], ':j' => json_encode(['campos' => $x['campos'], 'dudosos' => $x['dudosos']], JSON_UNESCAPED_UNICODE),
-                   ':i' => $id]);
-            Hash::auditar('ocr_remito', $id, 'borrador', ['modelo' => $x['modelo'], 'costo_usd_micros' => $x['costo_usd_micros'],
-                                                          'dudosos' => $x['dudosos']]);
+                   ':i' => $id])->rowCount() === 1;
+            // Sólo si el borrador quedó: si una persona la validó a mano
+            // mientras el modelo leía, gana la persona y no hay borrador que auditar.
+            if ($escrito) {
+                Hash::auditar('ocr_remito', $id, 'borrador', ['modelo' => $x['modelo'], 'costo_usd_micros' => $x['costo_usd_micros'],
+                                                              'dudosos' => $x['dudosos']]);
+            }
         } catch (ErrorOcr $e) {
             Db::q("UPDATE ocr_remito SET estado = 'error', error_texto = :e, modelo = :m, tokens_entrada = :ti, tokens_salida = :to,
-                          costo_usd_micros = :c, duracion_ms = :d WHERE id = :i AND estado IN ('pendiente','error')",
+                          costo_usd_micros = :c, duracion_ms = :d WHERE id = :i AND estado = 'procesando'",
                   [':e' => mb_substr($e->getMessage(), 0, 500), ':m' => $e->uso['modelo'], ':ti' => $e->uso['tokens_entrada'],
                    ':to' => $e->uso['tokens_salida'], ':c' => $e->uso['costo_usd_micros'], ':d' => $e->uso['duracion_ms'], ':i' => $id]);
             Hash::auditar('ocr_remito', $id, 'error', ['motivo' => $e->getMessage()]);
         } catch (RuntimeException $e) {
-            Db::q("UPDATE ocr_remito SET estado = 'error', error_texto = :e WHERE id = :i AND estado IN ('pendiente','error')",
+            Db::q("UPDATE ocr_remito SET estado = 'error', error_texto = :e WHERE id = :i AND estado = 'procesando'",
                   [':e' => mb_substr($e->getMessage(), 0, 500), ':i' => $id]);
             Log::aviso('ocr_error', ['id' => $id, 'motivo' => mb_substr($e->getMessage(), 0, 200)]);
             Hash::auditar('ocr_remito', $id, 'error', ['motivo' => mb_substr($e->getMessage(), 0, 200)]);
@@ -275,12 +304,19 @@ TXT;
         return Db::txReintentable(static function () use ($id, $valores, $usuarioId): array {
             $r = Db::una('SELECT * FROM ocr_remito WHERE id = :i FOR UPDATE', [':i' => $id]);
             if ($r === null) throw new ErrorNoEncontrado('No existe esa foto.');
-            if (!in_array($r['estado'], ['borrador', 'error'], true)) {
-                throw new ErrorConflicto('Sólo se valida un borrador (o una foto que el modelo no pudo leer).', 'OCR_NO_VALIDABLE');
+            // Una persona puede transcribir a mano también mientras el modelo
+            // lee o si nunca terminó de leer: gana siempre la persona.
+            if (!in_array($r['estado'], ['borrador', 'error', 'pendiente', 'procesando'], true)) {
+                throw new ErrorConflicto('Esa foto ya está ' . $r['estado'] . '.', 'OCR_NO_VALIDABLE');
             }
-            if ($valores['numero'] !== null && Db::col('SELECT id FROM remito_papel WHERE numero_papel = :n AND fecha = :f',
-                                                       [':n' => $valores['numero'], ':f' => $valores['fecha']]) !== null) {
-                throw new ErrorConflicto('El remito ' . $valores['numero'] . ' del ' . $valores['fecha'] . ' ya está cargado.', 'REMITO_YA_CARGADO');
+            // El número se compara normalizado («0001-00004512» = «1-4512»), y
+            // lo sostiene una clave única de la base (0030) aun con dos
+            // validaciones a la vez.
+            $numeroNorm = self::normalizar('numero', $valores['numero']);
+            $yaCargado = static fn() => new ErrorConflicto('El remito ' . $valores['numero'] . ' del ' . $valores['fecha'] . ' ya está cargado.', 'REMITO_YA_CARGADO');
+            if ($numeroNorm !== null && Db::col('SELECT id FROM remito_papel WHERE numero_norm = :n AND fecha = :f',
+                                                [':n' => $numeroNorm, ':f' => $valores['fecha']]) !== null) {
+                throw $yaCargado();
             }
             $extraido = json_decode((string) ($r['extraido_json'] ?? ''), true)['campos'] ?? null;
             $corregidos = $extraido === null ? self::CAMPOS
@@ -289,12 +325,17 @@ TXT;
             // maestro (siguiendo las fusiones de F3.1). Si no, queda el texto.
             $cli = Db::una('SELECT id, fusionado_en FROM cliente WHERE LOWER(nombre) = LOWER(:n)', [':n' => $valores['cliente']]);
             $cliId = $cli === null ? null : (int) ($cli['fusionado_en'] ?? $cli['id']);
-            Db::q('INSERT INTO remito_papel (ocr_id, numero_papel, fecha, cliente, cliente_id, sitio, servicio, cantidad, receptor, firmado,
-                                             observaciones, validado_por, creado_utc)
-                   VALUES (:o, :n, :f, :c, :ci, :s, :sv, :q, :r, :fi, :ob, :u, UTC_TIMESTAMP())',
-                  [':o' => $id, ':n' => $valores['numero'], ':f' => $valores['fecha'], ':c' => $valores['cliente'], ':ci' => $cliId,
-                   ':s' => $valores['sitio'], ':sv' => $valores['servicio'], ':q' => $valores['cantidad'], ':r' => $valores['receptor'],
-                   ':fi' => $valores['firmado'] ? 1 : 0, ':ob' => $valores['observaciones'], ':u' => $usuarioId]);
+            try {
+                Db::q('INSERT INTO remito_papel (ocr_id, numero_papel, numero_norm, fecha, cliente, cliente_id, sitio, servicio, cantidad, receptor, firmado,
+                                                 observaciones, validado_por, creado_utc)
+                       VALUES (:o, :n, :nn, :f, :c, :ci, :s, :sv, :q, :r, :fi, :ob, :u, UTC_TIMESTAMP())',
+                      [':o' => $id, ':n' => $valores['numero'], ':nn' => $numeroNorm, ':f' => $valores['fecha'], ':c' => $valores['cliente'],
+                       ':ci' => $cliId, ':s' => $valores['sitio'], ':sv' => $valores['servicio'], ':q' => $valores['cantidad'],
+                       ':r' => $valores['receptor'], ':fi' => $valores['firmado'] ? 1 : 0, ':ob' => $valores['observaciones'], ':u' => $usuarioId]);
+            } catch (PDOException $e) {
+                if (Db::esDuplicado($e)) throw $yaCargado();
+                throw $e;
+            }
             $registro = Db::insertarId();
             Db::q("UPDATE ocr_remito SET estado = 'validado', validado_por = :u, validado_utc = UTC_TIMESTAMP(), corregidos_json = :c WHERE id = :i",
                   [':u' => $usuarioId, ':c' => json_encode($corregidos), ':i' => $id]);

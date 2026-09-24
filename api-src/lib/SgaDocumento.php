@@ -122,6 +122,12 @@ final class SgaDocumento
         // Sólo PDF: es lo que se imprime y se distribuye igual en todos lados,
         // y lo que nadie edita sin querer al abrirlo.
         if (!str_starts_with($bytes, '%PDF-')) throw new ErrorValidacion(['archivo' => 'Tiene que ser un PDF.']);
+        // Antes de escribir nada en disco: que la versión exista y sea un
+        // borrador. Si no, con ids inventados se llenaba la cuota de archivos
+        // huérfanos (revisión de la Fase 4). Se vuelve a mirar bajo lock abajo.
+        $estado = Db::col('SELECT estado FROM sga_version WHERE id = :i', [':i' => $versionId]);
+        if ($estado === null || $estado === false) throw new ErrorNoEncontrado('No existe esa versión.');
+        if ($estado !== 'borrador') throw new ErrorConflicto('Sólo se cambia el archivo de un borrador: lo enviado a revisión ya no se toca.', 'VERSION_CERRADA');
         $sha = hash('sha256', $bytes);
         $nombre = trim(preg_replace('/[^\p{L}\p{N} ._()\-]/u', '', $nombre) ?? '');
         if ($nombre === '' || !str_ends_with(mb_strtolower($nombre), '.pdf')) $nombre = ($nombre !== '' ? $nombre : 'documento') . '.pdf';
@@ -145,8 +151,8 @@ final class SgaDocumento
             if ($v['estado'] !== 'borrador') {
                 throw new ErrorConflicto('Sólo se cambia el archivo de un borrador: lo enviado a revisión ya no se toca.', 'VERSION_CERRADA');
             }
-            Db::q('UPDATE sga_version SET archivo_sha256 = :s, archivo_bytes = :b, archivo_nombre = :n WHERE id = :i',
-                  [':s' => $sha, ':b' => strlen($bytes), ':n' => $nombre, ':i' => $versionId]);
+            Db::q('UPDATE sga_version SET archivo_sha256 = :s, archivo_bytes = :b, archivo_nombre = :n, archivo_por = :u WHERE id = :i',
+                  [':s' => $sha, ':b' => strlen($bytes), ':n' => $nombre, ':u' => $usuarioId, ':i' => $versionId]);
             Hash::auditar('sga_version', $versionId, 'archivo', ['sha256' => $sha, 'bytes' => strlen($bytes), 'nombre' => $nombre, 'por' => $usuarioId]);
             return ['version_id' => $versionId, 'sha256' => $sha, 'bytes' => strlen($bytes)];
         });
@@ -162,8 +168,8 @@ final class SgaDocumento
             $v = self::versionBloqueada($versionId);
             self::exigirEstado($v, 'borrador', 'enviar a revisión');
             if ($v['archivo_sha256'] === null) throw new ErrorConflicto('Falta el archivo: no se revisa un documento que no se puede leer.', 'SIN_ARCHIVO');
-            Db::q("UPDATE sga_version SET estado = 'en_revision', enviado_utc = UTC_TIMESTAMP(), devuelta_motivo = NULL WHERE id = :i",
-                  [':i' => $versionId]);
+            Db::q("UPDATE sga_version SET estado = 'en_revision', enviado_utc = UTC_TIMESTAMP(), enviado_por = :u, devuelta_motivo = NULL WHERE id = :i",
+                  [':u' => $usuarioId, ':i' => $versionId]);
             Hash::auditar('sga_version', $versionId, 'enviada', ['por' => $usuarioId]);
             return self::version($versionId);
         });
@@ -201,12 +207,22 @@ final class SgaDocumento
     public static function aprobar(int $versionId, ?int $usuarioId): array
     {
         return Db::txReintentable(static function () use ($versionId, $usuarioId): array {
+            // Primero el documento y después la versión, el mismo orden que
+            // retirar(): al revés, aprobar y retirar a la vez se trababan
+            // (revisión de la Fase 4). El documento de una versión no cambia:
+            // se puede leer sin bloquear.
+            $docId = Db::col('SELECT documento_id FROM sga_version WHERE id = :i', [':i' => $versionId]);
+            if ($docId === null || $docId === false) throw new ErrorNoEncontrado('No existe esa versión.');
+            $doc = Db::una('SELECT id, codigo, revision_meses, activo FROM sga_documento WHERE id = :d FOR UPDATE', [':d' => $docId]);
             $v = self::versionBloqueada($versionId);
             self::exigirEstado($v, 'en_revision', 'aprobar');
-            if ($usuarioId !== null && (int) $v['elaborado_por'] === $usuarioId && !Config::get('sga.permitir_autoaprobacion', false)) {
-                throw new ErrorConflicto('La aprueba otra persona, no quien la elaboró (S16).', 'AUTOAPROBACION');
+            // S16: otra persona que la que la elaboró, subió el PDF o la envió.
+            // Con sólo «elaboró», alguien subía su propio archivo a una versión
+            // que había abierto otro y la aprobaba él mismo.
+            $intervinieron = array_map('intval', array_filter([$v['elaborado_por'], $v['archivo_por'], $v['enviado_por']], static fn($x) => $x !== null));
+            if ($usuarioId !== null && in_array($usuarioId, $intervinieron, true) && !Config::get('sga.permitir_autoaprobacion', false)) {
+                throw new ErrorConflicto('La aprueba otra persona, no quien la elaboró, subió o envió (S16).', 'AUTOAPROBACION');
             }
-            $doc = Db::una('SELECT id, codigo, revision_meses, activo FROM sga_documento WHERE id = :d FOR UPDATE', [':d' => $v['documento_id']]);
             if ((int) $doc['activo'] !== 1) throw new ErrorConflicto('El documento está retirado.', 'DOCUMENTO_RETIRADO');
             $hoy = self::hoy();
             $revisar = self::sumarMeses($hoy, (int) $doc['revision_meses']);
@@ -329,6 +345,11 @@ final class SgaDocumento
                               WHERE d.version_id = :v AND d.usuario_id = :u FOR UPDATE',
                             [':v' => $versionId, ':u' => $usuarioObjetivo]);
             if ($fila === null) throw new ErrorNoEncontrado('Esa versión no está distribuida a esa persona.');
+            // De una versión que ya no rige no se toma conocimiento (una
+            // pantalla vieja registraba la entrega de una obsoleta).
+            if ($fila['estado'] !== 'vigente' && $fila['leida_utc'] === null) {
+                throw new ErrorConflicto('Esa versión ya no está vigente: se toma conocimiento de la que rige.', 'VERSION_NO_VIGENTE');
+            }
             if ($fila['leida_utc'] !== null) return ['version_id' => $versionId, 'usuario_id' => $usuarioObjetivo, 'leida_utc' => $fila['leida_utc']];
             Db::q('UPDATE sga_distribucion SET leida_utc = UTC_TIMESTAMP(), registrada_por = :r WHERE version_id = :v AND usuario_id = :u',
                   [':r' => $registradaPor !== $usuarioObjetivo ? $registradaPor : null, ':v' => $versionId, ':u' => $usuarioObjetivo]);

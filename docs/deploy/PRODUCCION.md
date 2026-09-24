@@ -57,6 +57,14 @@ Si dice que no puede escribir la carpeta privada (`open_basedir`), crear
 `camca_priv` al lado de `public_html` con el administrador de archivos de
 hPanel y volver a intentar.
 
+Si la instalación se corta a mitad de camino, no queda nada a medias: la
+configuración se escribe al final. Se puede reintentar (las migraciones ya
+aplicadas no se repiten). El único caso raro: si se cortó justo después de
+escribir `config.php`, la pantalla dice «ya está instalada» pero no hay
+administrador; se borra `camca_priv/config.php` y se vuelve a instalar.
+El instalador se apaga en cuanto **cualquier** `camca_priv` que la
+plataforma pueda usar tiene configuración, también una hecha a mano.
+
 ### 4. Crons
 
 hPanel → Avanzado → **Trabajos cron**: una entrada por línea de las que dio el

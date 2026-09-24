@@ -15,6 +15,9 @@ auditoría con el nombre de quien lo hizo.
   contraseña se genera y **se muestra una sola vez**; pasala por un canal
   seguro).
 - **Nueva contraseña**: para quien la perdió. Corta sus sesiones abiertas.
+- Para **regenerar una contraseña** y para **dar de alta, de baja o reactivar a
+  alguien de administración**, la pantalla te pide **tu** contraseña: con una
+  sesión robada no alcanza para dejar afuera a los demás administradores.
 - **Dar de baja**: corta sesiones, teléfonos y códigos sin usar. Nadie se da
   de baja a sí mismo y siempre queda al menos un administrador.
 

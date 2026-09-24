@@ -35,6 +35,7 @@ try {
     Cli::fallar($e->getMessage());
 }
 
+if ($hechas === null) exit(0);   // sin carpeta de migraciones: sin latido, como antes
 if ($hechas === []) {
     Cli::latir('migrar', 'sin pendientes');
     exit(0);   // Sin dump, sin lock de MySQL, sin ruido: 720 corridas al dia.

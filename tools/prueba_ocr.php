@@ -136,7 +136,7 @@ $ok(json_decode((string) Db::col('SELECT corregidos_json FROM ocr_remito WHERE i
 $antes = substr_count((string) @file_get_contents($mockDir . '/pedidos.log'), "\n");
 $r = $subir("\xFF\xD8\xFF\xE0" . 'CAIDA' . str_repeat('y', 64));
 $despues = substr_count((string) @file_get_contents($mockDir . '/pedidos.log'), "\n");
-$ok(($r['json']['datos']['estado'] ?? '') === 'borrador' && $despues - $antes === 3, 'la API sobrecargada (529) dos veces: se reintenta y a la tercera sale', ($despues - $antes) . ' pedidos');
+$ok(($r['json']['datos']['estado'] ?? '') === 'borrador' && $despues - $antes === 2, 'la API sobrecargada (529): se reintenta una vez y sale', ($despues - $antes) . ' pedidos');
 file_put_contents($mockDir . '/clave.txt', 'otra-clave');
 $r = $subir($foto(5));
 $idMala = (int) ($r['json']['datos']['id'] ?? 0);
@@ -148,6 +148,39 @@ $ok($codigo($post('remito/' . $idMala . '/reprocesar', [])) === 'OCR_YA_PROCESAD
 $ok($subir('no soy una foto')['estado'] === 422 && $subir("\xFF\xD8\xFF" . str_repeat('z', Ocr::MAX_BYTES + 10))['estado'] === 422,
     'algo que no es JPG/PNG, o de más de 5 MB: 422 sin gastar un pedido');
 $ok($post('remito/' . $idMala . '/descartar', ['motivo' => 'Foto repetida'])['estado'] === 200, 'una foto se puede descartar con motivo');
+
+// ===========================================================================
+$titulo('4b. Lo que cuesta plata no se paga dos veces (revisión de la Fase 4)');
+$pedidos = static fn() => substr_count((string) @file_get_contents($mockDir . '/pedidos.log'), "\n");
+$antes = $pedidos();
+$r = $subir($foto(3));
+$ok(($r['json']['datos']['repetida'] ?? false) === true && (int) ($r['json']['datos']['id'] ?? 0) === $id3 && $pedidos() === $antes,
+    'la misma foto otra vez devuelve la que había, sin volver a llamar a la API');
+$r = $subir("\xFF\xD8\xFF\xE0" . 'RECHAZO' . 'segunda');
+$idRes = (int) ($r['json']['datos']['id'] ?? 0);
+Db::q("UPDATE ocr_remito SET estado = 'procesando', procesando_desde = UTC_TIMESTAMP() WHERE id = :i", [':i' => $idRes]);
+$antes = $pedidos();
+$ok($codigo($post('remito/' . $idRes . '/reprocesar', [])) === 'OCR_YA_PROCESADO' && $pedidos() === $antes,
+    'una foto que se está leyendo no se manda de nuevo: la reserva es de un solo UPDATE');
+Db::q("UPDATE ocr_remito SET procesando_desde = UTC_TIMESTAMP() - INTERVAL 20 MINUTE WHERE id = :i", [':i' => $idRes]);
+$r = $post('remito/' . $idRes . '/reprocesar', []);
+$ok(($r['json']['datos']['intentos'] ?? 0) === 2 && $pedidos() === $antes + 1, 'una reserva de hace 20 minutos (el proceso murió) vence y se puede volver a leer');
+$idPend = (int) ($subir("\xFF\xD8\xFF\xE0" . 'RECHAZO' . 'tercera')['json']['datos']['id'] ?? 0);
+Db::q("UPDATE ocr_remito SET estado = 'procesando', procesando_desde = UTC_TIMESTAMP() WHERE id = :i", [':i' => $idPend]);
+$ok($post('remito/' . $idPend . '/validar', ['fecha' => '2026-08-02', 'cliente' => 'Adaro Claudio', 'servicio' => 'limpieza', 'cantidad' => 1,
+                                              'firmado' => false])['estado'] === 200,
+    'mientras el modelo lee, la persona la puede transcribir a mano: gana la persona');
+$r = $subir($foto(2));
+$e1 = $etiqueta(1);
+$ok($codigo($post('remito/' . $r['json']['datos']['id'] . '/validar', ['numero' => '1-' . ltrim(substr($e1['numero'], 5), '0')] + array_intersect_key($e1, array_flip(Ocr::CAMPOS)))) === 'REMITO_YA_CARGADO',
+    'el mismo remito escrito «1-4500» en vez de «0001-00004500»: ya está cargado');
+$cfgOcr = ['anthropic_api_key' => CLAVE, 'url' => $url];
+Prueba::escribirConfig(['ocr' => $cfgOcr + ['tope_diario_usd' => 0.00001]]);
+$antes = $pedidos();
+$r = $subir($foto(9));
+$ok(($r['json']['datos']['estado'] ?? '') === 'error' && str_contains((string) ($r['json']['datos']['error'] ?? ''), 'tope') && $pedidos() === $antes,
+    'con el tope de gasto del día alcanzado no se llama a la API: la foto queda para transcribir a mano', (string) ($r['json']['datos']['error'] ?? ''));
+Prueba::escribirConfig(['ocr' => $cfgOcr]);
 
 // ===========================================================================
 $titulo('5. La clave no sale del servidor');

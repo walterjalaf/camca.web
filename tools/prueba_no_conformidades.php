@@ -122,6 +122,15 @@ $n2 = (int) ($post('nc', ['origen' => 'reclamo', 'titulo' => 'Baño sin papel en
 $n3 = (int) ($post('nc', ['origen' => 'auditoria', 'titulo' => 'Registro sin firma', 'descripcion' => 'El registro de capacitación no tiene firma del instructor.'])['json']['datos']['id'] ?? 0);
 $ok($post('nc/' . $n2 . '/anular', ['motivo' => 'Duplicada de otra'], $A['token'])['estado'] === 200 && $estado($n2) === 'anulada', 'la dirección anula una duplicada');
 $ok(Db::col('SELECT numero FROM sga_nc WHERE id = :i', [':i' => $n3]) === 'SGA-NC-000003', 'la numeración sigue: la anulada conserva su número');
+// Revisión de la Fase 4: una NC anulada con una acción pendiente la dejaba
+// viva (y vencida) para siempre, y aceptaba evidencia nueva.
+$accN3 = (int) ($post('nc/' . $n3 . '/accion', ['tipo' => 'correccion', 'descripcion' => 'Firmar el registro', 'vence' => $en(-2)])['json']['datos']['id'] ?? 0);
+$post('nc/' . $n3 . '/anular', ['motivo' => 'Era de otro proceso'], $A['token']);
+$acc = Db::una('SELECT estado, descartada_motivo FROM sga_nc_accion WHERE id = :i', [':i' => $accN3]);
+$ok($acc['estado'] === 'descartada' && str_contains((string) $acc['descartada_motivo'], 'NC anulada'), 'anular una NC descarta sus acciones pendientes, con el motivo');
+$ok(!array_filter($get('nc')['json']['datos']['no_conformidades'] ?? [], static fn($x) => $x['acciones_vencidas'] > 0 && $x['estado'] === 'anulada'),
+    'y una anulada no suma «acciones vencidas»');
+$ok($codigo($subir($accN3, $foto, $S['token'])) === 'ACCION_CERRADA', 'ni acepta evidencia nueva');
 $serie = array_values(array_filter(Numerador::auditar(), static fn($s) => $s['tipo'] === 'SGA'))[0] ?? [];
 $ok(($serie['emitidos'] ?? 0) === 3 && ($serie['huecos'] ?? ['x']) === [] && ($serie['repetidos'] ?? 1) === 0 && ($serie['contador_coherente'] ?? false),
     'el auditor de numeración ve la serie SGA-NC sin huecos ni repetidos', json_encode($serie));

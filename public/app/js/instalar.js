@@ -35,7 +35,7 @@ async function estado() {
   $('ins-estado').innerHTML = '<p class="app-titulo">Puesta en marcha de la plataforma</p>' +
     '<p class="app-nota">Se hace una sola vez. Va a escribir la configuración fuera del sitio, crear las tablas y el primer administrador.</p>' +
     '<ul class="ins-requisitos"><li>' + sello(d.php_ok, 'bien', 'hace falta 8.1 o más') + ' PHP ' + esc(d.php) + '</li>' + ext +
-    '<li>' + sello(d.destino_escribible, 'se puede escribir', 'no se puede escribir') + ' configuración en <code>' + esc(d.destino) + '</code></li></ul>';
+    '<li>' + sello(d.destino_escribible, 'se puede escribir', 'no se puede escribir') + ' la carpeta privada de la configuración, fuera del sitio</li></ul>';
   $('ins-formulario').hidden = false;
 }
 

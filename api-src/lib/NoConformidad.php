@@ -103,6 +103,13 @@ final class NoConformidad
         $mime = null;
         foreach (self::FIRMAS as $firma => $m) if (str_starts_with($bytes, $firma)) { $mime = $m; break; }
         if ($mime === null) throw new ErrorValidacion(['archivo' => 'Tiene que ser un PDF o una foto (JPG o PNG).']);
+        // Antes de escribir en disco: que la acción exista, esté pendiente y su
+        // NC siga viva (se vuelve a mirar bajo lock abajo).
+        $previa = Db::una('SELECT a.estado, n.estado AS nc FROM sga_nc_accion a JOIN sga_nc n ON n.id = a.nc_id WHERE a.id = :i', [':i' => $accionId]);
+        if ($previa === null) throw new ErrorNoEncontrado('No existe esa acción.');
+        if ($previa['estado'] !== 'pendiente' || !in_array($previa['nc'], ['abierta', 'en_tratamiento'], true)) {
+            throw new ErrorConflicto('Esa acción ya no admite evidencia nueva.', 'ACCION_CERRADA');
+        }
         $sha = hash('sha256', $bytes);
         $nombre = mb_substr(trim(preg_replace('/[^\p{L}\p{N} ._()\-]/u', '', $nombre) ?? '') ?: 'evidencia', -160);
         $ruta = self::rutaEvidencia($sha);
@@ -115,7 +122,8 @@ final class NoConformidad
             }
         }
         return Db::txReintentable(static function () use ($accionId, $sha, $nombre, $mime, $bytes, $usuarioId): array {
-            $a = self::accionBloqueada($accionId);
+            [$nc, $a] = self::ncYAccion($accionId);
+            self::exigir($nc, ['abierta', 'en_tratamiento'], 'cambiar la evidencia de');
             if ($a['estado'] !== 'pendiente') throw new ErrorConflicto('La acción ya está ' . $a['estado'] . ': su evidencia no se cambia.', 'ACCION_CERRADA');
             Db::q('UPDATE sga_nc_accion SET evidencia_sha256 = :s, evidencia_nombre = :n, evidencia_mime = :m, evidencia_bytes = :b WHERE id = :i',
                   [':s' => $sha, ':n' => $nombre, ':m' => $mime, ':b' => strlen($bytes), ':i' => $accionId]);
@@ -131,8 +139,7 @@ final class NoConformidad
             throw new ErrorValidacion(['evidencia' => 'Contá qué se hizo y dónde se puede comprobar: sin evidencia no hay acción cumplida.']);
         }
         return Db::txReintentable(static function () use ($accionId, $evidencia, $usuarioId): array {
-            $a = self::accionBloqueada($accionId);
-            $nc = self::bloqueada((int) $a['nc_id']);
+            [$nc, $a] = self::ncYAccion($accionId);
             self::exigir($nc, ['abierta', 'en_tratamiento'], 'cumplir acciones de');
             if ($a['estado'] !== 'pendiente') throw new ErrorConflicto('La acción ya está ' . $a['estado'] . '.', 'ACCION_CERRADA');
             Db::q("UPDATE sga_nc_accion SET estado = 'cumplida', evidencia = :e, cumplida_por = :u, cumplida_utc = UTC_TIMESTAMP() WHERE id = :i",
@@ -148,8 +155,7 @@ final class NoConformidad
         $motivo = trim($motivo);
         if (mb_strlen($motivo) < 3) throw new ErrorValidacion(['motivo' => 'El motivo es obligatorio.']);
         return Db::txReintentable(static function () use ($accionId, $motivo, $usuarioId): array {
-            $a = self::accionBloqueada($accionId);
-            $nc = self::bloqueada((int) $a['nc_id']);
+            [$nc, $a] = self::ncYAccion($accionId);
             self::exigir($nc, ['abierta', 'en_tratamiento'], 'descartar acciones de');
             if ($a['estado'] !== 'pendiente') throw new ErrorConflicto('La acción ya está ' . $a['estado'] . '.', 'ACCION_CERRADA');
             Db::q("UPDATE sga_nc_accion SET estado = 'descartada', descartada_motivo = :m WHERE id = :i", [':m' => mb_substr($motivo, 0, 255), ':i' => $accionId]);
@@ -212,6 +218,10 @@ final class NoConformidad
             $nc = self::bloqueada($id);
             self::exigir($nc, ['abierta', 'en_tratamiento', 'en_verificacion'], 'anular');
             Db::q("UPDATE sga_nc SET estado = 'anulada', anulada_motivo = :m WHERE id = :i", [':m' => mb_substr($motivo, 0, 255), ':i' => $id]);
+            // Sus acciones pendientes se descartan con el mismo motivo: si no,
+            // una NC anulada seguía sumando «acciones vencidas» para siempre.
+            Db::q("UPDATE sga_nc_accion SET estado = 'descartada', descartada_motivo = :m WHERE nc_id = :i AND estado = 'pendiente'",
+                  [':m' => mb_substr('NC anulada: ' . $motivo, 0, 255), ':i' => $id]);
             Hash::auditar('sga_nc', $id, 'anulada', ['motivo' => $motivo, 'por' => $usuarioId]);
             return self::detalle($id);
         });
@@ -227,7 +237,8 @@ final class NoConformidad
         $filas = Db::todas(
             "SELECT n.id, n.numero, n.origen, n.origen_ref, n.titulo, n.gravedad, n.detectada_fecha, n.estado, r.nombre AS responsable,
                     (SELECT COUNT(*) FROM sga_nc_accion a WHERE a.nc_id = n.id AND a.estado = 'pendiente') AS pendientes,
-                    (SELECT COUNT(*) FROM sga_nc_accion a WHERE a.nc_id = n.id AND a.estado = 'pendiente' AND a.vence < :h) AS vencidas
+                    (SELECT COUNT(*) FROM sga_nc_accion a WHERE a.nc_id = n.id AND a.estado = 'pendiente' AND a.vence < :h
+                        AND n.estado IN ('abierta','en_tratamiento')) AS vencidas
                FROM sga_nc n LEFT JOIN usuario r ON r.id = n.responsable_id
               ORDER BY FIELD(n.estado, 'abierta', 'en_tratamiento', 'en_verificacion', 'cerrada', 'anulada'), n.numero_seq DESC",
             [':h' => $hoy]
@@ -300,11 +311,21 @@ final class NoConformidad
         return $n;
     }
 
-    private static function accionBloqueada(int $id): array
+    /**
+     * La NC y la acción, bloqueadas en ese orden: el mismo que verificar() y
+     * anular(), que bloquean la NC y después tocan sus acciones. Al revés se
+     * trababan (revisión de la Fase 4). La NC de una acción no cambia: se lee
+     * sin bloquear.
+     *
+     * @return array{0: array, 1: array}
+     */
+    private static function ncYAccion(int $accionId): array
     {
-        $a = Db::una('SELECT * FROM sga_nc_accion WHERE id = :i FOR UPDATE', [':i' => $id]);
-        if ($a === null) throw new ErrorNoEncontrado('No existe esa acción.');
-        return $a;
+        $ncId = Db::col('SELECT nc_id FROM sga_nc_accion WHERE id = :i', [':i' => $accionId]);
+        if ($ncId === null || $ncId === false) throw new ErrorNoEncontrado('No existe esa acción.');
+        $nc = self::bloqueada((int) $ncId);
+        $a = Db::una('SELECT * FROM sga_nc_accion WHERE id = :i FOR UPDATE', [':i' => $accionId]);
+        return [$nc, $a];
     }
 
     private static function exigir(array $nc, array $estados, string $que): void

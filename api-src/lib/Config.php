@@ -13,6 +13,34 @@ final class Config
     private static ?array $datos = null;
     private static ?string $priv = null;
 
+    /**
+     * Los lugares donde puede estar camca_priv/, en el orden en que priv()
+     * los prueba. El instalador los recorre todos: una instalación en
+     * cualquiera de ellos lo apaga.
+     *
+     * @return list<string>
+     */
+    public static function candidatos(): array
+    {
+        $c = [];
+        if ($env = getenv('CAMCA_PRIV')) $c[] = rtrim($env, '/');
+        $dir = __DIR__;
+        for ($i = 0; $i < 7; $i++) {
+            $dir = dirname($dir);
+            $c[] = $dir . '/camca_priv';
+        }
+        return $c;
+    }
+
+    /**
+     * Sólo para el instalador: trabaja con esta configuración antes de que
+     * exista config.php, que se escribe recién cuando todo lo demás salió bien.
+     */
+    public static function precargar(array $datos): void
+    {
+        self::$datos = $datos;
+    }
+
     /** Directorio camca_priv/, buscado hacia arriba hasta 7 niveles. */
     public static function priv(): string
     {

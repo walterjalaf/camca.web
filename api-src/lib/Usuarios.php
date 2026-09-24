@@ -70,7 +70,10 @@ final class Usuarios
         $legajo = $legajo !== null ? trim($legajo) : null;
         $clave = $rol === 'chofer' ? null : self::generarClave();
 
-        $id = Db::txReintentable(static function () use ($rol, $nombre, $legajo, $email, $clave, $persona): int {
+        // La auditoría va DENTRO de la transacción (revisión de la Fase 4): si
+        // el eslabón no se puede escribir, no queda un cambio de privilegios sin
+        // rastro, ni una contraseña generada que nadie llegó a ver.
+        $id = Db::txReintentable(static function () use ($rol, $nombre, $legajo, $email, $clave, $persona, $por): int {
             try {
                 Db::q('INSERT INTO usuario (rol, nombre, legajo, email, pass_hash, activo, creado_utc) VALUES (:r, :n, :l, :e, :h, 1, UTC_TIMESTAMP())',
                       [':r' => $rol, ':n' => $nombre, ':l' => $legajo, ':e' => $email, ':h' => $clave !== null ? self::hash($clave) : null]);
@@ -84,9 +87,9 @@ final class Usuarios
                 if ($p === null || $p['usuario_id'] !== null) throw new ErrorValidacion(['persona_id' => 'Esa persona no existe o ya tiene usuario.']);
                 Db::q('UPDATE persona SET usuario_id = :u WHERE id = :p', [':u' => $id, ':p' => $persona]);
             }
+            Hash::auditar('usuario', $id, 'alta', ['rol' => $rol, 'nombre' => $nombre, 'email' => $email, 'persona' => $persona, 'por' => $por]);
             return $id;
         });
-        Hash::auditar('usuario', $id, 'alta', ['rol' => $rol, 'nombre' => $nombre, 'email' => $email, 'persona' => $persona, 'por' => $por]);
         return ['id' => $id, 'rol' => $rol, 'nombre' => $nombre, 'email' => $email, 'clave' => $clave];
     }
 
@@ -94,14 +97,14 @@ final class Usuarios
     public static function nuevaClave(int $id, ?int $por): array
     {
         $clave = self::generarClave();
-        $u = Db::txReintentable(static function () use ($id, $clave): array {
+        $u = Db::txReintentable(static function () use ($id, $clave, $por): array {
             $u = Db::una("SELECT id, nombre, email, rol FROM usuario WHERE id = :i AND rol IN ('supervisor','admin') FOR UPDATE", [':i' => $id]);
             if ($u === null) throw new ErrorNoEncontrado('No existe ese usuario de la oficina.');
             Db::q('UPDATE usuario SET pass_hash = :h WHERE id = :i', [':h' => self::hash($clave), ':i' => $id]);
             Db::q('UPDATE sesion SET revocada_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocada_utc IS NULL', [':i' => $id]);
+            Hash::auditar('usuario', $id, 'clave_regenerada', ['por' => $por]);
             return $u;
         });
-        Hash::auditar('usuario', $id, 'clave_regenerada', ['por' => $por]);
         return ['id' => $id, 'email' => $u['email'], 'clave' => $clave];
     }
 
@@ -114,20 +117,22 @@ final class Usuarios
         if ($u === null || $u['pass_hash'] === null || !password_verify($actual, (string) $u['pass_hash'])) {
             throw new ErrorValidacion(['actual' => 'La contraseña actual no es esa.']);
         }
-        Db::q('UPDATE usuario SET pass_hash = :h WHERE id = :i', [':h' => self::hash($nueva), ':i' => $yo]);
-        // Las otras sesiones de la misma persona (otra computadora) se cortan;
-        // la de esta pantalla sigue.
         $actualSesion = Sesion::actual()['sesion_id'] ?? null;
-        Db::q('UPDATE sesion SET revocada_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocada_utc IS NULL AND id <> :s',
-              [':i' => $yo, ':s' => (int) $actualSesion]);
-        Hash::auditar('usuario', $yo, 'clave_cambiada', ['por' => $yo]);
+        Db::txReintentable(static function () use ($yo, $nueva, $actualSesion): void {
+            Db::q('UPDATE usuario SET pass_hash = :h WHERE id = :i', [':h' => self::hash($nueva), ':i' => $yo]);
+            // Las otras sesiones de la misma persona (otra computadora) se
+            // cortan; la de esta pantalla sigue.
+            Db::q('UPDATE sesion SET revocada_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocada_utc IS NULL AND id <> :s',
+                  [':i' => $yo, ':s' => (int) $actualSesion]);
+            Hash::auditar('usuario', $yo, 'clave_cambiada', ['por' => $yo]);
+        });
         return ['id' => $yo];
     }
 
     public static function baja(int $id, ?int $por): array
     {
         if ($id === $por) throw new ErrorConflicto('Nadie se da de baja a sí mismo: que lo haga otro administrador.', 'BAJA_PROPIA');
-        Db::txReintentable(static function () use ($id): void {
+        Db::txReintentable(static function () use ($id, $por): void {
             // El rol no cambia nunca: se puede leer sin bloquear. Si es admin,
             // se bloquean TODOS los admins activos, en orden de id, antes que
             // nada: dos bajas cruzadas se ordenan en vez de trabarse, y la
@@ -145,37 +150,56 @@ final class Usuarios
             Db::q('UPDATE dispositivo SET revocado_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND revocado_utc IS NULL', [':i' => $id]);
             Db::q('UPDATE codigo_enrolamiento SET expira_utc = UTC_TIMESTAMP() WHERE usuario_id = :i AND usado_utc IS NULL AND expira_utc > UTC_TIMESTAMP()',
                   [':i' => $id]);
+            Hash::auditar('usuario', $id, 'baja', ['por' => $por]);
         });
-        Hash::auditar('usuario', $id, 'baja', ['por' => $por]);
         return ['id' => $id, 'activo' => false];
     }
 
     public static function reactivar(int $id, ?int $por): array
     {
-        Db::txReintentable(static function () use ($id): void {
+        Db::txReintentable(static function () use ($id, $por): void {
             $u = Db::una("SELECT id, activo FROM usuario WHERE id = :i AND rol IN ('chofer','supervisor','admin') FOR UPDATE", [':i' => $id]);
             if ($u === null) throw new ErrorNoEncontrado('No existe ese usuario.');
             if ((int) $u['activo'] === 1) throw new ErrorConflicto('Ya estaba activo.', 'YA_ACTIVO');
             Db::q('UPDATE usuario SET activo = 1 WHERE id = :i', [':i' => $id]);
+            Hash::auditar('usuario', $id, 'reactivado', ['por' => $por]);
         });
-        Hash::auditar('usuario', $id, 'reactivado', ['por' => $por]);
         return ['id' => $id, 'activo' => true];
     }
 
     /** Teléfono perdido o robado: su secreto y todas sus sesiones dejan de valer. */
     public static function revocarTelefono(int $dispositivoId, ?int $por): array
     {
-        $d = Db::txReintentable(static function () use ($dispositivoId): array {
+        Db::txReintentable(static function () use ($dispositivoId, $por): void {
             $d = Db::una('SELECT d.id, d.usuario_id, d.revocado_utc, u.rol FROM dispositivo d JOIN usuario u ON u.id = d.usuario_id
                            WHERE d.id = :d FOR UPDATE', [':d' => $dispositivoId]);
             if ($d === null) throw new ErrorNoEncontrado('No existe ese teléfono.');
             if ($d['revocado_utc'] !== null) throw new ErrorConflicto('Ese teléfono ya estaba revocado.', 'YA_REVOCADO');
             Db::q('UPDATE dispositivo SET revocado_utc = UTC_TIMESTAMP() WHERE id = :d', [':d' => $dispositivoId]);
             Sesion::revocarDispositivo($dispositivoId);
-            return $d;
+            Hash::auditar('dispositivo', $dispositivoId, 'revocado', ['usuario' => (int) $d['usuario_id'], 'por' => $por]);
         });
-        Hash::auditar('dispositivo', $dispositivoId, 'revocado', ['usuario' => (int) $d['usuario_id'], 'por' => $por]);
         return ['id' => $dispositivoId, 'revocado' => true];
+    }
+
+    /**
+     * Lo que toca cuentas de administración (dar de alta una, dar de baja
+     * una) y regenerar la contraseña de alguien pide la propia contraseña:
+     * con una sesión robada no alcanza para dejar afuera a los demás
+     * administradores (revisión de la Fase 4).
+     */
+    public static function confirmarClave(int $yo, ?string $clave): void
+    {
+        $h = Db::col('SELECT pass_hash FROM usuario WHERE id = :i AND activo = 1', [':i' => $yo]);
+        if ($clave === null || $clave === '' || !is_string($h) || !password_verify($clave, $h)) {
+            throw new ErrorValidacion(['mi_clave' => 'Confirmá con tu contraseña.']);
+        }
+    }
+
+    public static function rolDe(int $id): ?string
+    {
+        $r = Db::col('SELECT rol FROM usuario WHERE id = :i', [':i' => $id]);
+        return is_string($r) ? $r : null;
     }
 
     private static function generarClave(): string

@@ -68,7 +68,7 @@ if (str_contains($bytes, 'RECHAZO')) {
 if (str_contains($bytes, 'CAIDA')) {
     $n = (int) @file_get_contents($dir . '/caidas.txt') + 1;
     file_put_contents($dir . '/caidas.txt', (string) $n);
-    if ($n <= 2) $error(529, 'overloaded_error', 'Overloaded');
+    if ($n <= 1) $error(529, 'overloaded_error', 'Overloaded');
 }
 
 // --- Las etiquetas, con errores fijados -------------------------------------

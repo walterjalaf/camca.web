@@ -178,6 +178,21 @@ $ok($post('version/' . $v2 . '/conocimiento', ['usuario_id' => $A['id']], $S['to
     'a quien no está en la distribución no se le registra nada');
 
 // ===========================================================================
+$titulo('6b. S16 de verdad (revisión de la Fase 4)');
+// La coordinación abre la v3; la dirección sube SU propio PDF, la envía y la
+// quiere aprobar ella misma. Con sólo «elaboró» pasaba.
+$v3 = (int) ($post('documento/' . $doc . '/version', ['cambios' => 'Actualiza el plazo de descarga'], $S['token'])['json']['datos']['version_id'] ?? 0);
+$subir($v3, $pdf('PR-AMB-001 v3 de la dirección'), 'v3.pdf', $A['token']);
+$post('version/' . $v3 . '/enviar', [], $A['token']);
+$ok($codigo($post('version/' . $v3 . '/aprobar', [], $A['token'])) === 'AUTOAPROBACION',
+    'quien subió el PDF (aunque no haya abierto la versión) no la aprueba');
+$ok($post('version/' . $v3 . '/aprobar', [], $A2['token'])['estado'] === 200, 'la aprueba otra persona de la dirección');
+$otro = $destinatarios[0];
+$ok($codigo($post('version/' . $v2 . '/conocimiento', ['usuario_id' => $otro], $S['token'])) === 'VERSION_NO_VIGENTE',
+    'de la v2, que ya no rige, no se registra una toma de conocimiento (una pantalla vieja)');
+$ok($post('version/' . $v3 . '/conocimiento', ['usuario_id' => $otro], $S['token'])['estado'] === 200, 'de la v3, sí');
+
+// ===========================================================================
 $titulo('7. Seis aprobaciones a la vez');
 $r = $post('documento', ['codigo' => 'IT-004', 'titulo' => 'Carga de efluentes en planta', 'tipo' => 'instructivo'], $S['token']);
 $it = (int) $r['json']['datos']['version_id'];

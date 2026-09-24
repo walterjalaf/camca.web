@@ -76,12 +76,15 @@ $ok($codigo($post('/dispositivo/revocar', ['dispositivo_id' => (int) $tel['id']]
 $titulo('3. Contraseñas');
 $sesLaura = (string) ($login('laura@camca.test', $claveLaura)['json']['datos']['token'] ?? '');
 $ok($post('/usuario/clave', ['usuario_id' => $laura], $S['token'])['estado'] === 403, 'la coordinación no regenera contraseñas');
-$r = $post('/usuario/clave', ['usuario_id' => $laura], $A['token']);
+$ok($codigo($post('/usuario/clave', ['usuario_id' => $laura], $A['token'])) === 'VALIDACION'
+    && $codigo($post('/usuario/clave', ['usuario_id' => $laura, 'mi_clave' => 'no-es-la-mia'], $A['token'])) === 'VALIDACION',
+    'regenerar la contraseña de alguien pide la propia: sin ella o con otra, no (una sesión robada no alcanza)');
+$r = $post('/usuario/clave', ['usuario_id' => $laura, 'mi_clave' => 'clave-de-prueba-12'], $A['token']);
 $claveNueva = (string) ($r['json']['datos']['clave'] ?? '');
 $ok($r['estado'] === 200 && $claveNueva !== $claveLaura, 'administración le genera otra a Laura (la perdió)');
 $ok($login('laura@camca.test', $claveLaura)['estado'] === 401 && Prueba::http('GET', '/api/v1/usuarios', null, $sesLaura)['estado'] === 401,
     'la vieja ya no entra, y la sesión que tenía abierta se cortó');
-$ok($post('/usuario/clave', ['usuario_id' => $chofer], $A['token'])['estado'] === 404, 'un chofer no tiene contraseña que regenerar');
+$ok($post('/usuario/clave', ['usuario_id' => $chofer, 'mi_clave' => 'clave-de-prueba-12'], $A['token'])['estado'] === 404, 'un chofer no tiene contraseña que regenerar');
 $s1 = (string) ($login('laura@camca.test', $claveNueva)['json']['datos']['token'] ?? '');
 $s2 = (string) ($login('laura@camca.test', $claveNueva)['json']['datos']['token'] ?? '');
 $ok($post('/auth/clave/cambiar', ['actual' => 'no-es-esta-clave', 'nueva' => 'una clave larga y mía'], $s1)['estado'] === 422
@@ -108,7 +111,11 @@ $ok($post('/usuario/reactivar', ['usuario_id' => $chofer], $A['token'])['estado'
 $ok($codigo($post('/usuario/reactivar', ['usuario_id' => $chofer], $A['token'])) === 'YA_ACTIVO', 'reactivar a alguien activo, no');
 
 // Dos administradores se dan de baja uno al otro a la vez.
-$A2 = (int) ($post('/usuario', ['rol' => 'admin', 'nombre' => 'Gerencia', 'email' => 'gerencia@camca.test'], $A['token'])['json']['datos']['id'] ?? 0);
+$ok($codigo($post('/usuario', ['rol' => 'admin', 'nombre' => 'Gerencia', 'email' => 'gerencia@camca.test'], $A['token'])) === 'VALIDACION',
+    'dar de alta a otro administrador pide la propia contraseña');
+$A2 = (int) ($post('/usuario', ['rol' => 'admin', 'nombre' => 'Gerencia', 'email' => 'gerencia@camca.test', 'mi_clave' => 'clave-de-prueba-12'],
+                   $A['token'])['json']['datos']['id'] ?? 0);
+$ok($codigo($post('/usuario/baja', ['usuario_id' => $A2], $A['token'])) === 'VALIDACION', 'y darlo de baja también');
 Db::q("UPDATE usuario SET activo = 0 WHERE rol = 'admin' AND id NOT IN (:a, :b)", [':a' => $A['id'], ':b' => $A2]);
 $api = str_replace('\\', '/', Prueba::$api);
 file_put_contents(Prueba::$priv . '/baja_cruzada.php', <<<PHP

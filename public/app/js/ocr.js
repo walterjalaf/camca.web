@@ -18,7 +18,7 @@ const fechaCorta = (iso) => iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/'
 const diaArt = (utc) => utc ? fechaCorta(new Date(Date.parse(utc.replace(' ', 'T') + 'Z') - 3 * 3600e3).toISOString().slice(0, 10)) : '';
 const usd = (micros) => micros === null || micros === undefined ? '—' : (micros / 1e6).toLocaleString('es-AR', { minimumFractionDigits: 3, maximumFractionDigits: 4 }) + ' USD';
 const ESTADO = {
-  pendiente: ['sello--gris', 'leyendo'], borrador: ['sello--aviso', 'borrador: falta validar'], error: ['sello--mal', 'sin lectura'],
+  pendiente: ['sello--gris', 'sin leer'], procesando: ['sello--gris', 'leyendo'], borrador: ['sello--aviso', 'borrador: falta validar'], error: ['sello--mal', 'sin lectura'],
   validado: ['sello--ok', 'registrado'], descartado: ['sello--gris', 'descartado'],
 };
 const ETIQUETA = {
@@ -80,7 +80,7 @@ function pintar() {
             (f.corregidos ? '<div class="cli-falta">' + (f.corregidos.length ? 'corregido: ' + esc(f.corregidos.map((c) => ETIQUETA[c] ?? c).join(', ')) : 'sin correcciones') + '</div>' : '') + '</td>' +
           '<td>' + (f.registro ? esc(f.registro.numero ?? 's/n') + ' · ' + esc(f.registro.cliente) + '<div class="cli-falta">' + fechaCorta(f.registro.fecha) + '</div>' : '—') + '</td>' +
           '<td class="trabajo-doc">' + usd(f.costo_usd_micros) + '</td>' +
-          '<td><button class="app-btn rec-mini" type="button" data-ocr="abrir" data-id="' + f.id + '">' + (f.estado === 'borrador' || f.estado === 'error' ? 'Validar' : 'Ver') + '</button></td></tr>').join('') +
+          '<td><button class="app-btn rec-mini" type="button" data-ocr="abrir" data-id="' + f.id + '">' + (['borrador', 'error', 'pendiente', 'procesando'].includes(f.estado) ? 'Validar' : 'Ver') + '</button></td></tr>').join('') +
         '</tbody></table></div>'
       : '<p class="app-nota">Todavía no se subió ninguna foto.</p>') + '</div>';
 }
@@ -99,7 +99,7 @@ async function abrir(id) {
     panel('<p class="app-titulo">No se pudo abrir</p><p class="app-nota">' + esc(e.message) + '</p>');
     return;
   }
-  const abierta = f.estado === 'borrador' || f.estado === 'error';
+  const abierta = ['borrador', 'error', 'pendiente', 'procesando'].includes(f.estado);
   const v = f.registro ?? f.borrador ?? {};
   const dudoso = new Set(f.dudosos ?? []);
   const marca = (c) => dudoso.has(c) ? ' <span class="sello sello--aviso">revisar</span>' : '';
@@ -120,7 +120,7 @@ async function abrir(id) {
   const pie = abierta
     ? '<p class="trabajo-error" id="ocr-error" role="alert" hidden></p><div class="cli-acciones">' +
       '<button class="app-btn app-btn--principal" type="button" data-ocr="validar" data-id="' + f.id + '">Confirmar y registrar</button>' +
-      (f.estado === 'error' && f.configurado ? '<button class="app-btn" type="button" data-ocr="reprocesar" data-id="' + f.id + '">Volver a leer</button>' : '') +
+      (['error', 'pendiente', 'procesando'].includes(f.estado) && f.configurado ? '<button class="app-btn" type="button" data-ocr="reprocesar" data-id="' + f.id + '">Volver a leer</button>' : '') +
       '<button class="app-btn" type="button" data-ocr="cerrar">Cerrar</button></div>' +
       '<div class="filtro-fecha"><div class="app-campo"><label for="ocr-motivo">Descartar la foto (motivo)</label><input id="ocr-motivo" maxlength="255" /></div>' +
       '<button class="app-btn rec-mini app-btn--peligro" type="button" data-ocr="descartar" data-id="' + f.id + '">Descartar</button></div>'
@@ -160,6 +160,8 @@ async function accion(b) {
         headers: { 'X-Camca-Nombre': encodeURIComponent(archivo.name) } });
       await cargar();
       await abrir(f.id);
+      // La misma foto otra vez no se vuelve a leer ni a pagar: se abre la que había.
+      if (f.repetida) $('ocr-estado').textContent = 'Esa foto ya estaba subida: se abrió la que había, sin volver a leerla.';
       return;
     }
     const id = b.dataset.id;

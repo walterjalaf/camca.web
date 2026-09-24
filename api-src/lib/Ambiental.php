@@ -243,11 +243,12 @@ final class Ambiental
                     $estPorDisp[(int) $x['disposicion_id']][(int) $x['jornada_id']] = (int) $x['banos'] * $lxb;
                 }
             }
+            $reparto = [];
             foreach ($disp as $x) {
                 $j = (int) $x['jornada_id'];
                 $d = (int) $x['id'];
-                $total = array_sum($estPorDisp[$d] ?? []);
-                $parte = $total > 0 ? (int) round((int) $x['litros'] * ($estPorDisp[$d][$j] ?? 0) / $total) : 0;
+                $reparto[$d] ??= self::repartir((int) $x['litros'], $estPorDisp[$d] ?? []);
+                $parte = $reparto[$d][$j] ?? 0;
                 $jornadas[$j]['litros_dispuestos'] += $parte;
                 $jornadas[$j]['disposiciones'][] = ['id' => $d, 'fecha' => $x['fecha'], 'planta' => $x['planta'],
                                                     'manifiesto' => $x['manifiesto'], 'litros' => (int) $x['litros'], 'litros_asignados' => $parte];
@@ -319,6 +320,9 @@ final class Ambiental
         }
         usort($alertas, static fn($a, $b) => [$a['nivel'] === 'alta' ? 0 : 1, $a['fecha'] ?? ''] <=> [$b['nivel'] === 'alta' ? 0 : 1, $b['fecha'] ?? '']);
 
+        // Una descarga puede vaciar hasta 20 jornadas: con el tope por defecto
+        // de GROUP_CONCAT (1.024 bytes) la lista se cortaba sin avisar.
+        Db::q('SET SESSION group_concat_max_len = 65535');
         $descargas = array_map(static fn($d) => [
             'id' => (int) $d['id'], 'fecha' => $d['fecha'], 'planta' => $d['planta'], 'patente' => $d['patente'], 'litros' => (int) $d['litros'],
             'manifiesto' => $d['manifiesto'], 'estado' => $d['estado'], 'anulada_motivo' => $d['anulada_motivo'], 'observaciones' => $d['observaciones'],
@@ -411,6 +415,35 @@ table.datos td.n { text-align: right; font-variant-numeric: tabular-nums; }
 </body>
 </html>
 HTML;
+    }
+
+    /**
+     * Reparte $litros entre las claves de $pesos en proporción, en enteros que
+     * suman EXACTAMENTE $litros (método del mayor resto). Redondear cada parte
+     * por separado daba 333 + 333 + 333 = 999 de 1.000, o 501 + 501 = 1.002
+     * de 1.001 (revisión de la Fase 4).
+     *
+     * @param array<int,int> $pesos
+     * @return array<int,int>
+     */
+    public static function repartir(int $litros, array $pesos): array
+    {
+        $total = array_sum($pesos);
+        if ($total <= 0) return array_fill_keys(array_keys($pesos), 0);
+        $partes = [];
+        $restos = [];
+        foreach ($pesos as $k => $p) {
+            $exacto = $litros * $p / $total;
+            $partes[$k] = (int) floor($exacto);
+            $restos[$k] = $exacto - $partes[$k];
+        }
+        $faltan = $litros - array_sum($partes);
+        arsort($restos);
+        foreach (array_keys($restos) as $k) {
+            if ($faltan-- <= 0) break;
+            $partes[$k]++;
+        }
+        return $partes;
     }
 
     /** @return array{0:string,1:string} */

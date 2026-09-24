@@ -94,6 +94,12 @@ function panel(html) {
 }
 
 const cerrar = '<button class="app-btn" type="button" data-usu="cerrar">Cerrar</button>';
+// Lo que toca cuentas de administración, o regenera una contraseña, pide la
+// propia (el servidor la exige): una sesión robada no alcanza.
+const campoMiClave = (nota) => '<div class="app-campo"><label for="usu-mi-clave">Tu contraseña <span class="conf-opcional">(' + nota + ')</span></label>' +
+  '<input id="usu-mi-clave" type="password" autocomplete="current-password" /></div>';
+const miClave = () => $('usu-mi-clave')?.value || undefined;
+const rolDe = (id) => datos.usuarios.find((u) => u.id === Number(id))?.rol;
 
 function formNuevo() {
   panel('<p class="app-titulo">Agregar un usuario</p>' +
@@ -104,7 +110,8 @@ function formNuevo() {
     '<div class="app-campo"><label for="usu-legajo">Legajo <span class="conf-opcional">(opcional)</span></label><input id="usu-legajo" maxlength="30" /></div>' +
     '<div class="app-campo"><label for="usu-email">Email <span class="conf-opcional">(sólo la oficina)</span></label><input id="usu-email" type="email" /></div>' +
     '<div class="app-campo"><label for="usu-persona">Ficha de Recursos <span class="conf-opcional">(chofer, opcional)</span></label><select id="usu-persona"><option value="">—</option>' +
-      datos.personas_sin_usuario.map((p) => opcion(p.id, p.nombre, '')).join('') + '</select></div></form>' +
+      datos.personas_sin_usuario.map((p) => opcion(p.id, p.nombre, '')).join('') + '</select></div>' +
+    campoMiClave('sólo para dar de alta a alguien de administración') + '</form>' +
     '<p class="trabajo-error" id="usu-error" role="alert" hidden></p>' +
     '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-usu="crear">Agregar</button>' + cerrar + '</div>');
 }
@@ -128,12 +135,23 @@ async function accion(b) {
   const id = Number(b.dataset.id);
   if (a === 'cerrar') { panel(''); return; }
   if (a === 'nuevo') { formNuevo(); return; }
+  if (a === 'clave' || (a === 'reactivar' && rolDe(id) === 'admin')) {
+    const u = datos.usuarios.find((x) => x.id === id);
+    panel('<p class="app-titulo">' + (a === 'clave' ? 'Contraseña nueva para ' : 'Reactivar a ') + esc(u?.nombre ?? '') + '</p>' +
+      '<p class="app-nota">' + (a === 'clave' ? 'La que tiene deja de servir y se cortan sus sesiones abiertas. La nueva se muestra una sola vez.'
+                                               : 'Vuelve a poder entrar con su contraseña de siempre.') + '</p>' +
+      '<form class="cli-form">' + campoMiClave('para confirmar') + '</form><p class="trabajo-error" id="usu-error" role="alert" hidden></p>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-usu="' + (a === 'clave' ? 'clave-confirmar' : 'reactivar-confirmar') +
+      '" data-id="' + id + '">' + (a === 'clave' ? 'Generar la nueva' : 'Reactivar') + '</button>' + cerrar + '</div>');
+    return;
+  }
   if (a === 'pedir-revocar' || a === 'pedir-baja') {
     const revocar = a === 'pedir-revocar';
     panel('<p class="app-titulo">' + (revocar ? 'Revocar el teléfono de ' : 'Dar de baja a ') + esc(b.dataset.nombre) + '</p>' +
       '<p class="app-nota">' + (revocar
         ? 'Deja de entrar en el acto. Lo que ya había sincronizado no se toca; lo que tenga sin subir en ese teléfono no llega. Para seguir trabajando necesita un código nuevo en otro teléfono.'
         : 'Se cortan sus sesiones y sus teléfonos, y los códigos sin usar dejan de servir. Se puede reactivar después, pero no revive ningún teléfono.') + '</p>' +
+      (!revocar && rolDe(id) === 'admin' ? '<form class="cli-form">' + campoMiClave('para confirmar') + '</form>' : '') +
       '<p class="trabajo-error" id="usu-error" role="alert" hidden></p>' +
       '<div class="cli-acciones"><button class="app-btn app-btn--peligro" type="button" data-usu="' + (revocar ? 'revocar' : 'baja') + '" data-id="' + id + '">' +
       (revocar ? 'Sí, revocar' : 'Sí, dar de baja') + '</button>' + cerrar + '</div>');
@@ -153,15 +171,16 @@ async function accion(b) {
     if (a === 'crear') {
       const rol = $('usu-rol').value;
       const r = await api.pedir('/usuario', { metodo: 'POST', cuerpo: { rol, nombre: $('usu-nombre').value.trim(), legajo: $('usu-legajo').value.trim() || undefined,
-        email: rol === 'chofer' ? undefined : $('usu-email').value.trim(), persona_id: rol === 'chofer' ? (Number($('usu-persona').value) || undefined) : undefined } });
+        email: rol === 'chofer' ? undefined : $('usu-email').value.trim(), persona_id: rol === 'chofer' ? (Number($('usu-persona').value) || undefined) : undefined,
+        mi_clave: rol === 'admin' ? miClave() : undefined } });
       await cargar();
       if (r.clave) mostrarClave('Contraseña de ' + r.nombre, r.email, r.clave);
       else panel('<p class="app-titulo">' + esc(r.nombre) + ' ya está dado de alta</p><p class="app-nota">Ahora emitile el código para activar su teléfono.</p>' +
         '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-usu="codigo" data-id="' + r.id + '">Código para activar un teléfono</button>' + cerrar + '</div>');
       return;
     }
-    if (a === 'clave') {
-      const r = await api.pedir('/usuario/clave', { metodo: 'POST', cuerpo: { usuario_id: id } });
+    if (a === 'clave-confirmar') {
+      const r = await api.pedir('/usuario/clave', { metodo: 'POST', cuerpo: { usuario_id: id, mi_clave: miClave() } });
       await cargar();
       mostrarClave('Contraseña nueva', r.email, r.clave);
       return;
@@ -176,8 +195,8 @@ async function accion(b) {
       return;
     }
     if (a === 'revocar') await api.pedir('/dispositivo/revocar', { metodo: 'POST', cuerpo: { dispositivo_id: id } });
-    else if (a === 'baja') await api.pedir('/usuario/baja', { metodo: 'POST', cuerpo: { usuario_id: id } });
-    else if (a === 'reactivar') await api.pedir('/usuario/reactivar', { metodo: 'POST', cuerpo: { usuario_id: id } });
+    else if (a === 'baja') await api.pedir('/usuario/baja', { metodo: 'POST', cuerpo: { usuario_id: id, mi_clave: miClave() } });
+    else if (a === 'reactivar' || a === 'reactivar-confirmar') await api.pedir('/usuario/reactivar', { metodo: 'POST', cuerpo: { usuario_id: id, mi_clave: miClave() } });
     panel('');
     await cargar();
   } catch (e) {

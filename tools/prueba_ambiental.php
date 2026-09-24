@@ -89,11 +89,17 @@ $ok($codigos(902) === ['fuera_de_plazo', 'volumen_bajo'], 'martes: descargado fu
 $ok($codigos(903) === ['volumen_bajo'], 'miércoles: en plazo, pero la planta recibió menos de lo estimado', implode(', ', $codigos(903)));
 $ok($codigos(904) === ['pendiente'] && ($porJornada[904]['alertas'][0]['nivel'] ?? '') === 'baja', 'ayer: todavía en plazo, un aviso y no una alarma');
 $ok($codigos(906) === ['sin_disposicion'] && ($porJornada[906]['alertas'][0]['nivel'] ?? '') === 'alta', 'hace 12 días y sin descarga: alerta alta');
-$ok(abs(($porJornada[902]['litros_dispuestos'] ?? 0) + ($porJornada[903]['litros_dispuestos'] ?? 0) - $litros23) <= 1
+$ok(($porJornada[902]['litros_dispuestos'] ?? 0) + ($porJornada[903]['litros_dispuestos'] ?? 0) === $litros23
     && abs(($porJornada[902]['litros_dispuestos'] ?? 0) - $litros23 * $est(902) / ($est(902) + $est(903))) <= 1,
     'lo descargado en un viaje se reparte entre sus jornadas en proporción a lo estimado, y la suma da lo que recibió la planta',
     ($porJornada[902]['litros_dispuestos'] ?? 0) . ' + ' . ($porJornada[903]['litros_dispuestos'] ?? 0) . ' = ' . $litros23);
 $ok(($porJornada[901]['litros_estimados'] ?? 0) === $est(901), 'lo estimado es baños atendidos × 200 L, igual a una consulta hecha aparte');
+// Revisión de la Fase 4: redondeando cada parte por separado, 1.000 L entre
+// tres jornadas iguales daban 999, y 1.001 L entre dos daban 1.002.
+$r3 = Ambiental::repartir(1000, [1 => 200, 2 => 200, 3 => 200]);
+$r2 = Ambiental::repartir(1001, [7 => 400, 8 => 400]);
+$ok(array_sum($r3) === 1000 && max($r3) - min($r3) <= 1 && array_sum($r2) === 1001 && Ambiental::repartir(500, [1 => 0, 2 => 0]) === [1 => 0, 2 => 0],
+    'el reparto suma EXACTAMENTE lo recibido (mayor resto), y sin estimación no divide por cero', json_encode([$r3, $r2]));
 $servicio = array_values(array_filter($t['servicios'] ?? [], static fn($s) => $s['jornada_id'] === 901))[0] ?? [];
 $ok(isset($servicio['parada_id'], $servicio['sitio'], $servicio['banos']) && $servicio['disposiciones'] !== [],
     'y cada fila es un servicio con su sitio, sus baños y su descarga', ($servicio['sitio'] ?? '') . ' · ' . ($servicio['banos'] ?? '') . ' baños');

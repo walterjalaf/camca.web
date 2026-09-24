@@ -63,12 +63,15 @@ function camca_normalizar(string $codigo): string
     return substr($l, 0, 4) . '-' . substr($l, 4);
 }
 
-$ruta = $_SERVER['REQUEST_URI'] ?? '';
+// Sólo el camino, sin la query: con «?/dispositivo/codigo» un pedido anónimo
+// entraba en la rama de emisión y el 404/401 decía qué ids eran choferes
+// activos (revisión de la Fase 4).
+$ruta = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
 
 // ------------------------------------------------------------------
 // Emitir (supervisor)
 // ------------------------------------------------------------------
-if (str_contains($ruta, '/dispositivo/codigo')) {
+if (str_ends_with($ruta, '/dispositivo/codigo')) {
     $datos = Http::cuerpo();
     $v = new Validar($datos);
     $usuarioId = $v->entero('usuario_id', 1, 4294967295);

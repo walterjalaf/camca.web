@@ -18,13 +18,15 @@ final class Migrador
 {
     /**
      * @param callable(string):void $decir  progreso, línea por línea
-     * @return list<string> los archivos aplicados en esta corrida
+     * @return list<string>|null los archivos aplicados en esta corrida; null si
+     *                           no hay carpeta de migraciones (un deploy roto:
+     *                           el cron no late, para que el health lo marque)
      * @throws ErrorMigracion con el motivo, si algo no se puede aplicar
      */
-    public static function aplicar(callable $decir): array
+    public static function aplicar(callable $decir): ?array
     {
         $dir = dirname(__DIR__) . '/migraciones';
-        if (!is_dir($dir)) { $decir('No hay carpeta de migraciones.'); return []; }
+        if (!is_dir($dir)) { $decir('No hay carpeta de migraciones.'); return null; }
 
         $marcadorFallo = Config::priv() . '/MIGRACION_FALLIDA';
         if (is_file($marcadorFallo)) {

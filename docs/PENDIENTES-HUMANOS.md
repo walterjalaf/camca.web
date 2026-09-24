@@ -59,3 +59,11 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 - La **emisión fiscal ante ARCA**. Se entrega la propuesta de facturación
   aprobada y la exportación contable (S6); el webservice WSFE sólo si CAMCA lo
   pide expresamente.
+
+## Decisiones tomadas en la revisión de la Fase 4 (para que CAMCA las confirme)
+
+- **Revocar un teléfono no vence los códigos que el chofer tenga guardados**
+  (el sobre de la base, `RUNBOOK.md` §3.1): son la forma de que active otro
+  teléfono sin llamar a nadie. Si el teléfono lo robó alguien que también
+  tiene acceso al sobre, además de revocarlo hay que **dar de baja y
+  reactivar** al chofer, que sí vence todos sus códigos.
