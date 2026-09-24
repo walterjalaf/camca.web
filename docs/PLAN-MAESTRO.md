@@ -141,8 +141,8 @@ Rama `plataforma-fase4`.
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
 | **Fase 3** | **225** | **225** | **32,1 %** |
-| Fase 4 + cierre | 128 | 20 | 2,9 % |
-| **Total** | **700** | **582** | **83,1 %** (hito del 30 % cumplido) |
+| Fase 4 + cierre | 128 | 45 | 6,4 % |
+| **Total** | **700** | **607** | **86,7 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -175,6 +175,7 @@ Rama `plataforma-fase4`.
 | F3.9 | 25 | `b34970c` | `npm run prueba:indicadores`: 16 cifras del tablero (cumplimiento, baños, remitos, km estimados y medidos, etapas del circuito, facturado y por facturar) iguales a consultas SQL escritas aparte, día por día, sin el día fuera del período; los desvíos, los mismos que la pestaña Desvíos. Un mes sin jornadas da cero y el % vacío. Paleta validada con el script de visualización. `npm run prueba:oficina` §6g |
 | F3.10 | 10 | `7afaccd` | `npm run prueba:portal`: 41 comprobaciones con dos clientes y un tercero fusionado en uno de ellos. Cada remito ajeno, en HTML y en PDF y desde los dos lados, da 404, y la respuesta es idéntica byte a byte a la de uno inexistente; recorriendo los ids sólo contestan los propios; las 10 rutas de la oficina le dan 404 y un método equivocado no devuelve 405. Cada uno ve exactamente sus desvíos sembrados, y ninguno de control interno. Quitar el acceso corta en el acto la sesión abierta, y reactivarlo no revive ninguna (la prueba negativa falla sin el arreglo). `npm run prueba:oficina` §6h: desde la pantalla, también a 390 px |
 | F4.1 | 20 | `e273936` | `npm run prueba:sga`: 66 comprobaciones. Un documento con la revisión vencida figura «vencido» (y a 10 días «por vencer»); la historia conserva cada versión con qué cambió, quién la elaboró y quién la aprobó, y la v1 obsoleta se sigue abriendo byte a byte. Una sola vigente: la base la sostiene aun por SQL directo, y de seis aprobaciones simultáneas entra una con un solo eslabón de auditoría. Quien elaboró no aprueba; la v2 vuelve a pedir la toma de conocimiento; un cliente no ve nada (404). `npm run prueba:oficina` §6i: el ciclo desde la pantalla, coordinación y dirección en dos navegadores |
+| F4.2 | 25 | `c4d1b01` | `npm run prueba:ambiental`: 40 comprobaciones sobre una semana sembrada con los cinco casos (trazada al manifiesto M-0001, fuera de plazo, volumen bajo, en plazo con un aviso y no una alarma, sin descarga con alerta alta) y la **propiedad sobre toda la base**: ningún servicio ejecutado sin descarga ni alerta. Planta vencida, manifiesto repetido (escrito como sea), descarga anterior a la jornada o de una jornada sin servicios: rechazados; la base sostiene el manifiesto único y los litros aun por SQL directo. Lo de un viaje se reparte en proporción y la suma da lo que recibió la planta; anular libera el manifiesto y la jornada vuelve a «sin descarga». `npm run prueba:oficina` §6j: planta, descarga y registro imprimible desde la pantalla |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -199,6 +200,7 @@ Rama `plataforma-fase4`.
 | F3.3 | Por F3.1 un remito conserva el cliente que tenía al emitirse. **Sin buscar las fusiones, el trabajo de un cliente fusionado no se le facturaba nunca a nadie**: no aparecía en la propuesta del que quedó, y al fusionado ya no se le puede armar una |
 | F3.9 | **El verde de «hecha» y el marrón de «con motivo» de la barra de la jornada (Fase 1) son el mismo color para un daltónico** (ΔE 0,8 con deuteranopía). Ahí lo salva el rayado obligatorio que ya tenía; los gráficos nuevos se diseñaron para no depender de ese par |
 | F3.10 | En el teléfono, **«Ver» y «PDF» del portal quedaban fuera de la pantalla**, dentro del scroll lateral de la tabla, y la comprobación de siempre («la página no se desborda») pasaba igual: la página no se desbordaba, la tabla sí. Lo mostró la captura, no la aserción; ahora se comprueba que el botón esté a la vista. Y el encabezado del portal decía «sin red» estando conectado |
+| F4.2 | El formulario de descarga, **sin ninguna planta habilitada, ofrecía «Registrar»** y terminaba en «Tiene que estar entre 1 y 9223372036854775807»: un número que no le dice nada a nadie. Ahora dice que falta la planta y sólo ofrece cerrar |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
