@@ -225,9 +225,17 @@ await tel.click('#mot-confirmar');
 await tel.waitForSelector('#dialogo-motivo', { state: 'hidden', timeout: 5000 });
 ok(true, 'parada 4: no se hizo, con motivo');
 
+// El diálogo se cierra y DESPUÉS se escriben el estado y la cola (dos
+// escrituras de IndexedDB de milisegundos). Se espera a que terminen: contar
+// en el mismo instante en que se cierra el diálogo daba 6 algunos días.
 const enCola = await tel.evaluate(async () => {
   const cola = await import('/app/js/cola.js');
-  return cola.cuantosPendientes();
+  let n = await cola.cuantosPendientes();
+  for (let i = 0; i < 25 && n.total < 7; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    n = await cola.cuantosPendientes();
+  }
+  return n;
 });
 ok(enCola.total >= 7, 'todo queda en el teléfono, sin señal: cuatro cierres, una firma y dos fotos', JSON.stringify(enCola));
 

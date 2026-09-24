@@ -73,6 +73,7 @@ require_once __DIR__ . '/Ambiental.php';
 require_once __DIR__ . '/NoConformidad.php';
 require_once __DIR__ . '/Ocr.php';
 require_once __DIR__ . '/Usuarios.php';
+require_once __DIR__ . '/Migrador.php';
 
 // Versión desplegada: la escribe el postbuild. El healthcheck del pipeline
 // compara este valor contra el sha del commit para saber si el deploy entró.

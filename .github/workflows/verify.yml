@@ -163,7 +163,7 @@ jobs:
         run: |
           for p in formularios flujo numeracion conciliacion desvios documento remito conformidad \
                    certificacion verificacion ancla clientes tarifas facturacion aprobacion exportacion recursos asignacion flota indicadores portal \
-                   sga_documentos ambiental no_conformidades ocr usuarios; do
+                   sga_documentos ambiental no_conformidades ocr usuarios instalar; do
             echo "::group::prueba_$p"
             php "tools/prueba_$p.php" || { echo "::error::falló prueba_$p"; exit 1; }
             echo "::endgroup::"
@@ -182,6 +182,9 @@ jobs:
 
       - name: Aceptación del Objetivo 2
         run: node tools/aceptacion_obj2.mjs
+
+      - name: Ensayo de la puesta en producción, desde cero
+        run: node tools/ensayo_produccion.mjs
 
       - name: Capturas
         if: always()

@@ -45,7 +45,12 @@
     "prueba:nc": "php tools/prueba_no_conformidades.php",
     "prueba:ocr": "php tools/prueba_ocr.php",
     "piloto:ocr": "php tools/piloto_ocr.php",
-    "prueba:usuarios": "php tools/prueba_usuarios.php"
+    "prueba:usuarios": "php tools/prueba_usuarios.php",
+    "prueba:instalar": "php tools/prueba_instalar.php",
+    "ensayo:produccion": "node tools/ensayo_produccion.mjs",
+    "aceptacion:integral": "node tools/aceptacion_integral.mjs",
+    "informe:anr": "node tools/informe_anr.mjs",
+    "doc:tecnica": "node tools/doc_tecnica.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

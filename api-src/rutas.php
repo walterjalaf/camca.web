@@ -207,6 +207,13 @@ return [
     'POST /auth/clave/cambiar'   => ['handler' => 'usuarios', 'roles' => [Policy::SUPERVISOR, Policy::CLIENTE],
                                      'limite' => ['usuario' => [10, 3600]]],
 
+    // --- Primera puesta en marcha (cierre, F4.6) ---
+    // Sin sesión y sin CSRF porque todavía no hay base ni usuarios; lo protege
+    // un token de un solo uso (sólo su sha256 viaja en el build), y en cuanto
+    // existe camca_priv/config.php contesta 404 para siempre.
+    'GET /instalar'  => ['handler' => 'instalar', 'roles' => [Policy::PUBLICO]],
+    'POST /instalar' => ['handler' => 'instalar', 'roles' => [Policy::PUBLICO], 'csrf' => false],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

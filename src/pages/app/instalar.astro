@@ -1,0 +1,56 @@
+---
+/**
+ * /app/instalar/ — Primera puesta en marcha (cierre, F4.6).
+ *
+ * Una sola vez: con el token de instalación, los datos de la base creada en
+ * hPanel y el primer administrador, el servidor escribe camca_priv/config.php
+ * fuera de public_html, aplica las migraciones y crea el administrador.
+ * Después la API contesta 404 para siempre y esta pantalla lo dice.
+ */
+import AppLayout from '@layouts/AppLayout.astro';
+---
+
+<AppLayout title="Puesta en marcha">
+  <section class="app-tarjeta tarjeta-filtro" id="ins-estado">
+    <p class="app-titulo">Puesta en marcha de la plataforma</p>
+    <p class="app-nota">Revisando el servidor…</p>
+  </section>
+
+  <section class="app-tarjeta" id="ins-formulario" hidden>
+    <p class="app-titulo">Datos</p>
+    <form id="ins-form" class="ins-form">
+      <div class="app-campo">
+        <label for="ins-token">Token de instalación</label>
+        <input id="ins-token" type="password" autocomplete="off" spellcheck="false" required />
+      </div>
+      <p class="app-nota">La base se crea antes en hPanel → Bases de datos → MySQL. Acá van sus tres datos.</p>
+      <div class="app-campo"><label for="ins-db-nombre">Nombre de la base</label><input id="ins-db-nombre" autocomplete="off" spellcheck="false" required /></div>
+      <div class="app-campo"><label for="ins-db-usuario">Usuario de la base</label><input id="ins-db-usuario" autocomplete="off" spellcheck="false" required /></div>
+      <div class="app-campo"><label for="ins-db-clave">Contraseña de la base</label><input id="ins-db-clave" type="password" autocomplete="off" /></div>
+      <p class="app-nota">El primer administrador de la plataforma.</p>
+      <div class="app-campo"><label for="ins-nombre">Nombre y apellido</label><input id="ins-nombre" autocomplete="name" required /></div>
+      <div class="app-campo"><label for="ins-email">Email</label><input id="ins-email" type="email" autocomplete="username" required /></div>
+      <div class="app-campo"><label for="ins-clave">Contraseña (12 caracteres o más)</label><input id="ins-clave" type="password" autocomplete="new-password" required /></div>
+      <div class="app-campo"><label for="ins-repetir">Repetila</label><input id="ins-repetir" type="password" autocomplete="new-password" required /></div>
+      <p class="trabajo-error" id="ins-error" role="alert" hidden></p>
+      <button class="app-btn app-btn--principal" type="submit" id="ins-enviar">Instalar</button>
+    </form>
+  </section>
+
+  <section class="app-tarjeta" id="ins-listo" hidden></section>
+</AppLayout>
+
+<style is:global>
+  .ins-form { display: grid; gap: 14px; margin-top: 12px; max-width: 520px; }
+  .ins-form .app-campo { margin: 0; }
+  .ins-requisitos { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; }
+  .ins-requisitos li { display: flex; gap: 8px; align-items: center; font-size: 15px; }
+  .ins-codigo { font-family: var(--font-mono, monospace); font-size: 13px; background: var(--app-sup-2); border: 1px solid var(--app-borde);
+                border-radius: var(--app-radio); padding: 10px 12px; overflow-x: auto; white-space: pre; margin: 8px 0 14px; user-select: all; }
+</style>
+
+<script is:inline type="module">
+  import('/app/js/instalar.js').catch((e) => {
+    console.error('[camca] no se pudo cargar instalar.js', e);
+  });
+</script>
