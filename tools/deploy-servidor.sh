@@ -69,6 +69,16 @@ fi
 # ---- Deploy ----
 [ -d "$GITDIR" ] || { log "Falta instalar: bash ~/deploy-camca.sh --instalar"; exit 1; }
 g fetch -q origin "$RAMA" || { log "No se pudo bajar $RAMA de GitHub."; exit 1; }
+
+# Nadie edita a mano lo publicado. Si un archivo que git conoce cambió o falta,
+# otra cosa escribió en public_html (el build de hPanel conectado a `main`
+# republicó el sitio viejo el 24/09/2026): se repone la versión aprobada, sin
+# esperar a las 21, porque es volver a lo que ya estaba en línea.
+if [ -n "$(g status --porcelain --untracked-files=no)" ]; then
+  log "public_html cambió por fuera del deploy ($(g status --porcelain --untracked-files=no | wc -l) archivos). Se repone $(g rev-parse --short HEAD)."
+  g reset -q --hard HEAD || { log "No se pudo reponer."; exit 1; }
+fi
+
 actual=$(g rev-parse HEAD)
 nuevo=$(g rev-parse "origin/$RAMA")
 # Sin cambios no se escribe el log (serían 288 líneas por día); stdout sí, para
