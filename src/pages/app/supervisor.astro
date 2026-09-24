@@ -37,6 +37,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       <button type="button" class="pestana" data-vista="facturacion" aria-pressed="false">Facturación</button>
       <button type="button" class="pestana" data-vista="recursos" aria-pressed="false">Recursos</button>
       <button type="button" class="pestana" data-vista="indicadores" aria-pressed="false">Indicadores</button>
+      <button type="button" class="pestana" data-vista="ambiente" aria-pressed="false">Gestión ambiental</button>
       <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
       <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
     </div>
@@ -176,6 +177,12 @@ import AppLayout from '@layouts/AppLayout.astro';
   <section data-panel="recursos" hidden>
     <div id="rec-panel"></div>
     <div id="recursos"><p class="app-nota">Cargando…</p></div>
+  </section>
+
+  <!-- Gestión ambiental (Obj. 5): documentos controlados del SGA (F4.1). -->
+  <section data-panel="ambiente" hidden>
+    <div id="amb-panel"></div>
+    <div id="ambiente"><p class="app-nota">Cargando…</p></div>
   </section>
 
   <!-- Consultas -->
@@ -353,6 +360,10 @@ import AppLayout from '@layouts/AppLayout.astro';
   .plan-activos legend { font-weight: 600; font-size: 14px; color: var(--app-texto-suave); padding: 0 4px; }
   .plan-activos label { display: inline-flex; gap: 6px; align-items: center; font-size: 14.5px; min-height: 32px; }
   .cli-lista { margin: 8px 0 0; padding-left: 18px; }
+  /* Gestión ambiental (F4.1+). */
+  .sga-sub { margin: 18px 0 8px; }
+  .sga-subir { margin: 6px 0; }
+  .sga-subir input[type="file"] { min-height: 44px; font-size: 14px; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }

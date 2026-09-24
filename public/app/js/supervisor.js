@@ -13,6 +13,7 @@
 import * as api from './api.js';
 import * as sesion from './sesion.js';
 import * as fmt from './formato.js';
+import * as sga from './sga.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1839,7 +1840,7 @@ const cargadores = {
   jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
-  planificacion: cargarPlanificacion, indicadores: cargarIndicadores,
+  planificacion: cargarPlanificacion, indicadores: cargarIndicadores, ambiente: () => sga.cargar(),
 };
 const yaCargado = new Set();
 
@@ -1919,6 +1920,7 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  sga.iniciar({ soyAdmin, marcarConexion, error });
   for (const ev of ['pointermove', 'focusin']) $('indicadores').addEventListener(ev, tipIndicadores);
   $('indicadores').addEventListener('pointerleave', () => { if ($('ind-tip')) $('ind-tip').hidden = true; });
   $('ind-filtro').addEventListener('click', (ev) => {

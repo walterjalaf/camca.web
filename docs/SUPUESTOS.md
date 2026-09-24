@@ -237,3 +237,17 @@ confirme que existen—. Un 403 le diría que ahí hay algo que no le dejan ver.
 Lo de un cliente fusionado en él (F3.1) también es suyo; el usuario de un
 cliente que se fusionó en otro sigue viendo sólo lo que era de su empresa.
 `tools/prueba_portal.php` lo prueba desde los dos lados.
+
+## S16 · Cómo se controla un documento del SGA
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Quién elabora y quién aprueba los documentos del sistema de gestión ambiental; (b) cada cuánto se revisan; (c) en qué formato se guardan |
+| **Se asumió** | (a) Elabora y distribuye la **coordinación**; aprueba, devuelve, confirma la vigencia y retira la **dirección** (rol admin), y **nunca la misma persona que la elaboró**. (b) Cada **12 meses** por defecto, configurable por documento (1 a 60); se avisa desde 30 días antes. (c) **PDF**, guardado por su huella SHA-256 fuera de `public_html`; una versión enviada a revisión ya no acepta otro archivo |
+| **Por qué** | ISO 14001 §7.5.3 pide aprobar la adecuación antes de emitir, que la versión vigente esté disponible donde se usa, y evitar el uso de lo obsoleto. En una empresa chica lo que se saltea sin notarlo es la segunda mirada: por eso la regla de las dos personas está en el código. El PDF es lo que nadie edita sin querer al abrirlo |
+| **Cómo se revierte** | (a) Los roles, en `api-src/rutas.php` (bloque «Documentos controlados»); si en CAMCA hay una sola persona en la dirección, `sga.permitir_autoaprobacion => true` en `camca_priv/config.php`, y queda en la auditoría quién aprobó. (b) `revision_meses` de cada documento y `SgaDocumento::AVISO_DIAS`. (c) `SgaDocumento::subirArchivo()` |
+| **Lo introduce** | F4.1 |
+
+El chofer no entra a esta pestaña: trabaja con el teléfono en la mano y el PIN.
+Su toma de conocimiento la **registra la oficina** («entregado en mano»), y
+queda quién la registró.

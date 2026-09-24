@@ -162,7 +162,8 @@ jobs:
       - name: Pruebas de backend (Fase 1 y Fase 2)
         run: |
           for p in formularios flujo numeracion conciliacion desvios documento remito conformidad \
-                   certificacion verificacion ancla clientes tarifas facturacion aprobacion exportacion recursos asignacion flota indicadores portal; do
+                   certificacion verificacion ancla clientes tarifas facturacion aprobacion exportacion recursos asignacion flota indicadores portal \
+                   sga_documentos; do
             echo "::group::prueba_$p"
             php "tools/prueba_$p.php" || { echo "::error::falló prueba_$p"; exit 1; }
             echo "::endgroup::"

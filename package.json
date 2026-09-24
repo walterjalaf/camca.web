@@ -39,7 +39,8 @@
     "prueba:asignacion": "php tools/prueba_asignacion.php",
     "prueba:flota": "php tools/prueba_flota.php",
     "prueba:indicadores": "php tools/prueba_indicadores.php",
-    "prueba:portal": "php -d extension=sodium tools/prueba_portal.php"
+    "prueba:portal": "php -d extension=sodium tools/prueba_portal.php",
+    "prueba:sga": "php tools/prueba_sga_documentos.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

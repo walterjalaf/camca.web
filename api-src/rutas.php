@@ -133,6 +133,26 @@ return [
     'POST /clientes/acceso'      => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
     'POST /clientes/acceso/baja' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 
+    // --- Documentos controlados del SGA (F4.1, ISO 14001 §7.5.3) ---
+    // Elaborar y distribuir, la coordinación; aprobar, devolver, confirmar la
+    // vigencia y retirar, administración (la dirección aprueba). El chofer no
+    // entra acá: su toma de conocimiento la registra la oficina.
+    'GET /sga/documentos'                    => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'GET /sga/documento/{id}'                => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/documento'                    => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/documento/{id}/version'       => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/documento/{id}/destinatarios' => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/documento/{id}/confirmar'     => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
+    'POST /sga/documento/{id}/retirar'       => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
+    'GET /sga/version/{id}/archivo'          => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/version/{id}/archivo'         => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR],
+                                                 'limite' => ['usuario' => [60, 3600]]],
+    'POST /sga/version/{id}/enviar'          => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/version/{id}/descartar'       => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/version/{id}/conocimiento'    => ['handler' => 'sga_documentos', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/version/{id}/devolver'        => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
+    'POST /sga/version/{id}/aprobar'         => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

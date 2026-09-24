@@ -612,6 +612,52 @@ await page.waitForFunction(() => document.querySelectorAll('#indicadores .ind-ta
 ok(true, 'el filtro de 7 días rige todo lo de abajo');
 await page.screenshot({ path: path.join(SALIDA, 'oficina-indicadores-1280.png'), fullPage: true });
 
+titulo('6i. Documentos controlados (F4.1)');
+await page.click('.pestana[data-vista="ambiente"]');
+await page.waitForSelector('button[data-sga="nuevo"]', { timeout: 10000 });
+await page.click('button[data-sga="nuevo"]');
+await page.fill('#sga-codigo', 'pr-amb-001');
+await page.fill('#sga-titulo', 'Disposición de efluentes de baños químicos');
+await page.click('button[data-sga="crear"]');
+await page.waitForSelector('#amb-panel input[type=file]', { timeout: 8000 });
+ok(/PR-AMB-001/.test(await page.innerText('#amb-panel')), 'la coordinación crea PR-AMB-001 y se abre su ficha con la v1 en borrador');
+ok(await page.isDisabled('#amb-panel button[data-sga="enviar"]'), 'sin PDF no se puede enviar a revisión');
+await page.setInputFiles('#amb-panel input[type=file]', { name: 'pr-amb-001.pdf', mimeType: 'application/pdf',
+  buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n') });
+await page.click('#amb-panel button[data-sga="subir"]');
+await page.waitForSelector('#amb-panel button[data-sga="enviar"]:not([disabled])', { timeout: 8000 });
+ok(/sha256/.test(await page.innerText('#amb-panel')), 'sube el PDF y la ficha muestra su huella');
+await page.click('#amb-panel button[data-sga="enviar"]');
+await page.waitForFunction(() => /en revisión/.test(document.getElementById('amb-panel')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await page.locator('#amb-panel button[data-sga="aprobar"]').count() === 0, 'la envía a revisión, y la coordinación no ve «Aprobar»');
+await page.locator('#amb-panel input[name="sga-dest"]').first().check();
+await page.locator('#amb-panel input[name="sga-dest"]').nth(1).check();
+await page.click('#amb-panel button[data-sga="destinatarios"]');
+await page.waitForFunction(() => document.querySelectorAll('#amb-panel input[name="sga-dest"]:checked').length === 2, null, { timeout: 8000 });
+ok(true, 'arma la lista de distribución');
+await adm.click('.pestana[data-vista="ambiente"]');
+await adm.waitForSelector('#ambiente tr[data-doc]', { timeout: 10000 });
+await adm.locator('#ambiente tr[data-doc]', { hasText: 'PR-AMB-001' }).locator('button[data-sga="ver"]').click();
+await adm.waitForSelector('#amb-panel button[data-sga="aprobar"]', { timeout: 8000 });
+await adm.click('#amb-panel button[data-sga="aprobar"]');
+await adm.waitForFunction(() => /vigente/.test(document.querySelector('#amb-panel tbody')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/Toma de conocimiento de la v1/.test(await adm.textContent('#amb-panel')) && /falta leer/.test(await adm.innerText('#amb-panel')),
+   'la dirección la aprueba: v1 vigente, y la distribución pide tomar conocimiento');
+ok(/en fecha/.test(await adm.innerText('#ambiente tr[data-doc]')), 'en la lista, con la revisión en fecha');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-ambiente-1280.png'), fullPage: true });
+await page.click('.pestana[data-vista="clientes"]');
+await page.evaluate(() => { location.hash = ''; });
+await page.reload({ waitUntil: 'load' });
+await page.click('.pestana[data-vista="ambiente"]');
+const leer = page.locator('#ambiente button[data-sga="leido"]');
+if (await leer.count()) {
+  await leer.first().click();
+  await page.waitForFunction(() => !document.querySelector('#ambiente button[data-sga="leido"]'), null, { timeout: 8000 });
+  ok(true, 'quien está en la lista ve «Tenés que leer», toma conocimiento, y el pendiente desaparece');
+} else {
+  ok(/Lo leí|Registrar entrega/.test(await adm.innerText('#amb-panel')), 'la toma de conocimiento queda pendiente para los destinatarios');
+}
+
 titulo('6h. Portal del cliente (F3.10)');
 await adm.click('.pestana[data-vista="clientes"]');
 await adm.waitForSelector('#clientes table', { timeout: 10000 });
