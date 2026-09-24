@@ -753,6 +753,57 @@ ok(/Corrigió: Cantidad de baños/.test(await page.innerText('#papel-panel')), '
 ok(/100 %|50 %/.test(await page.innerText('#papel')) && /registrado/.test(await page.innerText('#papel tr[data-foto]')),
    'la medición del piloto se actualiza con esa validación');
 
+titulo('6m. Usuarios y teléfonos (cierre)');
+await adm.click('.pestana[data-vista="usuarios"]');
+await adm.waitForSelector('#usuarios button[data-usu="nuevo"]', { timeout: 10000 });
+await adm.click('#usuarios button[data-usu="nuevo"]');
+await adm.selectOption('#usu-rol', 'chofer');
+await adm.fill('#usu-nombre', 'Chofer Nuevo');
+await adm.click('#usu-panel button[data-usu="crear"]');
+await adm.waitForSelector('#usu-panel button[data-usu="codigo"]', { timeout: 8000 });
+ok(/Chofer Nuevo ya está dado de alta/.test(await adm.textContent('#usu-panel')), 'administración da de alta un chofer desde la pantalla');
+await adm.click('#usu-panel button[data-usu="codigo"]');
+await adm.waitForSelector('#usu-panel .usu-secreto', { timeout: 8000 });
+const codigoTel = (await adm.textContent('#usu-panel .usu-secreto')).trim();
+ok(/^[0-9A-Z]{4}-[0-9A-Z]{4}$/.test(codigoTel), 'y le emite el código para activar su teléfono, grande para dictarlo', codigoTel);
+const ctxTel = await navegador.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+const tel = await ctxTel.newPage();
+tel.on('pageerror', (e) => erroresJs.push('teléfono: ' + e.message));
+await tel.goto(URL_BASE + '/app/', { waitUntil: 'load' });
+await tel.waitForSelector('#pantalla-enrolar:not([hidden])', { timeout: 10000 });
+await tel.fill('#codigo', codigoTel.toLowerCase());
+await tel.fill('#pin-nuevo', '482915');
+await tel.fill('#pin-repetir', '482915');
+await tel.click('#form-enrolar button[type=submit]');
+await tel.waitForURL('**/app/campo/**', { timeout: 15000 });
+ok(true, 'el chofer tipea el código en su teléfono, elige el PIN y entra a su app');
+await adm.click('#usu-panel button[data-usu="cerrar"]');
+await adm.click('.pestana[data-vista="clientes"]');
+await adm.click('.pestana[data-vista="usuarios"]');
+await adm.reload({ waitUntil: 'load' });
+await adm.click('.pestana[data-vista="usuarios"]');
+await adm.waitForSelector('#usuarios tr[data-usuario] button[data-usu="pedir-revocar"]', { timeout: 10000 });
+ok(/Chofer Nuevo[\s\S]*visto|Chofer Nuevo[\s\S]*activado/.test(await adm.innerText('#usuarios')), 'su teléfono aparece en la lista');
+await adm.locator('#usuarios tr[data-usuario]', { hasText: 'Chofer Nuevo' }).locator('button[data-usu="pedir-revocar"]').click();
+await adm.click('#usu-panel button[data-usu="revocar"]');
+await adm.waitForFunction(() => /Ninguno/.test([...document.querySelectorAll('#usuarios tr[data-usuario]')].find((t) => /Chofer Nuevo/.test(t.innerText))?.innerText ?? ''), null, { timeout: 8000 });
+ok(true, 'se pierde el teléfono: se revoca desde la pantalla, confirmando antes, y deja de figurar');
+// Que la sesión de ese teléfono deja de valer en el servidor lo prueba
+// prueba_usuarios.php §2 contra la API; acá importa el circuito de pantalla.
+await ctxTel.close();
+await adm.click('#usuarios button[data-usu="nuevo"]');
+await adm.selectOption('#usu-rol', 'supervisor');
+await adm.fill('#usu-nombre', 'Laura Coordinadora');
+await adm.fill('#usu-email', 'laura@camca.test');
+await adm.click('#usu-panel button[data-usu="crear"]');
+await adm.waitForSelector('#usu-panel .usu-secreto', { timeout: 8000 });
+const claveLaura = (await adm.textContent('#usu-panel .usu-secreto')).trim();
+ok(/^Camca-/.test(claveLaura) && /no se vuelve a mostrar/.test(await adm.textContent('#usu-panel')), 'a la oficina se le muestra su contraseña una sola vez');
+const r = await fetch(URL_BASE + '/api/v1/auth/clave', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ email: 'laura@camca.test', clave: claveLaura }) });
+ok(r.status === 200, 'y con esa contraseña entra', String(r.status));
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-usuarios-1280.png'), fullPage: true });
+
 titulo('6h. Portal del cliente (F3.10)');
 await adm.click('.pestana[data-vista="clientes"]');
 await adm.waitForSelector('#clientes table', { timeout: 10000 });

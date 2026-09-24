@@ -44,7 +44,8 @@
     "prueba:ambiental": "php tools/prueba_ambiental.php",
     "prueba:nc": "php tools/prueba_no_conformidades.php",
     "prueba:ocr": "php tools/prueba_ocr.php",
-    "piloto:ocr": "php tools/piloto_ocr.php"
+    "piloto:ocr": "php tools/piloto_ocr.php",
+    "prueba:usuarios": "php tools/prueba_usuarios.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

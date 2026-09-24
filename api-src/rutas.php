@@ -195,6 +195,18 @@ return [
     'POST /ocr/remito/{id}/validar'      => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
     'POST /ocr/remito/{id}/descartar'    => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Usuarios y teléfonos (cierre, F4.6; deuda de la Fase 0) ---
+    // Dar de alta y de baja, administración. Revocar un teléfono perdido, la
+    // coordinación, en el acto. Cambiar la propia contraseña, cada uno.
+    'GET /usuarios'              => ['handler' => 'usuarios', 'roles' => [Policy::SUPERVISOR]],
+    'POST /usuario'              => ['handler' => 'usuarios', 'roles' => [Policy::ADMIN]],
+    'POST /usuario/clave'        => ['handler' => 'usuarios', 'roles' => [Policy::ADMIN]],
+    'POST /usuario/baja'         => ['handler' => 'usuarios', 'roles' => [Policy::ADMIN]],
+    'POST /usuario/reactivar'    => ['handler' => 'usuarios', 'roles' => [Policy::ADMIN]],
+    'POST /dispositivo/revocar'  => ['handler' => 'usuarios', 'roles' => [Policy::SUPERVISOR]],
+    'POST /auth/clave/cambiar'   => ['handler' => 'usuarios', 'roles' => [Policy::SUPERVISOR, Policy::CLIENTE],
+                                     'limite' => ['usuario' => [10, 3600]]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no
