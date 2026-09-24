@@ -141,8 +141,13 @@ Rama `plataforma-fase4`.
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
 | **Fase 3** | **225** | **225** | **32,1 %** |
-| Fase 4 + cierre | 128 | 55 | 7,9 % |
-| **Total** | **700** | **617** | **88,1 %** (hito del 30 % cumplido) |
+| Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
+| **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
+
+### Pasos abiertos
+
+- **F4.4 · Piloto OCR de remitos en papel (35 h).** Hecho en código (`cd74f04`) y probado de punta a punta contra una API de Claude **simulada** que controla la forma exacta del pedido: `npm run prueba:ocr` (40 comprobaciones: nada se auto-confirma, costo por remito exacto con los tokens informados, reintento ante 529, rechazo y clave mala sin frenar la carga, la clave nunca sale del servidor) y `prueba:oficina` §6l desde la pantalla. El set etiquetado (16 fotos) y el medidor están listos y probados. **Falta la medición contra la API real** (precisión por campo y costo por remito): necesita la clave de Anthropic (H17). Se corre con `ANTHROPIC_API_KEY=… php tools/piloto_ocr.php` y escribe `docs/piloto-ocr/RESULTADOS.md`.
+- **F4.5 · Informe del piloto (10 h).** `docs/PILOTO-OCR.md`: método, set, cómo se mide, costo **estimado** con su cuenta (2 a 6 centavos de dólar por remito) y recomendación. Se cierra cuando lleve los números medidos de F4.4.
 
 ### Pasos cerrados
 
@@ -177,6 +182,7 @@ Rama `plataforma-fase4`.
 | F4.1 | 20 | `e273936` | `npm run prueba:sga`: 66 comprobaciones. Un documento con la revisión vencida figura «vencido» (y a 10 días «por vencer»); la historia conserva cada versión con qué cambió, quién la elaboró y quién la aprobó, y la v1 obsoleta se sigue abriendo byte a byte. Una sola vigente: la base la sostiene aun por SQL directo, y de seis aprobaciones simultáneas entra una con un solo eslabón de auditoría. Quien elaboró no aprueba; la v2 vuelve a pedir la toma de conocimiento; un cliente no ve nada (404). `npm run prueba:oficina` §6i: el ciclo desde la pantalla, coordinación y dirección en dos navegadores |
 | F4.2 | 25 | `c4d1b01` | `npm run prueba:ambiental`: 40 comprobaciones sobre una semana sembrada con los cinco casos (trazada al manifiesto M-0001, fuera de plazo, volumen bajo, en plazo con un aviso y no una alarma, sin descarga con alerta alta) y la **propiedad sobre toda la base**: ningún servicio ejecutado sin descarga ni alerta. Planta vencida, manifiesto repetido (escrito como sea), descarga anterior a la jornada o de una jornada sin servicios: rechazados; la base sostiene el manifiesto único y los litros aun por SQL directo. Lo de un viaje se reparte en proporción y la suma da lo que recibió la planta; anular libera el manifiesto y la jornada vuelve a «sin descarga». `npm run prueba:oficina` §6j: planta, descarga y registro imprimible desde la pantalla |
 | F4.3 | 10 | `281d70b` | `npm run prueba:nc`: 46 comprobaciones. El ciclo entero por HTTP, de SGA-NC-000001 abierta a cerrada con la foto de la evidencia, y cada atajo rechazado con su código: verificar sin causa (TRANSICION_INVALIDA), con una acción pendiente (ACCIONES_PENDIENTES), con sólo la corrección (SIN_CORRECTIVA), cumplir con «listo», cambiar la evidencia de una cumplida, que la coordinación cierre lo que trató. «No eficaz» vuelve a tratamiento y la correctiva que no alcanzó deja de contar sin reescribirse. La base rechaza por SQL una cumplida sin evidencia y una cerrada sin verificación; la serie SGA-NC sale sana del auditor de numeración con una anulada. `npm run prueba:oficina` §6k: desde la pantalla, coordinación y dirección |
+| F4.6 | 28 | `96f4b0f` | `node tools/aceptacion_integral.mjs`: las 37 verificaciones del plan en una pasada (reglas duras, build, dataset, 27 pruebas de backend de las cuatro fases y del cierre, interfaz, CSP y cuatro aceptaciones de punta a punta), **1.415 comprobaciones en verde** (después de la revisión adversarial). `node tools/ensayo_produccion.mjs`: la puesta en producción desde cero con cuatro navegadores —instalar por la pantalla con el token, entrar desde el «Ingresar» del sitio, alta del chofer y su teléfono, un día sin señal, remito certificado verificado por QR desde otro teléfono, disposición trazada y el cliente en su portal—, cero errores de JS y cero 500. Manuales por rol (`docs/manuales/`), documentación técnica (`docs/TECNICO.md` y la referencia que se genera del código), e informe final del ANR generado desde los trailers de git (`node tools/informe_anr.mjs` → `docs/INFORME-FINAL-ANR.md`) |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
@@ -202,6 +208,11 @@ Rama `plataforma-fase4`.
 | F3.9 | **El verde de «hecha» y el marrón de «con motivo» de la barra de la jornada (Fase 1) son el mismo color para un daltónico** (ΔE 0,8 con deuteranopía). Ahí lo salva el rayado obligatorio que ya tenía; los gráficos nuevos se diseñaron para no depender de ese par |
 | F3.10 | En el teléfono, **«Ver» y «PDF» del portal quedaban fuera de la pantalla**, dentro del scroll lateral de la tabla, y la comprobación de siempre («la página no se desborda») pasaba igual: la página no se desbordaba, la tabla sí. Lo mostró la captura, no la aserción; ahora se comprueba que el botón esté a la vista. Y el encabezado del portal decía «sin red» estando conectado |
 | F4.2 | El formulario de descarga, **sin ninguna planta habilitada, ofrecía «Registrar»** y terminaba en «Tiene que estar entre 1 y 9223372036854775807»: un número que no le dice nada a nadie. Ahora dice que falta la planta y sólo ofrece cerrar |
+| F4.4 | **La siembra del panel de oficina usaba la ruta del día de la semana**: el jueves la primera parada era de otro cliente y la prueba del portal (F3.10) no encontraba su remito. La batería había dado verde todos los días en que se corrió… que eran miércoles. Ahora siembra siempre la misma ruta |
+| Cierre | **No existía la pantalla de usuarios y teléfonos** que el runbook de la Fase 0 mandaba usar («Dispositivos → generar código / revocar»). Dar de alta un chofer, o cortar un teléfono robado, necesitaba la consola del servidor, que en Hostinger compartido puede no haber. Apareció al escribir el manual del chofer contra la pantalla real |
+| Cierre | **El deploy nunca había llegado a producción por el camino documentado**: los trabajos de GitHub Actions de la cuenta fallan sin arrancar un runner, y el sitio en línea lo sirve hPanel → Git desde la rama `deploy`. El backend no estaba publicado (`/api/` daba 404). De ahí `tools/publicar.mjs` y el instalador de un solo uso |
+| Cierre | En la aceptación del Obj. 2 el diálogo de «no se hizo» se cerraba y la cola se contaba en el mismo instante: entre cerrar el diálogo y escribir la cola hay dos escrituras de IndexedDB de milisegundos. La prueba ahora espera; **queda anotado como riesgo residual** que un cierre en esa ventana exacta (la app muerta en esos milisegundos) mostraría la parada cerrada sin su evento en la cola. Cerrarla del todo pide escribir estado y cola en una sola transacción de IndexedDB |
+| Cierre | Dos bajas cruzadas de administradores se trababan entre sí (cada una bloqueaba su fila y después quería la del otro) y dependían del reintento por deadlock. Ahora se bloquean todos los administradores activos en orden de id antes que nada: se ordenan, y la segunda ve que queda uno solo |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
@@ -288,3 +299,41 @@ migración 0020 que no copia `cuit` a `cuit_activo` no tiene datos que corregir 
 F3.1 no había forma de cargar un CUIT). **Confirmado sin hallazgos** por las dos lentes:
 inyección SQL, XSS en el panel y el portal, aislamiento del portal, doble facturación,
 sumas y saldos, numeración y orden de los bloqueos.
+
+### Revisión adversarial de la Fase 4 y del cierre (§1.9)
+
+Hecha sobre el diff de `plataforma-fase4` (F4.1 a F4.6, con el instalador) con dos lentes
+independientes —seguridad y corrección— y verificación propia de cada hallazgo contra el
+código antes de tocar nada. Los veinte se confirmaron; los arreglos van en la migración
+0030 y en el código, cada uno con su prueba.
+
+| # | Hallazgo | Lente | Gravedad | Prueba |
+|---|---|---|---|---|
+| 1 | **El instalador seguía vivo si `camca_priv` estaba en otro nivel** (el que dice el runbook para una instalación a mano): con el token, alguien ponía una carpeta más cercana y la plataforma pasaba a su base, su pepper y su administrador. Ahora se apaga si CUALQUIER `camca_priv` que la plataforma pueda usar tiene configuración | seguridad | media | `prueba_instalar` §1 |
+| 2 | **La regla de las dos personas (S16) se eludía**: el que aprobaba sólo se comparaba con quien abrió la versión; la dirección subía su propio PDF a una versión ajena, la enviaba y la aprobaba. Ahora tampoco aprueba quien subió o envió | las dos | media | `prueba_sga` §6b |
+| 3 | **El OCR no tenía tope de gasto**: la misma foto se volvía a pagar, dos reprocesos a la vez hacían dos llamadas, sin presupuesto diario. Ahora: tope diario (5 USD por defecto), foto repetida sin llamar, reserva atómica antes de la API y `max_tokens` acotado | seguridad | media | `prueba_ocr` §4b |
+| 4 | Una foto de OCR podía quedar trabada «leyendo» sin nada que hacer en la pantalla; y la pantalla esperaba 180 s mientras el servidor podía tardar 360, la persona volvía a subir la foto y se pagaba dos veces. Ahora la reserva vence a los 10 minutos, la pantalla ofrece leer de nuevo o transcribir a mano, y el servidor tarda como mucho 140 s | corrección | media | `prueba_ocr` §4b |
+| 5 | El instalador podía quedar sin salida: `config.php` escrito antes de migrar, dos instalaciones a la vez se pisaban, y un corte dejaba la plataforma sin administrador con el instalador ya apagado. Ahora hay un lock, `config.php` se escribe al final (antes del commit del administrador) y el error dice la verdad sin mostrar SQL ni rutas | las dos | media | `prueba_instalar`, `ensayo_produccion` |
+| 6 | Los orígenes permitidos perdían el dominio sin www si se instalaba desde www: todo POST desde el otro, el login incluido, daba 403 | corrección | media | revisión de código |
+| 7 | Anular una no conformidad dejaba sus acciones pendientes vivas —y vencidas para siempre— y aceptando evidencia nueva | corrección | media | `prueba_nc` §5 |
+| 8 | Regenerar contraseñas y tocar cuentas de administración no pedía la propia contraseña: con una sesión robada se dejaba afuera a los demás administradores | seguridad | baja | `prueba_usuarios` §3-4 |
+| 9 | Los cambios de usuarios se auditaban después del commit: si el eslabón fallaba, quedaba un cambio de privilegios sin rastro y una contraseña generada que nadie vio | las dos | baja | revisión de código |
+| 10 | El reparto de litros redondeaba cada parte por separado: 1.000 L entre tres jornadas daban 999; 1.001 entre dos, 1.002 | corrección | baja | `prueba_ambiental` §3 |
+| 11 | OCR: el mismo remito escrito «1-4500» y «0001-00004500» se registraba dos veces, sin clave única | corrección | baja | `prueba_ocr` §4b |
+| 12 | Orden de bloqueos invertido (aprobar/retirar un documento; cumplir una acción/verificar su NC): se trababan y salvaba el reintento | corrección | baja | revisión de código |
+| 13 | La serie SGA-NC no se creaba en la migración: dos altas simultáneas en una base nueva se trababan | corrección | baja | 0030 |
+| 14 | Se tomaba conocimiento de una versión ya obsoleta desde una pantalla vieja | corrección | baja | `prueba_sga` §6b |
+| 15 | Los archivos (PDF, evidencia) se escribían en disco antes de validar la versión o la acción: con ids inventados, archivos huérfanos | seguridad | baja | revisión de código |
+| 16 | `GET /instalar` mostraba la ruta del servidor sin token, y el token inválido dormía 2 s ocupando un proceso | seguridad | baja | `prueba_instalar` §1 |
+| 17 | `dispositivo.php` (Fase 0) leía la ruta con la query: un pedido anónimo distinguía qué ids eran choferes activos | seguridad | baja | revisión de código |
+| 18 | El cron de migraciones latía «sin pendientes» aunque no hubiera carpeta de migraciones, escondiendo un deploy roto | corrección | baja | revisión de código |
+| 19 | `GROUP_CONCAT` cortaba en silencio la lista de jornadas de una descarga larga | corrección | baja | revisión de código |
+| 20 | El instalador sin API (hosting sin PHP) reventaba con una excepción en vez de decirlo | recorrida de CSP | baja | `prueba_csp` |
+
+**Decidido y no cambiado, con la razón:** revocar un teléfono no vence los códigos que el
+chofer tiene guardados en el sobre de la base, porque son la contingencia sin señal
+(`PENDIENTES-HUMANOS.md`). **Confirmado sin hallazgos** por las dos lentes: ninguna escalada
+de supervisor a administración ni de chofer o cliente a la oficina, SQL siempre
+parametrizado, XSS (todo pasa por `esc()`), subidas por firma de archivo con `nosniff`, la
+clave de la API y los secretos no salen del servidor, sin SSRF, CSRF en todas las rutas que
+escriben.

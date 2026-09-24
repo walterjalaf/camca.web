@@ -154,6 +154,7 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0027_ambiental.sql | `amb_planta`, `amb_disposicion`, `amb_disposicion_jornada` | Control operacional ambiental: disposición de efluentes de baños químicos. |
 | 0028_no_conformidades.sql | `sga_nc`, `sga_nc_accion` | No conformidades y acciones correctivas (ISO 14001 §10.2). Obj. 5, paso F4.3. |
 | 0029_ocr_remitos.sql | `ocr_remito`, `remito_papel` | Piloto de OCR de remitos en papel. Obj. 5, paso F4.4. |
+| 0030_revision_fase4.sql | (datos o columnas) | Revisión adversarial de la Fase 4. Sólo agrega (las migraciones 0026 a |
 
 64 tablas.
 
@@ -188,6 +189,7 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `ocr.fallbacks` | `true` | lib/Ocr.php |
 | `ocr.modelo` | `'claude-opus-5'` | lib/Ocr.php |
 | `ocr.precios` | `[]` | lib/Ocr.php |
+| `ocr.tope_diario_usd` | `self::TOPE_DIARIO_USD` | lib/Ocr.php |
 | `ocr.url` | `self::URL_API` | lib/Ocr.php |
 | `operacion.hora_desde` | `self::HORA_DESDE` | lib/Desvios.php |
 | `operacion.hora_hasta` | `self::HORA_HASTA` | lib/Desvios.php |

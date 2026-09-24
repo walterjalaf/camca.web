@@ -102,7 +102,15 @@ for (const o of [1, 2, 3, 4, 5]) {
 if (totalPlan) L(`| **Total del proyecto** | | **${totalPlan[1]}** | **${totalPlan[2]} (${totalPlan[3]} %)** |`);
 L();
 const abiertos = [...pasos.values()].filter((p) => !p.cerrado);
-if (abiertos.length) {
+// Si el plan dice en qué estado está cada paso abierto, se copia eso: es más
+// preciso que lo que se puede deducir de los commits.
+const seccionAbiertos = /### Pasos abiertos\n([\s\S]*?)\n### /.exec(plan);
+if (abiertos.length && seccionAbiertos) {
+  L('**Pasos sin cerrar** (sus horas no se cuentan):');
+  L();
+  L(seccionAbiertos[1].trim());
+  L();
+} else if (abiertos.length) {
   L('**Pasos sin cerrar** (sus horas no se cuentan):');
   L();
   for (const p of abiertos) {
