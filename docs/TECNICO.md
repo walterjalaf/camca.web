@@ -1,0 +1,147 @@
+# Documentación técnica — Plataforma CAMCA
+
+Para quien tenga que mantener, auditar o continuar la plataforma. La lista de
+rutas, tablas, claves de configuración, crons y pruebas **se genera del
+código** en [`docs/tecnica/REFERENCIA.md`](tecnica/REFERENCIA.md)
+(`node tools/doc_tecnica.mjs`); acá está lo que no se puede generar: cómo está
+armada y por qué.
+
+---
+
+## 1. Las piezas
+
+```
+camcasoluciones.com.ar
+├── /                 sitio institucional (Astro, estático)
+├── /verificar/       verificación pública de un remito (sin login, F2.4)
+├── /app/             la plataforma: PWA (HTML + módulos JS, sin framework)
+│   ├── /app/                  entrada: PIN del chofer o email y clave de la oficina
+│   ├── /app/campo/            la app del chofer (offline-first)
+│   ├── /app/supervisor/       el panel de oficina (coordinación y administración)
+│   └── /app/cliente/          el portal del cliente
+└── /api/v1/          la API (PHP 8.1+, sin framework ni Composer) → MariaDB/MySQL
+
+fuera de public_html:
+camca_priv/           config.php, claves, evidencias, documentos, logs, estado, backups
+```
+
+- **Sin dependencias en tiempo de ejecución.** Ni framework de JS ni de PHP,
+  ni CDN: el hosting es compartido (Hostinger), sin Composer, y la app de campo
+  tiene que abrir sin señal. Las librerías que hacían falta (PDF, QR) están
+  escritas o vendorizadas en `api-src/lib/`.
+- **Todo lo que la aplicación escribe y todo secreto vive en `camca_priv/`**,
+  fuera de `public_html`: un deploy sincroniza `public_html` y borra lo que no
+  viaja en `dist/`.
+- **El build** (`npm run build`) corre `scripts/guard.mjs` (reglas duras),
+  Astro, y `scripts/postbuild.mjs`, que copia `api-src/` a `dist/api/`, las
+  migraciones con su manifiesto de hashes, escribe la versión, arma el
+  precache del service worker y calcula la CSP de cada página por hashes.
+
+## 2. La app de campo (offline-first)
+
+El chofer trabaja arriba del cerro sin señal. Todo lo que hace se escribe
+primero en IndexedDB (`public/app/js/db.js`, `cola.js`) como **eventos** con
+UUID, y se sube por lotes cuando hay red (`sync.js`, `POST /sync/lote`); las
+fotos y la firma, por trozos (`/sync/adjunto`). El servidor es idempotente por
+UUID y por clave de negocio: un lote repetido no duplica nada.
+
+Reglas que no se negocian (R1–R8 del plan, controladas por `guard.mjs` y por
+`npm run prueba:ui`): la cola nunca se borra con trabajo sin subir; se entra
+con PIN aun sin señal (verificador local); nada depende de APIs que Safari no
+tiene; el vencimiento de la sesión nunca bloquea la captura; el mapa por
+defecto es la lista.
+
+## 3. La API
+
+`api-src/index.php` es el front controller: resuelve la versión, arma la
+sesión y despacha con `lib/Router.php` contra la tabla de `rutas.php`. **Los
+permisos se aplican en el router, no en el handler** (`lib/Policy.php`): cada
+ruta declara sus roles y su límite de tasa, y un handler no se puede olvidar
+de chequearlos. Admin puede lo de supervisor; un cliente recibe 404 en todo lo
+que no es suyo (nunca 403, que confirmaría que existe).
+
+- **Sesión:** token opaco en `Authorization: Bearer` (app) o cookie con CSRF
+  (`lib/Csrf.php` exige `Sec-Fetch-Site` y el token).
+- **Errores:** los esperables son excepciones tipadas (`lib/Errores.php`) que
+  salen como JSON con código propio (`TRANSICION_INVALIDA`, `MANIFIESTO_DUPLICADO`…);
+  cualquier otra cosa es un 500 con id de pedido, y se anota en el log.
+- **Transacciones:** `Db::txReintentable` reintenta víctimas de deadlock. Los
+  bloqueos se toman en orden fijo; los `FOR UPDATE` sobre claves que no existen
+  se evitan (bloquean huecos del índice: fue un deadlock real, ver el plan).
+- **Numeración formal sin huecos** (`lib/Numerador.php`): R23, R28, remitos,
+  propuestas de facturación, notas de crédito y débito, no conformidades. Se
+  consume dentro de la misma transacción que emite; `verificar_numeracion.php`
+  audita huecos y repetidos.
+
+## 4. Evidencia, certificación y auditoría
+
+- **El registro emitido es una foto, no una consulta** (S4bis): R28 y remito
+  guardan sus valores congelados; corregir después no cambia un papel firmado.
+- **Cadena de hashes** (`lib/Hash.php`): cada remito y cada eslabón de
+  auditoría encadena el hash del anterior. **Firma Ed25519** de los remitos con
+  la clave de `camca_priv/` (`lib/Firma.php`, S10). El verificador sólo confía
+  en claves de la configuración, nunca en la base.
+- **Ancla diaria** (`cli/anclar.php`): la cabeza de las dos cadenas sale
+  firmada por mail y dentro del backup cifrado, fuera del proveedor. Es la
+  única defensa contra quien robe la clave de firma y reescriba la historia
+  (la prueba lo demuestra).
+- **Backup** (`cli/backup.php`): cifrado con la clave pública; la privada
+  nunca está en el servidor (S8).
+
+## 5. Módulos por objetivo
+
+| Objetivo | Backend (`api-src/lib/`) | Pantalla (`public/app/js/`) |
+|---|---|---|
+| 1 · Trazabilidad | `Trabajo`, `Numerador`, `Formulario`, `Conciliador`, `Desvios`, `Documento`, `Pdf` | `campo.js`, `supervisor.js` (Cierre, Documentos, Desvíos) |
+| 2 · Remito y certificación | `Remito`, `Certificacion`, `Firma`, `Qr`, `Ancla`, `Auditoria`, `Dump` | `supervisor.js` (Documentos, Auditoría), `verificar/verificar.js` |
+| 3 · Facturación | `Cliente`, `Tarifa`, `Facturacion`, `Exportacion` | `supervisor.js` (Clientes, Tarifas, Facturación) |
+| 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Flota, Indicadores), `cliente.js` |
+| 5 · SGA e IA | `SgaDocumento`, `Ambiental`, `NoConformidad`, `Ocr` | `sga.js` (Gestión ambiental), `ocr.js` (Remitos en papel) |
+
+## 6. Datos
+
+MariaDB 10.6+ o MySQL 8, `utf8mb4`, InnoDB, **todo en UTC** (se muestra en
+hora de Argentina). Las migraciones de `db/migraciones/` son **sólo aditivas**
+(nunca se borra ni renombra una columna en producción) y terminan en `-- FIN`
+para detectar un archivo truncado. Las aplica el cron `migrar.php`, que
+verifica el sha256 de cada una contra el manifiesto del build. Las reglas que
+importan están también en la base (claves únicas «que se apagan», `CHECK`),
+no sólo en el código: las pruebas intentan romperlas por SQL directo.
+
+## 7. Seguridad
+
+- CSP por página con hashes de script, sin `unsafe-inline` en `script-src`
+  (`postbuild.mjs`); `/app/` y `/api/` con `.htaccess` propios
+  (`frame-ancestors 'none'`, `X-Frame-Options: DENY`). Las cabeceras del sitio
+  institucional van en el `.htaccess` raíz, que se pega a mano
+  (`docs/deploy/htaccess-raiz-camca.txt`).
+- Secretos sólo en `camca_priv/config.php`: base, pepper del PIN, token de
+  Wialon, SMTP, clave de firma, clave de la API de Claude. La prueba de flota
+  y la de OCR buscan el token y la clave en `dist/`, en las respuestas, en los
+  logs y en la auditoría.
+- Límites de tasa por identidad (R4); la IP es sólo un tope alto, porque con
+  CGNAT una cuadrilla entera comparte IP.
+- Los logs redactan campos sensibles (`lib/Log.php`).
+
+## 8. Pruebas
+
+Cada paso del plan tiene su verificación ejecutable (lista completa en la
+referencia generada). Las de backend levantan una base propia y el servidor
+PHP de verdad, y prueban por HTTP; las de interfaz usan Chromium real con
+Playwright. La **aceptación integral** las corre todas en orden:
+
+```bash
+npm run build
+CAMCA_PRIV=/ruta/a/camca_priv node tools/aceptacion_integral.mjs
+```
+
+`CAMCA_PRIV` apunta a una carpeta con un `config.php` que sólo necesita el
+acceso a una MariaDB de prueba (cada prueba crea y borra su propia base).
+
+## 9. Puesta en producción
+
+Procedimiento completo en [`docs/deploy/RUNBOOK.md`](deploy/RUNBOOK.md) y
+[`docs/deploy/PRODUCCION.md`](deploy/PRODUCCION.md). En resumen: base MySQL y
+`camca_priv/config.php` (una sola vez, desde hPanel), `dist/` publicado en
+`public_html`, crons de §2.6 del runbook, y el primer administrador con
+`cli/crear_admin.php`.
