@@ -4,6 +4,8 @@
 //
 //  - Disposición de efluentes (F4.2): cada servicio hecho, con la descarga en
 //    planta habilitada que lo cierra o con la alerta que dice por qué no.
+//  - No conformidades (F4.3): de la detección al cierre con la eficacia
+//    comprobada, con la evidencia de cada acción.
 //  - Documentos controlados (F4.1): qué versión rige, quién la aprobó, cuándo
 //    hay que revisarla y quién tomó conocimiento.
 //
@@ -36,7 +38,7 @@ export function iniciar(opciones) {
 }
 
 export async function cargar() {
-  await Promise.all([cargarDisposicion(), cargarDocumentos()]);
+  await Promise.all([cargarDisposicion(), cargarNc(), cargarDocumentos()]);
 }
 
 async function cargarDocumentos() {
@@ -88,6 +90,7 @@ function pintarDisposicion() {
         (a.fecha ? '<b>' + fechaCorta(a.fecha) + ' · ' + esc(a.ruta) + '</b> ' : '') + esc(a.texto) +
         (a.jornada_id && a.codigo === 'sin_disposicion'
           ? ' <button class="app-btn rec-mini" type="button" data-sga="amb-nueva" data-jornada="' + a.jornada_id + '">Registrar descarga</button>' : '') +
+        ' <button class="app-btn rec-mini" type="button" data-sga="nc-desde-alerta" data-alerta="' + d.alertas.indexOf(a) + '">Abrir no conformidad</button>' +
         '</li>').join('') + '</ul>'
     : '<p class="app-nota">Sin alertas: todo lo hecho en el período tiene su descarga, o todavía está en plazo.</p>';
 
@@ -206,6 +209,172 @@ async function abrirRegistro() {
 // ------------------------------------------------------------------
 // Documentos controlados
 // ------------------------------------------------------------------
+// ------------------------------------------------------------------
+// No conformidades (F4.3)
+// ------------------------------------------------------------------
+let ncDatos = null;
+let ncAbierta = null;   // id de la NC cuya ficha está a la vista
+const ESTADO_NC = {
+  abierta: ['sello--mal', 'abierta'], en_tratamiento: ['sello--aviso', 'en tratamiento'],
+  en_verificacion: ['sello--aviso', 'en verificación'], cerrada: ['sello--ok', 'cerrada'], anulada: ['sello--gris', 'anulada'],
+};
+const ESTADO_ACCION = { pendiente: ['sello--aviso', 'pendiente'], cumplida: ['sello--ok', 'cumplida'], descartada: ['sello--gris', 'descartada'] };
+
+async function cargarNc() {
+  try {
+    ncDatos = await api.pedir('/sga/nc');
+    pintarNc();
+    if (ncAbierta !== null) await abrirNc(ncAbierta, false);
+  } catch (e) {
+    ctx.error('amb-nc', e);
+  }
+}
+
+function pintarNc() {
+  const lista = ncDatos.no_conformidades;
+  const cuenta = (e) => lista.filter((x) => x.estado === e).length;
+  const vencidas = lista.reduce((n, x) => n + x.acciones_vencidas, 0);
+  $('amb-nc').innerHTML = '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">No conformidades</p>' +
+    '<button class="app-btn" type="button" data-sga="nc-nueva">Nueva no conformidad</button></div>' +
+    '<ul class="conteos"><li><b>' + cuenta('abierta') + '</b><span>abiertas</span></li><li><b>' + cuenta('en_tratamiento') + '</b><span>en tratamiento</span></li>' +
+    '<li><b>' + cuenta('en_verificacion') + '</b><span>esperando verificación</span></li><li><b>' + vencidas + '</b><span>acciones vencidas</span></li></ul>' +
+    (lista.length
+      ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Número</th><th>Qué pasó</th><th>Origen</th><th>Estado</th><th>Acciones</th><th></th></tr></thead><tbody>' +
+        lista.map((x) => '<tr data-nc="' + x.id + '"><td><b class="trabajo-doc">' + esc(x.numero) + '</b><div class="cli-falta">' + fechaCorta(x.detectada_fecha) + '</div></td>' +
+          '<td>' + esc(x.titulo) + (x.gravedad === 'mayor' ? ' <span class="sello sello--mal">mayor</span>' : '') + '</td>' +
+          '<td>' + esc(x.origen_texto) + '</td><td>' + sello(ESTADO_NC[x.estado]) + '</td>' +
+          '<td>' + (x.acciones_pendientes ? x.acciones_pendientes + ' pendiente' + (x.acciones_pendientes > 1 ? 's' : '') : '—') +
+            (x.acciones_vencidas ? ' <span class="sello sello--mal">' + x.acciones_vencidas + ' vencida' + (x.acciones_vencidas > 1 ? 's' : '') + '</span>' : '') + '</td>' +
+          '<td><button class="app-btn rec-mini" type="button" data-sga="nc-ver" data-id="' + x.id + '">Ver</button></td></tr>').join('') +
+        '</tbody></table></div>'
+      : '<p class="app-nota">No hay no conformidades registradas.</p>') + '</div>';
+}
+
+function formNc(pre = {}) {
+  ncAbierta = null;
+  panel('<p class="app-titulo">Nueva no conformidad</p>' +
+    '<p class="app-nota">Lo que pasó, dónde se vio y quién se hace cargo. La causa y las acciones se cargan después, en su ficha.</p>' +
+    '<form class="cli-form"><div class="app-campo"><label for="nc-titulo">Qué pasó (en una línea)</label><input id="nc-titulo" maxlength="160" value="' + esc(pre.titulo ?? '') + '" /></div>' +
+    '<div class="app-campo"><label for="nc-origen">Cómo se detectó</label><select id="nc-origen">' +
+      Object.entries(ncDatos.origenes).map(([k, t]) => opcion(k, t, pre.origen ?? 'otro')).join('') + '</select></div>' +
+    '<div class="app-campo"><label for="nc-gravedad">Gravedad</label><select id="nc-gravedad">' + opcion('menor', 'menor', pre.gravedad ?? 'menor') +
+      opcion('mayor', 'mayor', pre.gravedad ?? 'menor') + '</select></div>' +
+    '<div class="app-campo"><label for="nc-resp">Responsable <span class="conf-opcional">(opcional)</span></label><select id="nc-resp"><option value="">—</option>' +
+      ncDatos.usuarios.map((u) => opcion(u.id, u.nombre + ' (' + u.rol + ')', '')).join('') + '</select></div>' +
+    '<div class="app-campo sga-ancho"><label for="nc-desc">Descripción</label><textarea id="nc-desc" maxlength="2000" rows="3">' + esc(pre.descripcion ?? '') + '</textarea></div>' +
+    '</form><input type="hidden" id="nc-ref" value="' + esc(pre.ref ?? '') + '" />' +
+    '<p class="trabajo-error" id="sga-error" role="alert" hidden></p>' + botones('data-sga="nc-crear"', 'Abrir'));
+  $('nc-titulo').focus({ preventScroll: true });
+}
+
+async function abrirNc(id, desplazar = true) {
+  ncAbierta = id;
+  abierto = null;
+  let d;
+  try {
+    d = await api.pedir('/sga/nc/' + id);
+  } catch (e) {
+    panel('<p class="app-titulo">No se pudo abrir</p><p class="app-nota">' + esc(e.message) + '</p>' + botones('data-sga="cerrar"', 'Cerrar'));
+    return;
+  }
+  const adm = ctx.soyAdmin;
+  const vivo = d.estado === 'abierta' || d.estado === 'en_tratamiento';
+  const acciones = d.acciones.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Acción</th><th>Vence</th><th>Estado y evidencia</th><th></th></tr></thead><tbody>' +
+      d.acciones.map((a) => '<tr data-accion="' + a.id + '"><td><b>' + esc(a.tipo_texto) + '</b><div>' + esc(a.descripcion) + '</div>' +
+          (a.responsable ? '<div class="cli-falta">' + esc(a.responsable) + '</div>' : '') + '</td>' +
+        '<td>' + fechaCorta(a.vence) + (a.vencida ? ' <span class="sello sello--mal">vencida</span>' : '') + '</td>' +
+        '<td>' + sello(ESTADO_ACCION[a.estado]) + (a.sin_efecto ? ' <span class="sello sello--gris">no fue eficaz</span>' : '') +
+          (a.evidencia ? '<div>' + esc(a.evidencia) + '</div><div class="cli-falta">' + esc(a.cumplida_por ?? '') + ' · ' + diaArt(a.cumplida_utc) + '</div>' : '') +
+          (a.descartada_motivo ? '<div class="cli-falta">Descartada: ' + esc(a.descartada_motivo) + '</div>' : '') +
+          (a.archivo ? '<button class="app-btn rec-mini" type="button" data-sga="nc-archivo" data-id="' + a.id + '">Ver el archivo</button>' : '') + '</td>' +
+        '<td>' + (a.estado === 'pendiente' && vivo
+          ? '<div class="app-campo"><label for="nca-ev-' + a.id + '">Qué se hizo y dónde se comprueba (o por qué se descarta)</label><input id="nca-ev-' + a.id + '" maxlength="2000" /></div>' +
+            '<div class="filtro-fecha sga-subir"><div class="app-campo"><label for="nca-arch-' + a.id + '">Foto o PDF <span class="conf-opcional">(opcional)</span></label>' +
+            '<input id="nca-arch-' + a.id + '" type="file" accept="application/pdf,image/jpeg,image/png" /></div></div>' +
+            '<div class="cli-acciones"><button class="app-btn rec-mini app-btn--principal" type="button" data-sga="nc-cumplir" data-id="' + a.id + '">Cumplida</button>' +
+            '<button class="app-btn rec-mini" type="button" data-sga="nc-descartar" data-id="' + a.id + '">Descartar</button></div>'
+          : '') + '</td></tr>').join('') + '</tbody></table></div>'
+    : '<p class="app-nota">Todavía no tiene acciones.</p>';
+
+  const partes = [];
+  if (vivo) {
+    partes.push('<p class="app-titulo sga-sub">Causa</p><div class="app-campo"><label for="nc-causa">Qué la produjo (no qué pasó)</label>' +
+      '<textarea id="nc-causa" maxlength="2000" rows="3">' + esc(d.causa ?? '') + '</textarea></div>' +
+      '<div class="cli-acciones"><button class="app-btn rec-mini" type="button" data-sga="nc-causa" data-id="' + d.id + '">Guardar la causa</button></div>');
+  } else if (d.causa) {
+    partes.push('<p class="app-titulo sga-sub">Causa</p><p>' + esc(d.causa) + '</p>');
+  }
+  partes.push('<p class="app-titulo sga-sub">Acciones</p>' + acciones);
+  if (vivo) {
+    partes.push('<form class="cli-form"><div class="app-campo"><label for="nca-tipo">Nueva acción</label><select id="nca-tipo">' +
+        Object.entries(ncDatos.tipos_accion).map(([k, t]) => opcion(k, t, 'correctiva')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="nca-desc">Qué hay que hacer</label><input id="nca-desc" maxlength="1000" /></div>' +
+      '<div class="app-campo"><label for="nca-resp">Responsable <span class="conf-opcional">(opcional)</span></label><select id="nca-resp"><option value="">—</option>' +
+        ncDatos.usuarios.map((u) => opcion(u.id, u.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="nca-vence">Para cuándo</label><input id="nca-vence" type="date" value="' + sumarDias(hoyArt(), 7) + '" /></div></form>' +
+      '<div class="cli-acciones"><button class="app-btn rec-mini" type="button" data-sga="nc-accion" data-id="' + d.id + '">Agregar la acción</button>' +
+      (d.estado === 'en_tratamiento' ? '<button class="app-btn rec-mini app-btn--principal" type="button" data-sga="nc-a-verificar" data-id="' + d.id + '">Enviar a verificación de eficacia</button>' : '') +
+      '</div>');
+  }
+  if (d.estado === 'en_verificacion') {
+    partes.push('<p class="app-titulo sga-sub">Verificación de eficacia</p>' + (adm
+      ? '<div class="app-campo"><label for="nc-verif">Cómo se comprobó que la causa no volvió</label><textarea id="nc-verif" maxlength="2000" rows="2"></textarea></div>' +
+        '<div class="cli-acciones"><button class="app-btn rec-mini app-btn--principal" type="button" data-sga="nc-eficaz" data-id="' + d.id + '">Fue eficaz: cerrar</button>' +
+        '<button class="app-btn rec-mini" type="button" data-sga="nc-no-eficaz" data-id="' + d.id + '">No fue eficaz: volver a tratamiento</button></div>'
+      : '<p class="app-nota">La verifica la dirección.</p>'));
+  }
+  if (d.verificacion) partes.push('<p class="app-titulo sga-sub">Última verificación</p><p>' + esc(d.verificacion) +
+    (d.estado === 'cerrada' ? ' <span class="cli-falta">Cerró ' + esc(d.cerro ?? '') + ' · ' + diaArt(d.cerrada_utc) + '</span>' : '') + '</p>');
+  if (adm && ['abierta', 'en_tratamiento', 'en_verificacion'].includes(d.estado)) {
+    partes.push('<div class="filtro-fecha"><div class="app-campo"><label for="nc-anular-motivo">Anular (motivo)</label><input id="nc-anular-motivo" maxlength="255" /></div>' +
+      '<button class="app-btn rec-mini app-btn--peligro" type="button" data-sga="nc-anular" data-id="' + d.id + '">Anular</button></div>');
+  }
+
+  panel('<div class="tar-cabeza"><p class="app-titulo">' + esc(d.numero) + ' · ' + esc(d.titulo) + '</p>' +
+    '<button class="app-btn rec-mini" type="button" data-sga="cerrar">Cerrar</button></div>' +
+    '<p class="app-nota">' + sello(ESTADO_NC[d.estado]) + ' ' + esc(d.origen_texto) + (d.origen_ref ? ' (' + esc(d.origen_ref) + ')' : '') +
+      ' · detectada el ' + fechaCorta(d.detectada_fecha) + (d.detecto ? ' por ' + esc(d.detecto) : '') +
+      (d.responsable ? ' · responsable ' + esc(d.responsable) : '') + ' · gravedad ' + esc(d.gravedad) + '</p>' +
+    '<p>' + esc(d.descripcion) + '</p>' + (d.anulada_motivo ? '<p class="cli-falta">Anulada: ' + esc(d.anulada_motivo) + '</p>' : '') +
+    '<p class="trabajo-error" id="sga-error" role="alert" hidden></p>' + partes.join(''));
+  if (desplazar) $('amb-panel').querySelector('.app-titulo')?.focus?.({ preventScroll: true });
+}
+
+async function accionNc(a, b) {
+  const id = b.dataset.id;
+  if (a === 'nc-crear') {
+    const r = await api.pedir('/sga/nc', { metodo: 'POST', cuerpo: {
+      origen: $('nc-origen').value, origen_ref: $('nc-ref').value || undefined, titulo: $('nc-titulo').value.trim(),
+      descripcion: $('nc-desc').value.trim(), gravedad: $('nc-gravedad').value, responsable_id: Number($('nc-resp').value) || undefined } });
+    await cargarNc();
+    await abrirNc(r.id);
+    return;
+  }
+  if (a === 'nc-causa') {
+    await api.pedir('/sga/nc/' + id + '/causa', { metodo: 'POST', cuerpo: { causa: $('nc-causa').value.trim() } });
+  } else if (a === 'nc-accion') {
+    await api.pedir('/sga/nc/' + id + '/accion', { metodo: 'POST', cuerpo: { tipo: $('nca-tipo').value, descripcion: $('nca-desc').value.trim(),
+      responsable_id: Number($('nca-resp').value) || undefined, vence: $('nca-vence').value } });
+  } else if (a === 'nc-cumplir') {
+    const archivo = $('nca-arch-' + id).files[0];
+    if (archivo) {
+      await api.pedir('/sga/nc/accion/' + id + '/archivo', { metodo: 'POST', cuerpo: archivo, timeout: 120000,
+        headers: { 'X-Camca-Nombre': encodeURIComponent(archivo.name) } });
+    }
+    await api.pedir('/sga/nc/accion/' + id + '/cumplir', { metodo: 'POST', cuerpo: { evidencia: $('nca-ev-' + id).value.trim() } });
+  } else if (a === 'nc-descartar') {
+    await api.pedir('/sga/nc/accion/' + id + '/descartar', { metodo: 'POST', cuerpo: { motivo: $('nca-ev-' + id).value.trim() } });
+  } else if (a === 'nc-a-verificar') {
+    await api.pedir('/sga/nc/' + id + '/verificacion', { metodo: 'POST', cuerpo: {} });
+  } else if (a === 'nc-eficaz' || a === 'nc-no-eficaz') {
+    await api.pedir('/sga/nc/' + id + '/eficacia', { metodo: 'POST', cuerpo: { eficaz: a === 'nc-eficaz', verificacion: $('nc-verif').value.trim() } });
+  } else if (a === 'nc-anular') {
+    await api.pedir('/sga/nc/' + id + '/anular', { metodo: 'POST', cuerpo: { motivo: $('nc-anular-motivo').value.trim() } });
+  }
+  await cargarNc();
+}
+
 const REVISION = {
   vencido: ['sello--mal', 'revisión vencida'],
   por_vencer: ['sello--aviso', 'revisar pronto'],
@@ -288,6 +457,7 @@ function formNuevo() {
 
 async function abrirDetalle(id, desplazar = true) {
   abierto = id;
+  ncAbierta = null;
   let d;
   try {
     d = await api.pedir('/sga/documento/' + id);
@@ -390,7 +560,40 @@ const MOTIVO = {
 
 async function accion(b) {
   const a = b.dataset.sga;
-  if (a === 'cerrar') { abierto = null; panel(''); return; }
+  if (a === 'cerrar') { abierto = null; ncAbierta = null; panel(''); return; }
+  if (a === 'nc-nueva') { formNc(); return; }
+  if (a === 'nc-ver') { await abrirNc(Number(b.dataset.id)); return; }
+  if (a === 'nc-desde-alerta') {
+    const al = dispDatos.alertas[Number(b.dataset.alerta)];
+    formNc({ origen: 'ambiental', gravedad: al.nivel === 'alta' ? 'mayor' : 'menor',
+      ref: al.jornada_id ? 'jornada:' + al.jornada_id : (al.planta_id ? 'planta:' + al.planta_id : ''),
+      titulo: (ETIQUETA_ALERTA[al.codigo] ?? al.codigo).replace(/^./, (c) => c.toUpperCase()) + (al.fecha ? ' · ' + fechaCorta(al.fecha) + ' · ' + al.ruta : ''),
+      descripcion: al.texto });
+    return;
+  }
+  if (a === 'nc-archivo') {
+    const ventana = window.open('', '_blank');
+    try {
+      const blob = await api.documento('/sga/nc/accion/' + b.dataset.id + '/archivo');
+      const url = URL.createObjectURL(blob);
+      if (ventana) ventana.location.href = url; else location.href = url;
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (e) {
+      ventana?.close();
+      mostrarError(e);
+    }
+    return;
+  }
+  if (a.startsWith('nc-')) {
+    b.disabled = true;
+    try {
+      await accionNc(a, b);
+    } catch (e) {
+      b.disabled = false;
+      mostrarError(e);
+    }
+    return;
+  }
   if (a === 'amb-nueva') { formDescarga(b.dataset.jornada); return; }
   if (a === 'amb-planta') { formPlanta(b.dataset.id); return; }
   if (a === 'amb-registro') { await abrirRegistro(); return; }

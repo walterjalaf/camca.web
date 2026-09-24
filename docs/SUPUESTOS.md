@@ -266,3 +266,17 @@ Una descarga puede vaciar varias jornadas, y una jornada puede repartirse en
 dos descargas: lo recibido se reparte entre las jornadas de cada descarga en
 proporción a lo estimado. Anular una descarga no la borra; libera su
 manifiesto para cargarlo bien, y la jornada vuelve a figurar sin descarga.
+
+## S18 · Quién cierra una no conformidad, y con qué
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Quién puede dar por cerrada una no conformidad; (b) qué alcanza como evidencia; (c) qué pasa si lo que se hizo no funcionó |
+| **Se asumió** | (a) La trabaja la **coordinación** (causa, acciones, evidencia) y la cierra la **dirección**, verificando la eficacia por escrito. (b) Toda acción cumplida lleva el **texto** de qué se hizo y dónde se comprueba (obligatorio) y, si se quiere, **una foto o un PDF** (JPG, PNG o PDF, hasta 10 MB, guardado por su huella). (c) «No fue eficaz» la devuelve a tratamiento, marca las correctivas que no alcanzaron —sin reescribirlas— y **exige una correctiva nueva** para volver a verificar. Corregir el efecto (una *corrección*) nunca alcanza sola para cerrar |
+| **Por qué** | ISO 14001 §10.2 pide reaccionar, eliminar la causa, revisar la eficacia y conservar la evidencia. Lo que se saltea en la práctica es la eficacia: se cumple la tarea y se cierra. Por eso cerrar es de otra persona y pide decir cómo se comprobó |
+| **Cómo se revierte** | Los roles, en `api-src/rutas.php` (bloque «No conformidades»). Los tipos de archivo, en `NoConformidad::FIRMAS`. Las reglas de cierre viven en `NoConformidad::aVerificacion()` y en un `CHECK` de la migración 0028 |
+| **Lo introduce** | F4.3 |
+
+Las no conformidades llevan numeración formal sin huecos (`SGA-NC-000001`),
+con el mismo numerador que los R28 y los remitos, y entran en la auditoría de
+numeración. Se pueden abrir desde una alerta de la disposición de efluentes.

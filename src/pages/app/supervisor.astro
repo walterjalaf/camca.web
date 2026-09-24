@@ -180,13 +180,15 @@ import AppLayout from '@layouts/AppLayout.astro';
   </section>
 
   <!-- Gestión ambiental (Obj. 5): lo que hay que leer, la disposición de
-       efluentes de la operación (F4.2) y los documentos controlados (F4.1).
+       efluentes de la operación (F4.2), las no conformidades (F4.3) y los
+       documentos controlados (F4.1).
        Arriba el formulario o la ficha que se esté mirando. -->
   <section data-panel="ambiente" hidden>
     <div id="amb-panel"></div>
     <div id="ambiente">
       <div id="amb-leer"></div>
       <div id="amb-disp"><p class="app-nota">Cargando…</p></div>
+      <div id="amb-nc"></div>
       <div id="amb-docs"></div>
     </div>
   </section>
@@ -370,6 +372,7 @@ import AppLayout from '@layouts/AppLayout.astro';
   .sga-sub { margin: 18px 0 8px; }
   .sga-subir { margin: 6px 0; }
   .sga-subir input[type="file"] { min-height: 44px; font-size: 14px; }
+  .sga-ancho { grid-column: 1 / -1; }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }

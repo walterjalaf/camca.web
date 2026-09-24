@@ -166,6 +166,23 @@ return [
     'POST /ambiental/descarga/anular' => ['handler' => 'ambiental', 'roles' => [Policy::ADMIN]],
     'POST /ambiental/planta'          => ['handler' => 'ambiental', 'roles' => [Policy::ADMIN]],
 
+    // --- No conformidades y acciones correctivas (F4.3, ISO 14001 §10.2) ---
+    // Abrir, analizar y trabajar las acciones, la coordinación; verificar la
+    // eficacia (cerrar) y anular, la dirección.
+    'GET /sga/nc'                        => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'GET /sga/nc/{id}'                   => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc'                       => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/{id}/causa'            => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/{id}/accion'           => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/{id}/verificacion'     => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/{id}/eficacia'         => ['handler' => 'no_conformidades', 'roles' => [Policy::ADMIN]],
+    'POST /sga/nc/{id}/anular'           => ['handler' => 'no_conformidades', 'roles' => [Policy::ADMIN]],
+    'GET /sga/nc/accion/{id}/archivo'    => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/accion/{id}/archivo'   => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR],
+                                             'limite' => ['usuario' => [60, 3600]]],
+    'POST /sga/nc/accion/{id}/cumplir'   => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sga/nc/accion/{id}/descartar' => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no
