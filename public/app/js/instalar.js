@@ -22,7 +22,14 @@ async function estado() {
       '<p class="app-nota">Esta pantalla sirve una sola vez. <a href="/app/">Entrar a la plataforma</a>.</p>';
     return;
   }
-  const d = (await r.json()).datos;
+  // Una respuesta que no es JSON de la API (el hosting sin PHP, una página
+  // de error del proveedor) no es un «listo para instalar».
+  const d = await r.json().then((x) => x?.datos, () => null);
+  if (!r.ok || !d) {
+    $('ins-estado').innerHTML = '<p class="app-titulo">El servidor no contesta como se espera</p>' +
+      '<p class="app-nota">La API de la plataforma no respondió (código ' + r.status + '). Revisá que el deploy haya subido la carpeta <code>api/</code> y que PHP esté activo.</p>';
+    return;
+  }
   const ext = Object.entries(d.extensiones).map(([k, ok]) =>
     '<li>' + sello(ok, 'está', k === 'sodium' ? 'falta: no se van a poder certificar remitos (S10)' : 'falta') + ' extensión <b>' + esc(k) + '</b></li>').join('');
   $('ins-estado').innerHTML = '<p class="app-titulo">Puesta en marcha de la plataforma</p>' +

@@ -106,9 +106,18 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/ocr/remito/{id}/reprocesar` | ocr | supervisor | 60/1 h por usuario | sí |
 | POST | `/ocr/remito/{id}/validar` | ocr | supervisor | — | sí |
 | POST | `/ocr/remito/{id}/descartar` | ocr | supervisor | — | sí |
+| GET | `/usuarios` | usuarios | supervisor | — | — |
+| POST | `/usuario` | usuarios | admin | — | sí |
+| POST | `/usuario/clave` | usuarios | admin | — | sí |
+| POST | `/usuario/baja` | usuarios | admin | — | sí |
+| POST | `/usuario/reactivar` | usuarios | admin | — | sí |
+| POST | `/dispositivo/revocar` | usuarios | supervisor | — | sí |
+| POST | `/auth/clave/cambiar` | usuarios | supervisor, cliente | 10/1 h por usuario | sí |
+| GET | `/instalar` | instalar | publico | — | — |
+| POST | `/instalar` | instalar | publico | — | no |
 | GET | `/verificar/{codigo}` | verificar | publico | 120/1 h por ip | — |
 
-101 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
+110 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
 
 ## Tablas, por migración
 
@@ -250,3 +259,6 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:nc` | `php tools/prueba_no_conformidades.php` |
 | `npm run prueba:ocr` | `php tools/prueba_ocr.php` |
 | `npm run piloto:ocr` | `php tools/piloto_ocr.php` |
+| `npm run prueba:usuarios` | `php tools/prueba_usuarios.php` |
+| `npm run prueba:instalar` | `php tools/prueba_instalar.php` |
+| `npm run aceptacion:integral` | `node tools/aceptacion_integral.mjs` |
