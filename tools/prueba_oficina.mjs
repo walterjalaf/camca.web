@@ -83,7 +83,16 @@ titulo('1. Base sembrada y servidor PHP sirviendo dist/');
 const PUERTO = 8790 + Math.floor(Math.random() * 100);
 const URL_BASE = 'http://127.0.0.1:' + PUERTO;
 const extraCfg = path.join(SALIDA, 'oficina-config.json');
-fs.writeFileSync(extraCfg, JSON.stringify({ sitio: { url_publica: URL_BASE } }));
+// La API de Claude simulada (tools/ocr_mock.php), para la pestaña de remitos
+// en papel (F4.4): controla la forma del pedido y contesta con la etiqueta.
+const PUERTO_OCR = PUERTO + 300;
+const ocrDir = path.join(SALIDA, 'ocr-mock');
+fs.mkdirSync(ocrDir, { recursive: true });
+fs.writeFileSync(path.join(ocrDir, 'clave.txt'), 'sk-ant-OFICINA-de-prueba');
+const ocrMock = spawn(PHP, ['-S', '127.0.0.1:' + PUERTO_OCR, 'tools/ocr_mock.php'],
+  { env: { ...process.env, OCR_MOCK_DIR: ocrDir }, stdio: 'ignore' });
+fs.writeFileSync(extraCfg, JSON.stringify({ sitio: { url_publica: URL_BASE },
+  ocr: { anthropic_api_key: 'sk-ant-OFICINA-de-prueba', url: 'http://127.0.0.1:' + PUERTO_OCR + '/v1/messages' } }));
 
 const sem = JSON.parse(execSync(
   `"${PHP}" ${PHP_ARGS.join(' ')} tools/sembrar_oficina.php camca_prueba_oficina "${extraCfg}"`,
@@ -129,7 +138,7 @@ for (let i = 0; i < 40 && !vivo; i++) {
   try { vivo = (await fetch(URL_BASE + '/api/v1/health?token=h')).status < 500; } catch { /* todavía no */ }
 }
 ok(vivo, 'el servidor responde', URL_BASE);
-if (!vivo) { console.log(logServidor.join('')); servidor.kill(); process.exit(1); }
+if (!vivo) { console.log(logServidor.join('')); servidor.kill(); ocrMock.kill(); process.exit(1); }
 
 // ---------------------------------------------------------------- navegador
 const chromium = await cargarChromium();
@@ -721,6 +730,28 @@ await adm.click('#amb-panel button[data-sga="nc-eficaz"]');
 await adm.waitForFunction(() => /cerrada/.test(document.querySelector('#amb-nc tr[data-nc]')?.innerText ?? ''), null, { timeout: 8000 });
 ok(true, 'la dirección verifica la eficacia y la cierra');
 await adm.screenshot({ path: path.join(SALIDA, 'oficina-no-conformidad-1280.png'), fullPage: true });
+
+titulo('6l. Remitos en papel (F4.4)');
+await page.click('.pestana[data-vista="papel"]');
+await page.waitForSelector('#ocr-foto', { timeout: 10000 });
+const etiquetasOcr = JSON.parse(fs.readFileSync(path.join(RAIZ, 'tools', 'ocr_set', 'etiquetas.json'), 'utf8'));
+const e3 = etiquetasOcr[2].campos;
+await page.setInputFiles('#ocr-foto', path.join(RAIZ, 'tools', 'ocr_set', 'remito-03.jpg'));
+await page.click('button[data-ocr="subir"]');
+await page.waitForSelector('#papel-panel button[data-ocr="validar"]', { timeout: 20000 });
+ok(await page.inputValue('#ocr-cantidad') === String(e3.cantidad + 3) && await page.locator('#papel-panel .ocr-dudoso #ocr-cantidad').count() === 1,
+   'la foto vuelve con el borrador al lado, y la cantidad mal leída viene marcada «revisar»');
+ok(await page.inputValue('#ocr-cliente') === e3.cliente, 'el resto de los campos, precargado', await page.inputValue('#ocr-cliente'));
+await page.waitForFunction(() => (document.getElementById('ocr-img')?.naturalWidth ?? 0) > 0, null, { timeout: 8000 });
+ok(true, 'la foto se ve al lado del formulario');
+ok(/borrador/.test(await page.innerText('#papel tr[data-foto]')), 'y en la lista figura como borrador: todavía no se registró nada');
+await page.screenshot({ path: path.join(SALIDA, 'oficina-papel-1280.png'), fullPage: true });
+await page.fill('#ocr-cantidad', String(e3.cantidad));
+await page.click('#papel-panel button[data-ocr="validar"]');
+await page.waitForFunction(() => /Registrado por/.test(document.getElementById('papel-panel')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/Corrigió: Cantidad de baños/.test(await page.innerText('#papel-panel')), 'la persona corrige la cantidad y confirma: queda registrado, con lo que corrigió');
+ok(/100 %|50 %/.test(await page.innerText('#papel')) && /registrado/.test(await page.innerText('#papel tr[data-foto]')),
+   'la medición del piloto se actualiza con esa validación');
 
 titulo('6h. Portal del cliente (F3.10)');
 await adm.click('.pestana[data-vista="clientes"]');

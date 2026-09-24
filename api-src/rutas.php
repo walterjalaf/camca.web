@@ -183,6 +183,18 @@ return [
     'POST /sga/nc/accion/{id}/cumplir'   => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
     'POST /sga/nc/accion/{id}/descartar' => ['handler' => 'no_conformidades', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Piloto de OCR de remitos en papel (F4.4) ---
+    // Cada foto procesada cuesta dinero (la API de Claude): límite por usuario.
+    'GET /ocr/remitos'                   => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
+    'GET /ocr/remito/{id}'               => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
+    'GET /ocr/remito/{id}/imagen'        => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
+    'POST /ocr/remito'                   => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR],
+                                             'limite' => ['usuario' => [120, 3600]]],
+    'POST /ocr/remito/{id}/reprocesar'   => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR],
+                                             'limite' => ['usuario' => [60, 3600]]],
+    'POST /ocr/remito/{id}/validar'      => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
+    'POST /ocr/remito/{id}/descartar'    => ['handler' => 'ocr', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

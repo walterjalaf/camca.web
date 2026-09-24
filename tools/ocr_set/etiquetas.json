@@ -1,0 +1,242 @@
+[
+  {
+    "archivo": "remito-01.jpg",
+    "caso": "legible, derecho",
+    "campos": {
+      "numero": "0001-00004500",
+      "fecha": "2026-08-03",
+      "cliente": "Julio Hernandez",
+      "sitio": "B. San Juan de los Olivos, Lote 164",
+      "servicio": "limpieza",
+      "cantidad": 1,
+      "receptor": "María Gómez",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-02.jpg",
+    "caso": "torcido 6°",
+    "campos": {
+      "numero": "0001-00004513",
+      "fecha": "2026-08-05",
+      "cliente": "Alfredo Zunino",
+      "sitio": "Zunino, Sta Fe (entre Salta y España)",
+      "servicio": "limpieza",
+      "cantidad": 6,
+      "receptor": "Luis Aguilera",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-03.jpg",
+    "caso": "poca luz",
+    "campos": {
+      "numero": "0001-00004526",
+      "fecha": "2026-08-07",
+      "cliente": "Romina Plana",
+      "sitio": "Cerca del Club UVT, Calle Abraham Tapia",
+      "servicio": "limpieza",
+      "cantidad": 4,
+      "receptor": "Jorge Romera",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-04.jpg",
+    "caso": "sombra de la mano",
+    "campos": {
+      "numero": "0001-00004539",
+      "fecha": "2026-08-09",
+      "cliente": "Alfredo Zunino",
+      "sitio": "Loteo La Plaza, Pasteur y Pasaje Posleman",
+      "servicio": "entrega",
+      "cantidad": 2,
+      "receptor": "Carla Sosa",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-05.jpg",
+    "caso": "sin firma",
+    "campos": {
+      "numero": "0001-00004552",
+      "fecha": "2026-08-11",
+      "cliente": "Rom",
+      "sitio": "Maipú al lado del club Huarpes, Maipú al lado del club Huarpes",
+      "servicio": "retiro",
+      "cantidad": 7,
+      "receptor": "Pedro Quiroga",
+      "firmado": false,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-06.jpg",
+    "caso": "cantidad tachada y corregida",
+    "campos": {
+      "numero": "0001-00004565",
+      "fecha": "2026-08-13",
+      "cliente": "Vila",
+      "sitio": "Frente Industrias Melo, Ruta 20",
+      "servicio": "desagote",
+      "cantidad": 5,
+      "receptor": "Ana Castro",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-07.jpg",
+    "caso": "año de dos cifras",
+    "campos": {
+      "numero": "0001-00004578",
+      "fecha": "2026-08-15",
+      "cliente": "Terusi",
+      "sitio": "Centro Odontológico, Agustín Gómez 468 Oeste",
+      "servicio": "limpieza",
+      "cantidad": 3,
+      "receptor": "Raúl Olivera",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-08.jpg",
+    "caso": "observaciones largas",
+    "campos": {
+      "numero": "0001-00004591",
+      "fecha": "2026-08-17",
+      "cliente": "Pablo",
+      "sitio": "Kiosco, Al lado empresa, Centenario",
+      "servicio": "limpieza",
+      "cantidad": 1,
+      "receptor": "Silvia Díaz",
+      "firmado": true,
+      "observaciones": "Baño 2 con la puerta floja. Se avisó al encargado de obra."
+    }
+  },
+  {
+    "archivo": "remito-09.jpg",
+    "caso": "torcido −4° y poca luz",
+    "campos": {
+      "numero": "0001-00004604",
+      "fecha": "2026-08-19",
+      "cliente": "Juan Manuel Macchi",
+      "sitio": "B. San Juan de los Olivos, Lote 17",
+      "servicio": "limpieza",
+      "cantidad": 6,
+      "receptor": "Martín Ferreyra",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-10.jpg",
+    "caso": "letra apurada",
+    "campos": {
+      "numero": "0001-00004617",
+      "fecha": "2026-08-21",
+      "cliente": "Terusi",
+      "sitio": "EPET N°4, España (entre Córdoba y Gral Paz)",
+      "servicio": "limpieza",
+      "cantidad": 4,
+      "receptor": "Laura Pérez",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-11.jpg",
+    "caso": "sin receptor ni firma",
+    "campos": {
+      "numero": "0001-00004630",
+      "fecha": "2026-08-23",
+      "cliente": "Adaro Claudio",
+      "sitio": "Barrio Tierras del Este, Rawson, M A Casa 3",
+      "servicio": "limpieza",
+      "cantidad": 2,
+      "receptor": null,
+      "firmado": false,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-12.jpg",
+    "caso": "foto lejana",
+    "campos": {
+      "numero": "0001-00004643",
+      "fecha": "2026-08-25",
+      "cliente": "Oliga",
+      "sitio": "Libertador, Libertador",
+      "servicio": "entrega",
+      "cantidad": 7,
+      "receptor": "Claudia Rivas",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-13.jpg",
+    "caso": "legible, otra letra",
+    "campos": {
+      "numero": "0001-00004656",
+      "fecha": "2026-08-27",
+      "cliente": "Carolina Zegaib",
+      "sitio": "25 de Mayo y Zavalla, 25 de Mayo y Zavalla",
+      "servicio": "retiro",
+      "cantidad": 5,
+      "receptor": "Diego Páez",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-14.jpg",
+    "caso": "papel arrugado",
+    "campos": {
+      "numero": "0001-00004669",
+      "fecha": "2026-08-29",
+      "cliente": "Terusi",
+      "sitio": "Planetario, SUM La Legua",
+      "servicio": "desagote",
+      "cantidad": 3,
+      "receptor": "Norma Vera",
+      "firmado": true,
+      "observaciones": null
+    }
+  },
+  {
+    "archivo": "remito-15.jpg",
+    "caso": "observación de rechazo",
+    "campos": {
+      "numero": "0001-00004682",
+      "fecha": "2026-08-31",
+      "cliente": "Lozano (Martin)",
+      "sitio": "Frente a San Francisco Hogar, Boulevard y Mendoza, Rawson",
+      "servicio": "limpieza",
+      "cantidad": 1,
+      "receptor": "Sergio Luna",
+      "firmado": true,
+      "observaciones": "No se pudo limpiar el baño 3: candado."
+    }
+  },
+  {
+    "archivo": "remito-16.jpg",
+    "caso": "torcido 9°",
+    "campos": {
+      "numero": "0001-00004695",
+      "fecha": "2026-09-02",
+      "cliente": "Juan Vega",
+      "sitio": "Loteo Nazareno, Lote A, Calle Proyectada 1",
+      "servicio": "limpieza",
+      "cantidad": 6,
+      "receptor": "Paula Ortiz",
+      "firmado": true,
+      "observaciones": null
+    }
+  }
+]

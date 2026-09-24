@@ -280,3 +280,18 @@ manifiesto para cargarlo bien, y la jornada vuelve a figurar sin descarga.
 Las no conformidades llevan numeración formal sin huecos (`SGA-NC-000001`),
 con el mismo numerador que los R28 y los remitos, y entran en la auditoría de
 numeración. Se pueden abrir desde una alerta de la disposición de efluentes.
+
+## S19 · Piloto de OCR: con qué modelo, y qué hace la persona
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Con qué modelo se leen las fotos y cuánto se está dispuesto a gastar por remito; (b) qué papel se digitaliza (remitos viejos, los que todavía se hacen a mano); (c) quién valida |
+| **Se asumió** | (a) **`claude-opus-5`**, con salida estructurada (esquema JSON fijo de nueve campos más «dudosos») y *fallbacks* del lado del servidor ante un rechazo de seguridad. El costo por foto se calcula con los tokens que informa la API y la tabla de precios de junio de 2026 (5 / 25 USD por millón de tokens de entrada / salida). (b) Cualquier remito de servicio en papel: la foto la saca la oficina. (c) La **coordinación** valida, mirando la foto al lado del borrador; lo que el modelo no leyó con seguridad viene marcado «revisar» |
+| **Por qué** | El modelo más capaz es el punto de partida correcto para medir; bajar de modelo es una decisión de costo que se toma con la medición en la mano, no antes. Validar mirando la foto es la condición del plan («nunca se auto-confirma») y además es lo que mide el piloto en operación: cada corrección de una persona es un error del modelo, campo por campo |
+| **Cómo se revierte** | (a) `ocr.modelo`, `ocr.effort`, `ocr.fallbacks` y `ocr.precios` en `camca_priv/config.php`. (b)(c) Los roles, en `api-src/rutas.php` (bloque «Piloto de OCR») |
+| **Lo introduce** | F4.4 |
+| **Humano** | H17 (la clave de la API y el tope de gasto) |
+
+Se habla con la API por HTTP (curl), no con el SDK de PHP: el hosting
+compartido no tiene Composer (S5). Sin clave configurada nada se rompe: la
+foto se guarda y se transcribe a mano en el mismo formulario.

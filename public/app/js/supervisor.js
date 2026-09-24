@@ -14,6 +14,7 @@ import * as api from './api.js';
 import * as sesion from './sesion.js';
 import * as fmt from './formato.js';
 import * as sga from './sga.js';
+import * as ocr from './ocr.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1841,6 +1842,7 @@ const cargadores = {
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
   planificacion: cargarPlanificacion, indicadores: cargarIndicadores, ambiente: () => sga.cargar(),
+  papel: () => ocr.cargar(),
 };
 const yaCargado = new Set();
 
@@ -1921,6 +1923,7 @@ function destacarJornada() {
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
   sga.iniciar({ soyAdmin, marcarConexion, error });
+  ocr.iniciar({ marcarConexion, error });
   for (const ev of ['pointermove', 'focusin']) $('indicadores').addEventListener(ev, tipIndicadores);
   $('indicadores').addEventListener('pointerleave', () => { if ($('ind-tip')) $('ind-tip').hidden = true; });
   $('ind-filtro').addEventListener('click', (ev) => {

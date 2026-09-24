@@ -26,6 +26,12 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 | H6 | **Custodia de la clave privada del backup** | Dirección de CAMCA | La clave se genera con `php tools/generar_claves_backup.php` en la computadora de quien la va a custodiar, **nunca en el servidor**. Recomendación: dos copias en manos distintas más una impresa. Hay que anotar quién tiene cada una y desde cuándo. Un backup cifrado cuya clave nadie sabe dónde está es un archivo de ruido aleatorio con nombre de backup |
 | H16 | **Clave de firma de los remitos** | Dirección de CAMCA + CIAF | Se genera con `php -d extension=sodium tools/generar_clave_firma.php` en una computadora de confianza y se sube a `camca_priv/`. A diferencia de la del backup, **tiene que vivir en el servidor** (firma sola). Hay que guardar una copia fuera del servidor y anotar su id: si se pierde, los remitos ya firmados siguen verificando **sólo** si su pública queda listada en `firma.claves_publicas`. Sin esta clave la plataforma no certifica (S10) |
 
+## Bloquean medir el piloto de OCR (F4.4 / F4.5)
+
+| # | Qué | Quién | Detalle |
+|---|---|---|---|
+| H17 | **Clave de la API de Claude** para el piloto de OCR, con un tope de gasto mensual | CIAF + CAMCA | Se crea en la consola de Anthropic y va en `camca_priv/config.php` (`ocr.anthropic_api_key`), **nunca** en el repositorio. Con la clave: `ANTHROPIC_API_KEY=… php tools/piloto_ocr.php` mide precisión por campo y costo por remito sobre el set etiquetado (menos de 1 USD la corrida) y escribe `docs/piloto-ocr/RESULTADOS.md`. Sin clave, la pantalla de remitos en papel funciona igual con transcripción manual |
+
 ## Datos que sólo se corrigen en el terreno
 
 | # | Qué | Quién |

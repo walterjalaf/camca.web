@@ -24,8 +24,11 @@ ob_start();
 Prueba::preparar($base, $extra);
 
 $hoy = gmdate('Y-m-d', time() - 3 * 3600);
-$dia = (int) gmdate('N', strtotime($hoy . ' 12:00:00 UTC'));
-$paradas = Prueba::jornada(800, $hoy, $dia);
+// La ruta del MIÉRCOLES, sea el día que sea: con la del día de la semana,
+// el jueves la primera parada era de otro cliente y la prueba del portal
+// (§6h, que entra como Terusi Costanera) no encontraba su remito. La prueba
+// tiene que dar lo mismo cualquier día.
+$paradas = Prueba::jornada(800, $hoy, 3);
 
 Prueba::evidencia($paradas[0], 'foto', 'bytes de una foto de prueba');
 $firma = Prueba::evidencia($paradas[0], 'firma',

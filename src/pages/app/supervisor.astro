@@ -38,6 +38,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       <button type="button" class="pestana" data-vista="recursos" aria-pressed="false">Recursos</button>
       <button type="button" class="pestana" data-vista="indicadores" aria-pressed="false">Indicadores</button>
       <button type="button" class="pestana" data-vista="ambiente" aria-pressed="false">Gestión ambiental</button>
+      <button type="button" class="pestana" data-vista="papel" aria-pressed="false">Remitos en papel</button>
       <button type="button" class="pestana" data-vista="consultas" aria-pressed="false">Consultas del sitio</button>
       <button type="button" class="pestana" data-vista="auditoria" aria-pressed="false">Auditoría</button>
     </div>
@@ -191,6 +192,13 @@ import AppLayout from '@layouts/AppLayout.astro';
       <div id="amb-nc"></div>
       <div id="amb-docs"></div>
     </div>
+  </section>
+
+  <!-- Remitos en papel (F4.4): la foto, el borrador del modelo y la
+       validación de una persona, que es lo único que registra. -->
+  <section data-panel="papel" hidden>
+    <div id="papel-panel"></div>
+    <div id="papel"><p class="app-nota">Cargando…</p></div>
   </section>
 
   <!-- Consultas -->
@@ -373,6 +381,16 @@ import AppLayout from '@layouts/AppLayout.astro';
   .sga-subir { margin: 6px 0; }
   .sga-subir input[type="file"] { min-height: 44px; font-size: 14px; }
   .sga-ancho { grid-column: 1 / -1; }
+  /* Remitos en papel (F4.4): la foto al lado del formulario, para comparar
+     campo por campo sin cambiar de pantalla. */
+  .ocr-aviso { margin: 10px 0; }
+  .ocr-precision { max-width: 420px; }
+  .ocr-ficha { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; margin-top: 12px; }
+  .ocr-foto { margin: 0; position: sticky; top: 12px; }
+  .ocr-foto img { width: 100%; height: auto; display: block; border: 1px solid var(--app-borde); border-radius: var(--app-radio); background: var(--app-sup-2); }
+  .ocr-form { grid-template-columns: 1fr; margin-top: 0; }
+  .ocr-dudoso input, .ocr-dudoso select { border-color: var(--app-aviso-borde); background: var(--app-aviso-sup); }
+  @media (max-width: 900px) { .ocr-ficha { grid-template-columns: 1fr; } .ocr-foto { position: static; } }
 
   .consulta { border-bottom: 1px solid var(--app-linea); padding: 14px 0; }
   .consulta:last-child { border-bottom: 0; }
