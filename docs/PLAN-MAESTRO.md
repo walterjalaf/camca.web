@@ -141,8 +141,8 @@ Rama `plataforma-fase4`.
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
 | **Fase 3** | **225** | **225** | **32,1 %** |
-| Fase 4 + cierre | 128 | 45 | 6,4 % |
-| **Total** | **700** | **607** | **86,7 %** (hito del 30 % cumplido) |
+| Fase 4 + cierre | 128 | 55 | 7,9 % |
+| **Total** | **700** | **617** | **88,1 %** (hito del 30 % cumplido) |
 
 ### Pasos cerrados
 
@@ -176,6 +176,7 @@ Rama `plataforma-fase4`.
 | F3.10 | 10 | `7afaccd` | `npm run prueba:portal`: 41 comprobaciones con dos clientes y un tercero fusionado en uno de ellos. Cada remito ajeno, en HTML y en PDF y desde los dos lados, da 404, y la respuesta es idéntica byte a byte a la de uno inexistente; recorriendo los ids sólo contestan los propios; las 10 rutas de la oficina le dan 404 y un método equivocado no devuelve 405. Cada uno ve exactamente sus desvíos sembrados, y ninguno de control interno. Quitar el acceso corta en el acto la sesión abierta, y reactivarlo no revive ninguna (la prueba negativa falla sin el arreglo). `npm run prueba:oficina` §6h: desde la pantalla, también a 390 px |
 | F4.1 | 20 | `e273936` | `npm run prueba:sga`: 66 comprobaciones. Un documento con la revisión vencida figura «vencido» (y a 10 días «por vencer»); la historia conserva cada versión con qué cambió, quién la elaboró y quién la aprobó, y la v1 obsoleta se sigue abriendo byte a byte. Una sola vigente: la base la sostiene aun por SQL directo, y de seis aprobaciones simultáneas entra una con un solo eslabón de auditoría. Quien elaboró no aprueba; la v2 vuelve a pedir la toma de conocimiento; un cliente no ve nada (404). `npm run prueba:oficina` §6i: el ciclo desde la pantalla, coordinación y dirección en dos navegadores |
 | F4.2 | 25 | `c4d1b01` | `npm run prueba:ambiental`: 40 comprobaciones sobre una semana sembrada con los cinco casos (trazada al manifiesto M-0001, fuera de plazo, volumen bajo, en plazo con un aviso y no una alarma, sin descarga con alerta alta) y la **propiedad sobre toda la base**: ningún servicio ejecutado sin descarga ni alerta. Planta vencida, manifiesto repetido (escrito como sea), descarga anterior a la jornada o de una jornada sin servicios: rechazados; la base sostiene el manifiesto único y los litros aun por SQL directo. Lo de un viaje se reparte en proporción y la suma da lo que recibió la planta; anular libera el manifiesto y la jornada vuelve a «sin descarga». `npm run prueba:oficina` §6j: planta, descarga y registro imprimible desde la pantalla |
+| F4.3 | 10 | `281d70b` | `npm run prueba:nc`: 46 comprobaciones. El ciclo entero por HTTP, de SGA-NC-000001 abierta a cerrada con la foto de la evidencia, y cada atajo rechazado con su código: verificar sin causa (TRANSICION_INVALIDA), con una acción pendiente (ACCIONES_PENDIENTES), con sólo la corrección (SIN_CORRECTIVA), cumplir con «listo», cambiar la evidencia de una cumplida, que la coordinación cierre lo que trató. «No eficaz» vuelve a tratamiento y la correctiva que no alcanzó deja de contar sin reescribirse. La base rechaza por SQL una cumplida sin evidencia y una cerrada sin verificación; la serie SGA-NC sale sana del auditor de numeración con una anulada. `npm run prueba:oficina` §6k: desde la pantalla, coordinación y dirección |
 
 ### Lo que las pruebas encontraron, que es la parte que justifica las horas
 
