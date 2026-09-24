@@ -658,6 +658,35 @@ if (await leer.count()) {
   ok(/Lo leí|Registrar entrega/.test(await adm.innerText('#amb-panel')), 'la toma de conocimiento queda pendiente para los destinatarios');
 }
 
+titulo('6j. Disposición de efluentes (F4.2)');
+await adm.waitForSelector('#amb-disp .tar-cabeza', { timeout: 10000 });
+ok(/No hay plantas cargadas/.test(await adm.innerText('#amb-disp')), 'sin plantas, la pantalla dice que no se puede registrar ninguna descarga');
+await adm.click('#amb-disp button[data-sga="amb-planta"]:not([data-id])');
+await adm.fill('#pl-nombre', 'Planta depuradora OSSE Rawson');
+await adm.fill('#pl-hab', 'Res. 123/2025');
+await adm.fill('#pl-vence', new Date(Date.now() + 200 * 86400e3).toISOString().slice(0, 10));
+await adm.click('#amb-panel button[data-sga="amb-guardar-planta"]');
+await adm.waitForFunction(() => /OSSE Rawson/.test(document.getElementById('amb-disp')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/vigente/.test(await adm.innerText('#amb-disp')), 'administración carga la planta habilitada');
+await page.click('#amb-disp button[data-sga="amb-ver"]');
+await page.waitForFunction(() => /OSSE Rawson/.test(document.getElementById('amb-disp')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/en plazo/.test(await page.innerText('#amb-disp tr[data-jornada]')), 'la jornada de hoy figura «en plazo»: todavía sin descarga, sin alarma');
+await page.click('#amb-disp tr[data-jornada] button[data-sga="amb-nueva"]');
+await page.fill('#amb-litros', '6000');
+await page.fill('#amb-manifiesto', 'osse-00123');
+ok(await page.isChecked('#amb-panel input[name="amb-jornada"]'), 'el formulario llega con la jornada ya marcada');
+await page.click('#amb-panel button[data-sga="amb-guardar"]');
+await page.waitForFunction(() => /OSSE-00123/.test(document.getElementById('amb-disp')?.innerText ?? '')
+  || !(document.getElementById('sga-error')?.hidden ?? true), null, { timeout: 8000 });
+if (await page.locator('#sga-error:not([hidden])').count()) console.log('  error en pantalla: ' + await page.textContent('#sga-error'));
+ok(/OSSE-00123/.test(await page.innerText('#amb-disp')) && /trazada/.test(await page.innerText('#amb-disp tr[data-jornada]')),
+   'la coordinación registra la descarga con su manifiesto y la jornada queda trazada');
+const [registroAmb] = await Promise.all([ctx.waitForEvent('page'), page.click('#amb-disp button[data-sga="amb-registro"]')]);
+await registroAmb.waitForFunction(() => document.body && /Registro de disposición/.test(document.body.innerText), null, { timeout: 10000 });
+ok(/OSSE-00123/.test(await registroAmb.innerText('body')), 'y el registro del período se abre para imprimir, con la descarga');
+await registroAmb.close();
+await page.screenshot({ path: path.join(SALIDA, 'oficina-disposicion-1280.png'), fullPage: true });
+
 titulo('6h. Portal del cliente (F3.10)');
 await adm.click('.pestana[data-vista="clientes"]');
 await adm.waitForSelector('#clientes table', { timeout: 10000 });

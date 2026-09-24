@@ -153,6 +153,19 @@ return [
     'POST /sga/version/{id}/devolver'        => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
     'POST /sga/version/{id}/aprobar'         => ['handler' => 'sga_documentos', 'roles' => [Policy::ADMIN]],
 
+    // --- Disposición de efluentes (F4.2, ISO 14001 §8.1) ---
+    // Cargar la descarga con su manifiesto es de la coordinación del día;
+    // anularla y dar de alta plantas habilitadas, de administración.
+    'GET /ambiental'                  => ['handler' => 'ambiental', 'roles' => [Policy::SUPERVISOR],
+                                          'limite' => ['usuario' => [240, 3600]]],
+    'GET /ambiental/trazabilidad'     => ['handler' => 'ambiental', 'roles' => [Policy::SUPERVISOR],
+                                          'limite' => ['usuario' => [240, 3600]]],
+    'GET /ambiental/registro'         => ['handler' => 'ambiental', 'roles' => [Policy::SUPERVISOR],
+                                          'limite' => ['usuario' => [120, 3600]]],
+    'POST /ambiental/descarga'        => ['handler' => 'ambiental', 'roles' => [Policy::SUPERVISOR]],
+    'POST /ambiental/descarga/anular' => ['handler' => 'ambiental', 'roles' => [Policy::ADMIN]],
+    'POST /ambiental/planta'          => ['handler' => 'ambiental', 'roles' => [Policy::ADMIN]],
+
     // --- Verificación pública (F2.4) ---
     // Sin login: la usa quien escanea el QR del papel. El límite por IP es el
     // backstop contra quien quiera recorrer códigos; con 50 bits al azar no

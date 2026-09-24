@@ -2,6 +2,8 @@
 // Gestión ambiental (Obj. 5): el sistema de gestión ISO 14001 de CAMCA
 // ligado a la operación.
 //
+//  - Disposición de efluentes (F4.2): cada servicio hecho, con la descarga en
+//    planta habilitada que lo cierra o con la alerta que dice por qué no.
 //  - Documentos controlados (F4.1): qué versión rige, quién la aprobó, cuándo
 //    hay que revisarla y quién tomó conocimiento.
 //
@@ -34,14 +36,170 @@ export function iniciar(opciones) {
 }
 
 export async function cargar() {
-  $('ambiente').innerHTML = '<p class="app-nota">Cargando…</p>';
+  await Promise.all([cargarDisposicion(), cargarDocumentos()]);
+}
+
+async function cargarDocumentos() {
   try {
     docDatos = await api.pedir('/sga/documentos');
     ctx.marcarConexion(true, 'conectado');
     pintar();
     if (abierto !== null) await abrirDetalle(abierto, false);
   } catch (e) {
-    ctx.error('ambiente', e);
+    ctx.error('amb-docs', e);
+  }
+}
+
+// ------------------------------------------------------------------
+// Disposición de efluentes (F4.2)
+// ------------------------------------------------------------------
+let dispDatos = null;
+let dispDesde = null;
+let dispHasta = null;
+const sumarDias = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+const hoyArt = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+const NIVEL = { alta: 'sello--mal', media: 'sello--aviso', baja: 'sello--gris' };
+const ETIQUETA_ALERTA = {
+  sin_disposicion: 'sin descarga', pendiente: 'en plazo', fuera_de_plazo: 'fuera de plazo', volumen_bajo: 'volumen bajo',
+  planta_vencida: 'planta vencida', planta_por_vencer: 'planta por vencer',
+};
+const litros = (n) => Number(n).toLocaleString('es-AR') + ' L';
+
+async function cargarDisposicion() {
+  dispHasta ??= hoyArt();
+  dispDesde ??= sumarDias(dispHasta, -13);
+  try {
+    dispDatos = await api.pedir('/ambiental?desde=' + dispDesde + '&hasta=' + dispHasta);
+    ctx.marcarConexion(true, 'conectado');
+    pintarDisposicion();
+  } catch (e) {
+    ctx.error('amb-disp', e);
+  }
+}
+
+function pintarDisposicion() {
+  const d = dispDatos;
+  const r = d.resumen;
+  const adm = ctx.soyAdmin;
+  const selloAlerta = (a) => '<span class="sello ' + NIVEL[a.nivel] + '">' + esc(ETIQUETA_ALERTA[a.codigo] ?? a.codigo) + '</span>';
+
+  const alertas = d.alertas.length
+    ? '<ul class="rec-alertas">' + d.alertas.map((a) => '<li>' + selloAlerta(a) + ' ' +
+        (a.fecha ? '<b>' + fechaCorta(a.fecha) + ' · ' + esc(a.ruta) + '</b> ' : '') + esc(a.texto) +
+        (a.jornada_id && a.codigo === 'sin_disposicion'
+          ? ' <button class="app-btn rec-mini" type="button" data-sga="amb-nueva" data-jornada="' + a.jornada_id + '">Registrar descarga</button>' : '') +
+        '</li>').join('') + '</ul>'
+    : '<p class="app-nota">Sin alertas: todo lo hecho en el período tiene su descarga, o todavía está en plazo.</p>';
+
+  const conteos = '<ul class="conteos">' +
+    '<li><b>' + r.servicios + '</b><span>servicios hechos</span></li>' +
+    '<li><b>' + r.con_disposicion + '</b><span>con descarga trazada</span></li>' +
+    '<li><b>' + r.pendientes + '</b><span>en plazo</span></li>' +
+    '<li><b>' + r.sin_disposicion + '</b><span>sin descarga</span></li>' +
+    '<li><b>' + litros(r.litros_dispuestos) + '</b><span>recibidos en planta, de ' + litros(r.litros_estimados) + ' estimados</span></li></ul>';
+
+  const jornadas = d.jornadas.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Jornada</th><th>Servicios</th><th>Estimado</th>' +
+      '<th>Descarga en planta</th><th>Estado</th><th></th></tr></thead><tbody>' +
+      d.jornadas.map((j) => '<tr data-jornada="' + j.jornada_id + '"><td><b>' + fechaCorta(j.fecha) + '</b><div class="cli-falta">' + esc(j.ruta) + '</div></td>' +
+        '<td>' + j.servicios + '<div class="cli-falta">' + j.banos + ' baños</div></td><td class="trabajo-doc">' + litros(j.litros_estimados) + '</td>' +
+        '<td>' + (j.disposiciones.length
+          ? j.disposiciones.map((x) => fechaCorta(x.fecha) + ' · ' + esc(x.planta) + '<div class="cli-falta">manifiesto ' + esc(x.manifiesto) + ' · ' + litros(x.litros_asignados) + '</div>').join('')
+          : '—') + '</td>' +
+        '<td>' + (j.alertas.length ? j.alertas.map(selloAlerta).join(' ') : '<span class="sello sello--ok">trazada</span>') + '</td>' +
+        '<td>' + (j.disposiciones.length ? '' : '<button class="app-btn rec-mini" type="button" data-sga="amb-nueva" data-jornada="' + j.jornada_id + '">Registrar descarga</button>') + '</td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<p class="app-nota">No hubo servicios hechos en el período.</p>';
+
+  const descargas = d.descargas.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Fecha</th><th>Planta</th><th>Manifiesto</th><th>Litros</th>' +
+      '<th>Jornadas</th><th></th></tr></thead><tbody>' +
+      d.descargas.map((x) => '<tr data-descarga="' + x.id + '"><td>' + fechaCorta(x.fecha) + (x.patente ? '<div class="cli-falta">' + esc(x.patente) + '</div>' : '') + '</td>' +
+        '<td>' + esc(x.planta) + '</td><td class="trabajo-doc">' + esc(x.manifiesto) + '</td><td class="trabajo-doc">' + litros(x.litros) + '</td>' +
+        '<td>' + esc(x.jornadas) + '</td><td>' + (x.estado === 'anulada'
+          ? '<span class="sello sello--gris">anulada</span><div class="cli-falta">' + esc(x.anulada_motivo) + '</div>'
+          : (adm ? '<button class="app-btn rec-mini" type="button" data-sga="amb-pedir-anular" data-id="' + x.id + '">Anular</button>' : '')) + '</td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<p class="app-nota">No hay descargas cargadas en el período.</p>';
+
+  const plantas = (d.plantas.length
+    ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Planta</th><th>Habilitación</th><th>Vence</th><th></th></tr></thead><tbody>' +
+      d.plantas.map((p) => '<tr><td><b>' + esc(p.nombre) + '</b>' + (p.operador ? '<div class="cli-falta">' + esc(p.operador) + '</div>' : '') + '</td>' +
+        '<td class="trabajo-doc">' + esc(p.habilitacion) + '</td>' +
+        '<td>' + (p.habilitacion_vence ? fechaCorta(p.habilitacion_vence) : 'sin vencimiento declarado') + ' ' +
+          (!p.activa ? '<span class="sello sello--gris">de baja</span>' : p.estado === 'vencida' ? '<span class="sello sello--mal">vencida</span>'
+            : p.estado === 'por_vencer' ? '<span class="sello sello--aviso">por vencer</span>' : '<span class="sello sello--ok">vigente</span>') + '</td>' +
+        '<td>' + (adm ? '<button class="app-btn rec-mini" type="button" data-sga="amb-planta" data-id="' + p.id + '">Editar</button>' : '') + '</td></tr>').join('') +
+      '</tbody></table></div>'
+    : '<p class="app-nota">No hay plantas cargadas. Sin una planta habilitada no se puede registrar ninguna descarga.</p>') +
+    (adm ? '<div class="cli-acciones"><button class="app-btn rec-mini" type="button" data-sga="amb-planta">Agregar una planta</button></div>' : '');
+
+  $('amb-disp').innerHTML =
+    '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Disposición de efluentes</p>' +
+    '<div class="cli-acciones"><button class="app-btn" type="button" data-sga="amb-nueva">Registrar descarga</button>' +
+    '<button class="app-btn" type="button" data-sga="amb-registro">Imprimir el registro</button></div></div>' +
+    '<div class="filtro-fecha"><div class="app-campo"><label for="amb-desde">Desde</label><input id="amb-desde" type="date" value="' + d.desde + '" /></div>' +
+    '<div class="app-campo"><label for="amb-hasta">Hasta</label><input id="amb-hasta" type="date" value="' + d.hasta + '" /></div>' +
+    '<button class="app-btn" type="button" data-sga="amb-ver">Ver</button></div>' + conteos +
+    '<p class="app-titulo sga-sub">Alertas</p>' + alertas +
+    '<p class="app-titulo sga-sub">Jornadas</p>' + jornadas +
+    '<p class="app-nota">Estimado: baños atendidos × ' + d.config.litros_por_bano + ' L. Plazo para descargar: ' + d.config.plazo_dias + ' días desde la jornada.</p>' +
+    '<p class="app-titulo sga-sub">Descargas</p>' + descargas +
+    '<p class="app-titulo sga-sub">Plantas de tratamiento</p>' + plantas +
+    '<p class="trabajo-error" id="amb-error-lista" role="alert" hidden></p></div>';
+}
+
+function formDescarga(jornadaId) {
+  const d = dispDatos;
+  const plantas = d.plantas.filter((p) => p.activa && p.estado !== 'vencida');
+  const candidatas = d.jornadas;
+  panel('<p class="app-titulo">Registrar una descarga en planta</p>' +
+    '<p class="app-nota">Con el manifiesto que dio la planta. Marcá de qué jornadas es lo que se descargó.</p>' +
+    '<form class="cli-form"><div class="app-campo"><label for="amb-fecha">Fecha de la descarga</label><input id="amb-fecha" type="date" value="' + hoyArt() + '" /></div>' +
+    '<div class="app-campo"><label for="amb-planta">Planta</label><select id="amb-planta">' + plantas.map((p) => opcion(p.id, p.nombre, '')).join('') + '</select></div>' +
+    '<div class="app-campo"><label for="amb-vehiculo">Vehículo <span class="conf-opcional">(opcional)</span></label><select id="amb-vehiculo"><option value="">—</option>' +
+      d.vehiculos.map((v) => opcion(v.id, v.patente, '')).join('') + '</select></div>' +
+    '<div class="app-campo"><label for="amb-litros">Litros recibidos</label><input id="amb-litros" type="number" min="1" max="60000" inputmode="numeric" /></div>' +
+    '<div class="app-campo"><label for="amb-manifiesto">N.º de manifiesto</label><input id="amb-manifiesto" maxlength="60" /></div>' +
+    '<div class="app-campo"><label for="amb-obs">Observaciones <span class="conf-opcional">(opcional)</span></label><input id="amb-obs" maxlength="255" /></div></form>' +
+    (candidatas.length
+      ? '<fieldset class="plan-activos"><legend>Jornadas que vacía</legend>' + candidatas.map((j) =>
+          '<label><input type="checkbox" name="amb-jornada" value="' + j.jornada_id + '"' + (String(j.jornada_id) === String(jornadaId) ? ' checked' : '') + ' /> ' +
+          fechaCorta(j.fecha) + ' · ' + esc(j.ruta) + ' <span class="cli-falta">' + litros(j.litros_estimados) + (j.disposiciones.length ? ' · ya tiene descarga' : '') + '</span></label>').join('') +
+        '</fieldset>'
+      : '<p class="app-nota">No hay jornadas con servicios hechos en el período elegido.</p>') +
+    (plantas.length ? '' : '<p class="app-nota">No hay ninguna planta con la habilitación vigente: pedile a administración que la cargue.</p>') +
+    '<p class="trabajo-error" id="sga-error" role="alert" hidden></p>' +
+    (plantas.length ? botones('data-sga="amb-guardar"', 'Registrar')
+                    : '<div class="cli-acciones"><button class="app-btn" type="button" data-sga="cerrar">Cerrar</button></div>'));
+  $('amb-litros').focus({ preventScroll: true });
+}
+
+function formPlanta(id) {
+  const p = dispDatos.plantas.find((x) => x.id === Number(id)) ?? {};
+  panel('<p class="app-titulo">' + (p.id ? 'Planta ' + esc(p.nombre) : 'Agregar una planta de tratamiento') + '</p>' +
+    '<p class="app-nota">Sólo se registran descargas en plantas con la habilitación vigente ese día.</p>' +
+    '<form class="cli-form"><div class="app-campo"><label for="pl-nombre">Nombre</label><input id="pl-nombre" maxlength="120" value="' + esc(p.nombre ?? '') + '" /></div>' +
+    '<div class="app-campo"><label for="pl-operador">Operador <span class="conf-opcional">(opcional)</span></label><input id="pl-operador" maxlength="120" value="' + esc(p.operador ?? '') + '" /></div>' +
+    '<div class="app-campo"><label for="pl-hab">N.º de habilitación</label><input id="pl-hab" maxlength="60" value="' + esc(p.habilitacion ?? '') + '" /></div>' +
+    '<div class="app-campo"><label for="pl-vence">Vence <span class="conf-opcional">(si tiene)</span></label><input id="pl-vence" type="date" value="' + esc(p.habilitacion_vence ?? '') + '" /></div>' +
+    '<div class="app-campo"><label for="pl-dir">Dirección <span class="conf-opcional">(opcional)</span></label><input id="pl-dir" maxlength="200" value="' + esc(p.direccion ?? '') + '" /></div>' +
+    (p.id ? '<div class="app-campo"><label for="pl-activa">Estado</label><select id="pl-activa">' + opcion('1', 'activa', p.activa ? '1' : '0') + opcion('0', 'de baja', p.activa ? '1' : '0') + '</select></div>' : '') +
+    '</form><p class="trabajo-error" id="sga-error" role="alert" hidden></p>' +
+    botones('data-sga="amb-guardar-planta"' + (p.id ? ' data-id="' + p.id + '"' : ''), 'Guardar'));
+  $('pl-nombre').focus({ preventScroll: true });
+}
+
+async function abrirRegistro() {
+  const ventana = window.open('', '_blank');
+  try {
+    const blob = await api.documento('/ambiental/registro?desde=' + dispDatos.desde + '&hasta=' + dispDatos.hasta);
+    const url = URL.createObjectURL(new Blob([blob], { type: 'text/html' }));
+    if (ventana) ventana.location.href = url; else location.href = url;
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) {
+    ventana?.close();
+    mostrarError(e, 'amb-error-lista');
   }
 }
 
@@ -89,7 +247,8 @@ function pintar() {
       '<td><button class="app-btn rec-mini" type="button" data-sga="ver" data-doc="' + x.id + '">Ver</button></td></tr>';
   }).join('');
 
-  $('ambiente').innerHTML = pendientes +
+  $('amb-leer').innerHTML = pendientes;
+  $('amb-docs').innerHTML =
     '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Documentos controlados</p>' +
     '<button class="app-btn" type="button" data-sga="nuevo">Nuevo documento</button></div>' + conteos +
     (d.documentos.length
@@ -232,6 +391,24 @@ const MOTIVO = {
 async function accion(b) {
   const a = b.dataset.sga;
   if (a === 'cerrar') { abierto = null; panel(''); return; }
+  if (a === 'amb-nueva') { formDescarga(b.dataset.jornada); return; }
+  if (a === 'amb-planta') { formPlanta(b.dataset.id); return; }
+  if (a === 'amb-registro') { await abrirRegistro(); return; }
+  if (a === 'amb-ver') {
+    dispDesde = $('amb-desde').value || dispDesde;
+    dispHasta = $('amb-hasta').value || dispHasta;
+    await cargarDisposicion();
+    return;
+  }
+  if (a === 'amb-pedir-anular') {
+    const x = dispDatos.descargas.find((y) => y.id === Number(b.dataset.id));
+    panel('<p class="app-titulo">Anular la descarga ' + esc(x?.manifiesto ?? '') + '</p>' +
+      '<p class="app-nota">No se borra: queda anulada con el motivo, y el manifiesto se libera para cargarlo bien.</p>' +
+      '<form class="cli-form"><div class="app-campo"><label for="amb-motivo">Motivo</label><input id="amb-motivo" maxlength="255" /></div></form>' +
+      '<p class="trabajo-error" id="sga-error" role="alert" hidden></p>' + botones('data-sga="amb-anular" data-id="' + b.dataset.id + '"', 'Anular'));
+    $('amb-motivo').focus({ preventScroll: true });
+    return;
+  }
   if (a === 'nuevo') { formNuevo(); return; }
   if (a === 'ver') { await abrirDetalle(Number(b.dataset.doc)); return; }
   if (a === 'abrir-archivo') { await abrirArchivo(b.dataset.version); return; }
@@ -248,11 +425,37 @@ async function accion(b) {
   b.disabled = true;
   const v = b.dataset.version;
   try {
+    if (a === 'amb-guardar') {
+      await api.pedir('/ambiental/descarga', { metodo: 'POST', cuerpo: {
+        fecha: $('amb-fecha').value, planta_id: Number($('amb-planta').value) || 0,
+        vehiculo_id: Number($('amb-vehiculo').value) || undefined, litros: Number($('amb-litros').value) || 0,
+        manifiesto: $('amb-manifiesto').value, observaciones: $('amb-obs').value.trim() || undefined,
+        jornadas: [...document.querySelectorAll('input[name="amb-jornada"]:checked')].map((x) => Number(x.value)) } });
+      panel('');
+      await cargarDisposicion();
+      return;
+    }
+    if (a === 'amb-guardar-planta') {
+      const cuerpo = { nombre: $('pl-nombre').value.trim(), operador: $('pl-operador').value.trim() || undefined,
+        habilitacion: $('pl-hab').value.trim(), habilitacion_vence: $('pl-vence').value || undefined,
+        direccion: $('pl-dir').value.trim() || undefined };
+      if (b.dataset.id) { cuerpo.id = Number(b.dataset.id); cuerpo.activa = $('pl-activa').value === '1'; }
+      await api.pedir('/ambiental/planta', { metodo: 'POST', cuerpo });
+      panel('');
+      await cargarDisposicion();
+      return;
+    }
+    if (a === 'amb-anular') {
+      await api.pedir('/ambiental/descarga/anular', { metodo: 'POST', cuerpo: { id: Number(b.dataset.id), motivo: $('amb-motivo').value.trim() } });
+      panel('');
+      await cargarDisposicion();
+      return;
+    }
     if (a === 'crear') {
       const r = await api.pedir('/sga/documento', { metodo: 'POST', cuerpo: {
         codigo: $('sga-codigo').value, titulo: $('sga-titulo').value.trim(), tipo: $('sga-tipo').value,
         proceso: $('sga-proceso').value.trim() || undefined, revision_meses: Number($('sga-meses').value) || 12 } });
-      await cargar();
+      await cargarDocumentos();
       await abrirDetalle(r.id);
       return;
     }
@@ -279,7 +482,7 @@ async function accion(b) {
       const usuarios = [...document.querySelectorAll('input[name="sga-dest"]:checked')].map((x) => Number(x.value));
       await api.pedir('/sga/documento/' + b.dataset.doc + '/destinatarios', { metodo: 'POST', cuerpo: { usuarios } });
     }
-    await cargar();
+    await cargarDocumentos();
   } catch (e) {
     b.disabled = false;
     mostrarError(e, a === 'leido' ? 'sga-error-pend' : 'sga-error');

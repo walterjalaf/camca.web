@@ -69,6 +69,7 @@ require_once __DIR__ . '/Indicadores.php';
 require_once __DIR__ . '/Mailer.php';
 require_once __DIR__ . '/Remito.php';
 require_once __DIR__ . '/SgaDocumento.php';
+require_once __DIR__ . '/Ambiental.php';
 
 // Versión desplegada: la escribe el postbuild. El healthcheck del pipeline
 // compara este valor contra el sha del commit para saber si el deploy entró.

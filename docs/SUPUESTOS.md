@@ -251,3 +251,18 @@ cliente que se fusionó en otro sigue viendo sólo lo que era de su empresa.
 El chofer no entra a esta pestaña: trabaja con el teléfono en la mano y el PIN.
 Su toma de conocimiento la **registra la oficina** («entregado en mano»), y
 queda quién la registró.
+
+## S17 · Cómo se traza la disposición de efluentes
+
+| | |
+|---|---|
+| **Falta decidir** | (a) Cuántos litros se sacan de un baño por servicio; (b) en cuánto tiempo hay que llevar lo recolectado a planta; (c) quién carga la descarga y con qué comprobante |
+| **Se asumió** | (a) **200 L por baño atendido**, para *estimar*; lo que cuenta como dato es lo que la planta dice que recibió. (b) **2 días** desde la jornada; pasado eso sin descarga, alerta alta. Una diferencia de más del **35 %** entre lo recibido y lo estimado se señala («volumen bajo»). (c) La **oficina** carga la descarga con el **número de manifiesto** que da la planta y marca de qué jornadas es; sólo en plantas con la habilitación vigente ese día |
+| **Por qué** | ISO 14001 §8.1 pide controlar el proceso donde está el aspecto ambiental significativo (el efluente de los baños), y poder mostrarlo. El manifiesto de la planta es el comprobante que ya existe hoy; pedirle al chofer que lo cargue en el teléfono sumaba otra pantalla al campo por algo que igual vuelve en papel a la oficina |
+| **Cómo se revierte** | (a)(b) `ambiental.litros_por_bano`, `ambiental.plazo_dias` y `ambiental.tolerancia` en `camca_priv/config.php`: cambian las alertas, no lo cargado. (c) Si CAMCA quiere que la cargue el chofer, es un evento más del lote de sincronización que llama a `Ambiental::registrar()` |
+| **Lo introduce** | F4.2 |
+
+Una descarga puede vaciar varias jornadas, y una jornada puede repartirse en
+dos descargas: lo recibido se reparte entre las jornadas de cada descarga en
+proporción a lo estimado. Anular una descarga no la borra; libera su
+manifiesto para cargarlo bien, y la jornada vuelve a figurar sin descarga.
