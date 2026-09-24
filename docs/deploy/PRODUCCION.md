@@ -3,25 +3,41 @@
 La guía corta para dejar la plataforma andando en Hostinger. El detalle de
 cada pieza está en [`RUNBOOK.md`](RUNBOOK.md); acá va el orden.
 
-> **Cómo se despliega de verdad (verificado el 24/09/2026).** Los workflows de
-> GitHub Actions del repositorio no corren (los trabajos fallan sin llegar a
-> arrancar un runner), así que el deploy por FTP de `deploy.yml` nunca llegó a
-> producción. El sitio que está en línea lo sirve **hPanel → Git** desde la
-> rama **`deploy`** de este repositorio, que lleva sólo el build (`dist/`) en
-> la raíz. `node tools/publicar.mjs` arma esa rama desde el commit actual.
+> **Cómo se despliega.** Los workflows de GitHub Actions no corren en esta
+> cuenta, y aunque corrieran Hostinger bloquea sus conexiones entrantes. Por
+> eso el servidor **baja** el código, con el mismo esquema que violet-fox:
+> `~/deploy-camca.sh` ([`tools/deploy-servidor.sh`](../../tools/deploy-servidor.sh))
+> corre por cron cada 5 minutos y, si la rama **`deploy`** cambió, la aplica
+> sobre `public_html`. Esa rama lleva sólo el build (`dist/`) en la raíz; la
+> arma `node tools/publicar.mjs` desde el commit actual.
 
 ---
 
 ## Una sola vez
 
-### 1. Publicar el build
+### 1. Poner el servidor a bajar la rama `deploy`
+
+Hace falta SSH a la cuenta de Hostinger con una llave en `~/.ssh/config`, y
+que la llave del servidor (`~/.ssh/id_ed25519`) tenga acceso de lectura al
+repositorio en GitHub. Anotar el host en `node_modules/.camca-deploy/ssh.txt`
+(o en `CAMCA_SSH`) y:
 
 ```bash
-node tools/publicar.mjs --push
+node tools/publicar.mjs --instalar-servidor
 ```
 
-Si en hPanel → Avanzado → **Git** el despliegue automático no está activado,
-tocar **Deploy** en esa pantalla. Comprobar:
+Copia el script a `~/deploy-camca.sh`, respalda `public_html` en
+`~/camca-public_html-<fecha>.tar.gz` y lo pone bajo git. El repositorio git
+queda en `~/camca-deploy.git`, fuera de `public_html`, para que `/.git` no se
+pueda descargar. El `.htaccess` de hPanel no se toca.
+
+Después, en hPanel → Avanzado → **Trabajos cron**, uno cada 5 minutos:
+
+```
+/bin/bash /home/<usuario>/deploy-camca.sh
+```
+
+Comprobar:
 
 - `https://camcasoluciones.com.ar/` → el sitio, con **Ingresar** arriba a la derecha.
 - `https://camcasoluciones.com.ar/app/instalar/` → la pantalla de puesta en marcha.
@@ -101,8 +117,13 @@ posiciones, el OCR deja transcribir a mano, etc.
 
 ```bash
 npm run aceptacion:integral          # con CAMCA_PRIV apuntando a una MariaDB de prueba
-node tools/publicar.mjs --push       # y Deploy en hPanel si no es automático
+node tools/publicar.mjs --push       # el servidor lo baja en menos de 5 minutos
+node tools/publicar.mjs --desplegar  # o sube y despliega ya, por SSH
 ```
 
-Las migraciones nuevas las aplica el cron en menos de 5 minutos. **Fuera del
-horario de las cuadrillas** (después de las 21 h) si el cambio toca `api/`.
+Si el cambio toca `api/` y son entre las 06 y las 21 en San Juan, el servidor
+lo deja **en espera** hasta las 21: hay cuadrillas usando la API. Para sacarlo
+antes, `--desplegar --forzar`. Mientras se escribe la API, `api/MANTENIMIENTO`
+hace que conteste 503 en vez de ejecutar código a medias. Las migraciones
+nuevas las aplica su propio cron en menos de 5 minutos. Todo queda en
+`~/deploy-camca.log`.
