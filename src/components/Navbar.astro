@@ -1,6 +1,6 @@
 ---
 import Logo from '@components/Logo.astro';
-import { NAV, waLink } from '@data/site';
+import { NAV, waLink, APP } from '@data/site';
 const current = Astro.url.pathname;
 const isActive = (href: string) =>
   href === '/' ? current === '/' : current.startsWith(href.split('#')[0]);
@@ -31,7 +31,13 @@ const isActive = (href: string) =>
       )}
     </nav>
 
-    <a href={waLink()} target="_blank" rel="noopener" class="btn btn--solid nav-cta">Solicitar cotización</a>
+    <div class="nav-acciones">
+      <a href={APP.base} rel="nofollow" class="nav-ingresar" aria-label="Ingresar a la plataforma de CAMCA">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+        Ingresar
+      </a>
+      <a href={waLink()} target="_blank" rel="noopener" class="btn btn--solid nav-cta">Solicitar cotización</a>
+    </div>
 
     <button type="button" class="nav-burger" id="nav-burger" aria-label="Abrir menú" aria-expanded="false" aria-controls="mobile-menu">
       <span></span><span></span><span></span>
@@ -50,6 +56,7 @@ const isActive = (href: string) =>
     <a href="/industrias/empresas-privadas" class="mobile-sub">Empresas privadas</a>
     <a href="/nosotros">Nosotros</a>
     <a href="/contacto">Contacto</a>
+    <a href={APP.base} rel="nofollow">Ingresar a la plataforma</a>
     <a href={waLink()} target="_blank" rel="noopener" class="btn btn--solid mobile-cta">Solicitar cotización</a>
   </div>
 </header>
@@ -93,6 +100,16 @@ const isActive = (href: string) =>
   .nav-dropdown-link:hover, .nav-dropdown-link.is-active { background: rgba(255,255,255,0.06); color: #fff; }
 
   .nav-cta { display: none; padding: 0.6rem 1.1rem; font-size: 11px; }
+  /* Acceso a la plataforma (clientes, oficina y choferes): discreto, a la
+     derecha, sin competir con el pedido de cotización. En el teléfono queda
+     a la vista junto al menú, sin tener que abrirlo. */
+  .nav-acciones { display: flex; align-items: center; gap: var(--space-sm); margin-left: auto; }
+  .nav-ingresar {
+    display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 0.9rem;
+    font-family: var(--font-display); font-weight: 600; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase;
+    color: #fff; border: 1px solid var(--line-strong); border-radius: var(--radius-sm); transition: background var(--dur-hover), border-color var(--dur-hover);
+  }
+  .nav-ingresar:hover { background: rgba(255,255,255,0.08); border-color: #fff; }
 
   .nav-burger { display: inline-flex; flex-direction: column; justify-content: center; gap: 5px; width: 44px; height: 44px; padding: 10px; background: none; border: 0; }
   .nav-burger span { display: block; height: 2px; background: #fff; border-radius: 2px; transition: transform 0.25s, opacity 0.2s; }
@@ -113,6 +130,7 @@ const isActive = (href: string) =>
   .mobile-cta { justify-content: center; margin-top: var(--space-sm); border-bottom: 0 !important; }
 
   @media (min-width: 1024px) {
+    .nav-acciones { margin-left: 0; }
     .nav-links { display: flex; }
     .nav-cta { display: inline-flex; }
     .nav-burger { display: none; }
