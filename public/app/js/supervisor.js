@@ -1795,7 +1795,12 @@ function pintarIndicadores(d) {
       tile('Desvíos', fmt.entero(d.desvios.total), (d.desvios.por_severidad.alta ?? 0) + ' de severidad alta') +
       tile('Km medidos', kmTxt(d.km.total.medido), 'contra ' + kmTxt(d.km.total.estimado) + ' estimados · ' + d.km.total.con_medicion + ' de ' + d.km.total.jornadas + ' jornadas medidas') +
       tile('Facturado', fmt.pesos(f.facturado_cent), fmt.pesos(f.en_propuesta_cent) + ' en propuesta') +
-      tile('Por facturar', fmt.pesos(f.por_facturar_cent), f.por_facturar_sin_tarifa ? f.por_facturar_sin_tarifa + ' remitos sin tarifa, no incluidos' : 'certificado, con la tarifa vigente') +
+      tile('Por facturar', fmt.pesos(f.por_facturar_cent), [
+        f.por_facturar_sin_tarifa ? fmt.plural(f.por_facturar_sin_tarifa, 'remito', 'remitos') + ' sin tarifa' : '',
+        f.por_facturar_sin_cliente ? fmt.plural(f.por_facturar_sin_cliente, 'remito', 'remitos') + ' de sitios sin cliente' : '',
+        f.por_facturar_sin_cantidad ? fmt.plural(f.por_facturar_sin_cantidad, 'remito', 'remitos') + ' sin cantidad' : '',
+      ].filter(Boolean).join(' · ') + (f.por_facturar_sin_tarifa || f.por_facturar_sin_cliente || f.por_facturar_sin_cantidad
+        ? ', no incluidos' : 'certificado, con la tarifa vigente')) +
     '</div>' +
     '<div class="ind-graficos">' +
       '<figure class="app-tarjeta ind-fig"><figcaption class="app-titulo">Cumplimiento por día</figcaption><p class="app-nota">Paradas hechas sobre planificadas. Un día sin jornadas queda en blanco.</p>' +

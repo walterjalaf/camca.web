@@ -103,6 +103,20 @@ final class Tarifa
                     'TARIFA_SUPERPUESTA'
                 );
             }
+            // Una tarifa propia del cliente con fecha para atrás cambiaría el
+            // precio de días que ya se le facturaron con la general (0021;
+            // revisión de la Fase 3). La general no puede: si esos días tenían
+            // precio, era otra general, y esa ya choca arriba.
+            if ($cliente !== null) {
+                $facturado = Db::col("SELECT MAX(l.fecha) FROM factura_linea l JOIN factura_propuesta p ON p.id = l.propuesta_id
+                                       WHERE p.cliente_id = :c AND p.estado = 'aprobada' AND l.servicio_codigo = :s
+                                         AND l.fecha >= :d AND (:h IS NULL OR l.fecha <= :h2)",
+                                     [':c' => $cliente, ':s' => $servicio, ':d' => $desde, ':h' => $hasta, ':h2' => $hasta]);
+                if ($facturado !== null) {
+                    throw new ErrorConflicto("A ese cliente ya se le facturó el $facturado con otro precio: la tarifa nueva empieza después de esa fecha.",
+                        'TARIFA_RETROACTIVA');
+                }
+            }
             Db::q(
                 'INSERT INTO tarifa (cliente_id, servicio_codigo, precio_unitario_cent, minimo_cent, adicional_km_cent,
                                      adicional_hora_cent, vigente_desde, vigente_hasta, nota, creado_por, creado_utc)
@@ -138,6 +152,14 @@ final class Tarifa
         }
         return self::conLock($t['cliente_id'] === null ? null : (int) $t['cliente_id'], (string) $t['servicio_codigo'],
             static function () use ($id, $hasta, $usuarioId): array {
+                // No se cierra por debajo de lo ya facturado con ella: la PF
+                // aprobada diría ese precio para un día en que la tabla ya no
+                // lo tendría (0021; revisión de la Fase 3).
+                $ultima = Db::col("SELECT MAX(l.fecha) FROM factura_linea l JOIN factura_propuesta p ON p.id = l.propuesta_id
+                                    WHERE l.tarifa_id = :t AND p.estado = 'aprobada'", [':t' => $id]);
+                if ($ultima !== null && $ultima > $hasta) {
+                    throw new ErrorConflicto("Con esta tarifa ya se facturó el $ultima: se cierra desde ese día en adelante, no antes.", 'TARIFA_FACTURADA');
+                }
                 $st = Db::q('UPDATE tarifa SET vigente_hasta = :h, cerrado_por = :u, cerrado_utc = UTC_TIMESTAMP()
                               WHERE id = :id AND vigente_hasta IS NULL', [':h' => $hasta, ':u' => $usuarioId, ':id' => $id]);
                 if ($st->rowCount() !== 1) throw new ErrorConflicto('Alguien la cerró mientras tanto.', 'TARIFA_CERRADA');
@@ -230,14 +252,33 @@ final class Tarifa
 
     private static function conLock(?int $clienteId, string $servicio, callable $fn): mixed
     {
-        $nombre = 'camca_tarifa_' . ($clienteId ?? 'general') . '_' . $servicio;
-        if ((int) Db::col('SELECT GET_LOCK(:n, 10)', [':n' => $nombre]) !== 1) {
-            throw new ErrorConflicto('Otra persona está cargando una tarifa para lo mismo. Probá de nuevo en un momento.', 'TARIFA_OCUPADA');
-        }
+        return self::bloqueadas([[$clienteId, $servicio]], static fn() => Db::tx($fn));
+    }
+
+    /**
+     * Corre $fn con las tarifas de esos (cliente, servicio) quietas: nadie las
+     * carga ni las cierra mientras tanto. Es el mismo lock con nombre que toman
+     * crear() y cerrar(), así que aprobar una propuesta (que vuelve a cotizar
+     * sus líneas) y tocar una tarifa de ese cliente van de a uno.
+     *
+     * @param array<array{0: ?int, 1: string}> $claves
+     */
+    public static function bloqueadas(array $claves, callable $fn): mixed
+    {
+        $nombres = array_values(array_unique(array_map(
+            static fn(array $k) => 'camca_tarifa_' . ($k[0] ?? 'general') . '_' . $k[1], $claves)));
+        sort($nombres);   // siempre en el mismo orden: dos que esperan no se cruzan
+        $tomados = [];
         try {
-            return Db::tx($fn);
+            foreach ($nombres as $n) {
+                if ((int) Db::col('SELECT GET_LOCK(:n, 10)', [':n' => $n]) !== 1) {
+                    throw new ErrorConflicto('Otra persona está cargando una tarifa para lo mismo. Probá de nuevo en un momento.', 'TARIFA_OCUPADA');
+                }
+                $tomados[] = $n;
+            }
+            return $fn();
         } finally {
-            Db::col('SELECT RELEASE_LOCK(:n)', [':n' => $nombre]);
+            foreach ($tomados as $n) Db::col('SELECT RELEASE_LOCK(:n)', [':n' => $n]);
         }
     }
 

@@ -40,6 +40,8 @@ $ok(Cliente::cuit('31-71792648-6') === null, 'un prefijo que ARCA no usa, tampoc
 $ok(Cliente::cuit('30-7179264-6') === null, 'ni uno con un dígito de menos');
 $diezA = '3071234567';
 $ok(Cliente::cuit($conDv($diezA) ?? '') !== null, 'uno calculado para la prueba, sí');
+$ok(Cliente::cuit($conDv('5500000123') ?? '') === '55-00000123-5' && Cliente::cuit($conDv('5000000001') ?? '') !== null,
+    'los genéricos del exterior (50, 51, 55) también: un cliente extranjero no queda afuera (revisión de la Fase 3)');
 
 $admin = Prueba::supervisor('admin@camca.test', 'admin');
 $sup = Prueba::supervisor('coord@camca.test', 'supervisor');
@@ -165,10 +167,39 @@ $c = Cliente::uno($costanera);
 $ok($u['cuit'] === null && $u['razon_social'] === null && $c['cuit'] === $cuitT,
     'y al deshacer, lo heredado vuelve a su dueño');
 
+// Revisión de la Fase 3: lo heredado que la oficina corrigió DESPUÉS de la
+// fusión es una corrección, y deshacer no la borra.
+$fusionar = static function () use ($costanera, $ucc, $A): int {
+    $pre = Prueba::http('POST', '/api/v1/clientes/fusion', ['origen_id' => $costanera, 'destino_id' => $ucc], $A)['json']['datos'];
+    Prueba::http('POST', '/api/v1/clientes/fusion', ['origen_id' => $costanera, 'destino_id' => $ucc,
+        'confirmacion' => $pre['confirmacion'], 'motivo' => 'Otra vez'], $A);
+    return (int) Db::col('SELECT MAX(id) FROM cliente_fusion');
+};
+$f3 = $fusionar();
+Prueba::http('POST', '/api/v1/cliente', ['id' => $ucc, 'condicion_iva' => 'monotributo'], $A);
+$r = Prueba::http('POST', '/api/v1/clientes/fusion/deshacer', ['fusion_id' => $f3], $A);
+$u = Cliente::uno($ucc);
+$ok($u['condicion_iva'] === 'monotributo' && $u['cuit'] === null && ($r['json']['datos']['conservados'] ?? []) === ['condicion_iva'],
+    'la condición de IVA corregida después de fusionar sobrevive al deshacer; lo que seguía heredado, no',
+    json_encode($r['json']['datos']['conservados'] ?? null));
+Prueba::http('POST', '/api/v1/cliente', ['id' => $ucc, 'condicion_iva' => ''], $A);
+
+// Y si el CUIT del que vuelve ya lo tomó otro cliente, no se rompe: se dice.
+$f4 = $fusionar();
+Prueba::http('POST', '/api/v1/cliente', ['id' => $ucc, 'cuit' => Cliente::cuit($conDv('3071111111'))], $A);
+$r = Prueba::http('POST', '/api/v1/cliente', ['id' => $terusi, 'cuit' => $cuitT], $A);
+$ok($r['estado'] === 200, 'el CUIT que dejó libre la corrección lo toma otro cliente');
+$r = Prueba::http('POST', '/api/v1/clientes/fusion/deshacer', ['fusion_id' => $f4], $A);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'CUIT_EN_USO' && (int) Cliente::uno($costanera)['activo'] === 0,
+    'deshacer contesta 409 diciendo quién tiene el CUIT, en vez de un 500, y no cambia nada', ($r['json']['error']['mensaje'] ?? 'HTTP ' . $r['estado']));
+Prueba::http('POST', '/api/v1/cliente', ['id' => $terusi, 'cuit' => ''], $A);
+$r = Prueba::http('POST', '/api/v1/clientes/fusion/deshacer', ['fusion_id' => $f4], $A);
+$ok($r['estado'] === 200, 'liberado el CUIT, se deshace');
+
 // ===========================================================================
 $titulo('5. Todo quedó en la auditoría');
 $acciones = array_column(Db::todas("SELECT accion FROM auditoria WHERE entidad = 'cliente' ORDER BY id"), 'accion');
-$ok(count(array_keys($acciones, 'fusionado')) === 2 && count(array_keys($acciones, 'fusion_deshecha')) === 2,
+$ok(count(array_keys($acciones, 'fusionado')) === 4 && count(array_keys($acciones, 'fusion_deshecha')) === 4,
     'cada fusión y cada deshacer dejaron su eslabón', implode(',', $acciones));
 $ok(Auditoria::verificarCadena()['problemas'] === [], 'y la cadena de auditoría verifica');
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 en toda la prueba', (string) Prueba::errores500());

@@ -153,6 +153,10 @@ $ok($r['estado'] === 200 && (int) Db::col("SELECT COUNT(*) FROM asignacion WHERE
     'cancelada Los Azules, sus cuatro días quedan cancelados');
 $r = $post('campana', ['nombre' => 'Otra obra', 'desde' => $dia(4), 'hasta' => $dia(4), 'cuadrilla_id' => $c4, 'activos' => [$banos[0]], 'vehiculo_id' => $v2]);
 $ok($r['estado'] === 201, 'y la camioneta, la cuadrilla y los baños quedan libres para otra');
+$t0 = microtime(true);
+$r = $post('campana', ['nombre' => 'Eterna', 'desde' => '0001-01-01', 'hasta' => '9999-12-31', 'cuadrilla_id' => $c4]);
+$ok($r['estado'] === 422 && microtime(true) - $t0 < 3, 'una campaña del año 1 al 9999 se rechaza en el acto, sin armar 3,6 millones de días (revisión de la Fase 3)',
+    'HTTP ' . $r['estado'] . ' en ' . round((microtime(true) - $t0) * 1000) . ' ms');
 $ok(Asignacion::verificar() === [] && Auditoria::verificarCadena()['problemas'] === [], 'todo verifica al final, y cada paso quedó auditado');
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 en toda la prueba', (string) Prueba::errores500());
 Prueba::fin();

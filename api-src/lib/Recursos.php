@@ -114,8 +114,15 @@ final class Recursos
         if ($existe === null) throw new ErrorNoEncontrado('No existe.');
         $clave = "$entidad:$entidadId:$tipo";
         return Db::txReintentable(static function () use ($entidad, $entidadId, $tipo, $vence, $documento, $usuarioId, $clave): array {
-            $previo = Db::una('SELECT id, vence FROM vencimiento WHERE vigente = :c FOR UPDATE', [':c' => $clave]);
-            Db::q('UPDATE vencimiento SET vigente = NULL WHERE vigente = :c', [':c' => $clave]);
+            // Lo que ordena dos cargas de la misma persona es SU fila: un lock
+            // de registro, sin hueco. Buscar el vigente con FOR UPDATE sobre
+            // una clave que todavía no existe tomaba un lock de HUECO, y dos
+            // cargas de personas distintas se trababan entre sí al insertar
+            // (revisión de la Fase 3: 5 deadlocks en 16 cargas simultáneas).
+            Db::q($entidad === 'persona' ? 'SELECT id FROM persona WHERE id = :i FOR UPDATE' : 'SELECT id FROM vehiculo WHERE id = :i FOR UPDATE',
+                  [':i' => $entidadId]);
+            $previo = Db::una('SELECT id, vence FROM vencimiento WHERE vigente = :c', [':c' => $clave]);
+            if ($previo !== null) Db::q('UPDATE vencimiento SET vigente = NULL WHERE id = :i', [':i' => $previo['id']]);
             Db::q('INSERT INTO vencimiento (entidad, entidad_id, tipo, vence, documento, vigente, cargado_por, creado_utc)
                    VALUES (:e, :i, :t, :v, :d, :c, :u, UTC_TIMESTAMP())',
                   [':e' => $entidad, ':i' => $entidadId, ':t' => $tipo, ':v' => $vence,
@@ -208,7 +215,39 @@ final class Recursos
         if (!preg_match('/^[A-Z0-9-]{1,20}$/', $prefijo)) throw new ErrorValidacion(['prefijo' => 'Letras, números y guiones.']);
         if ($desde < 1 || $hasta < $desde || $hasta - $desde >= 500) throw new ErrorValidacion(['hasta' => 'Entre 1 y 500 equipos por vez.']);
         if (Db::col('SELECT id FROM base_operativa WHERE id = :b', [':b' => $baseId]) === null) throw new ErrorNoEncontrado('No existe esa base.');
-        $ancho = max(3, strlen((string) $hasta));
+        // Mientras se da de alta un lote, nadie más da de alta con ese prefijo:
+        // el control de números repetidos de abajo tiene que ver todo.
+        $lock = 'camca_activo_' . $prefijo;
+        if ((int) Db::col('SELECT GET_LOCK(:n, 10)', [':n' => $lock]) !== 1) {
+            throw new ErrorConflicto('Otra persona está dando de alta equipos con ese prefijo. Probá de nuevo en un momento.', 'ALTA_OCUPADA');
+        }
+        try {
+            // Los repetidos se buscan por NÚMERO, no por texto: con el ancho
+            // sacado de «hasta», un lote 1-40 daba B-001… y otro 35-1000 daba
+            // B-0035…, el mismo baño con dos nombres, y el UNIQUE no lo veía
+            // (revisión de la Fase 3). El ancho es el que ya usa ese prefijo.
+            $usados = [];
+            $ancho = null;
+            foreach (Db::todas('SELECT identificador FROM activo WHERE identificador LIKE :p', [':p' => $prefijo . '%']) as $x) {
+                $resto = substr((string) $x['identificador'], strlen($prefijo));
+                if ($resto === '' || !ctype_digit($resto)) continue;
+                $usados[(int) $resto] = $x['identificador'];
+                $ancho = max($ancho ?? 0, strlen($resto));
+            }
+            $ancho ??= max(3, strlen((string) $hasta));
+            $repetidos = array_values(array_intersect_key($usados, array_flip(range($desde, $hasta))));
+            if ($repetidos !== []) {
+                throw new ErrorConflicto('Ya existen ' . implode(', ', array_slice($repetidos, 0, 5)) . (count($repetidos) > 5 ? '…' : '') .
+                    ': no se dio de alta ninguno.', 'ACTIVO_DUPLICADO');
+            }
+            return self::altaLote($tipo, $prefijo, $desde, $hasta, $baseId, $usuarioId, $ancho);
+        } finally {
+            Db::col('SELECT RELEASE_LOCK(:n)', [':n' => $lock]);
+        }
+    }
+
+    private static function altaLote(string $tipo, string $prefijo, int $desde, int $hasta, int $baseId, ?int $usuarioId, int $ancho): array
+    {
         try {
             return Db::txReintentable(static function () use ($tipo, $prefijo, $desde, $hasta, $baseId, $usuarioId, $ancho): array {
                 $ids = [];
@@ -285,8 +324,19 @@ final class Recursos
             if ($estado !== 'baja' && $a['sitio_id'] !== null) {
                 throw new ErrorConflicto("{$a['identificador']} está instalado en un sitio: primero se trae a una base.", 'ACTIVO_INSTALADO');
             }
-            Db::q('UPDATE activo SET estado = :e, nota = :n, actualizado_utc = UTC_TIMESTAMP() WHERE id = :a',
-                  [':e' => $estado, ':n' => trim($motivo) !== '' ? mb_substr(trim($motivo), 0, 255) : $a['nota'], ':a' => $activoId]);
+            $nota = trim($motivo) !== '' ? mb_substr(trim($motivo), 0, 255) : $a['nota'];
+            if ($estado === 'baja') {
+                // De baja no está en ningún lado: se cierra su ubicación. Antes
+                // un baño dado de baja en una obra quedaba «ahí» para siempre
+                // (mover rechaza lo que está de baja) y un conteo por unidad lo
+                // seguía viendo instalado (revisión de la Fase 3).
+                Db::q('UPDATE activo_ubicacion SET hasta_utc = UTC_TIMESTAMP(), abierta = NULL WHERE abierta = :a', [':a' => $activoId]);
+                Db::q("UPDATE activo SET estado = 'baja', sitio_id = NULL, base_id = NULL, nota = :n, actualizado_utc = UTC_TIMESTAMP() WHERE id = :a",
+                      [':n' => $nota, ':a' => $activoId]);
+            } else {
+                Db::q('UPDATE activo SET estado = :e, nota = :n, actualizado_utc = UTC_TIMESTAMP() WHERE id = :a',
+                      [':e' => $estado, ':n' => $nota, ':a' => $activoId]);
+            }
             Hash::auditar('activo', $activoId, 'estado:' . $estado, ['antes' => $a['estado'], 'motivo' => $motivo, 'por' => $usuarioId]);
             return ['id' => $activoId, 'estado' => $estado];
         });
@@ -394,8 +444,12 @@ final class Recursos
     public static function verificar(): array
     {
         $prob = [];
-        foreach (Db::todas('SELECT a.id, a.identificador, a.sitio_id, a.base_id, u.sitio_id AS us, u.base_id AS ub, u.id AS uid
+        foreach (Db::todas('SELECT a.id, a.identificador, a.estado, a.sitio_id, a.base_id, u.sitio_id AS us, u.base_id AS ub, u.id AS uid
                               FROM activo a LEFT JOIN activo_ubicacion u ON u.abierta = a.id') as $x) {
+            if ($x['estado'] === 'baja') {
+                if ($x['uid'] !== null) $prob[] = ['codigo' => 'BAJA_UBICADA', 'detalle' => "{$x['identificador']} está de baja y figura en un lugar."];
+                continue;
+            }
             if ($x['uid'] === null) $prob[] = ['codigo' => 'SIN_UBICACION', 'detalle' => "{$x['identificador']} no está en ningún lado."];
             elseif ((string) $x['sitio_id'] !== (string) $x['us'] || (string) $x['base_id'] !== (string) $x['ub']) {
                 $prob[] = ['codigo' => 'UBICACION_DESFASADA', 'detalle' => "{$x['identificador']}: la ficha y la historia dicen lugares distintos."];

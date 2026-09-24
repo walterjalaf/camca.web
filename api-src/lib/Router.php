@@ -20,6 +20,22 @@ final class Router
         $ruta = '/' . trim($ruta, '/');
         $metodosDelPath = [];
 
+        // Ninguna ruta de la API lleva caracteres codificados: ids, uuid y
+        // códigos son alfanuméricos. Un «%» en el camino sólo sirve para que el
+        // router y el handler lean dos rutas distintas: /facturacion/%65xportar
+        // no casaba con la ruta de admin, entraba por /facturacion/{id} (de
+        // supervisor) y el handler, que decodifica, servía la exportación
+        // contable (revisión de la Fase 3). Se contesta como a una ruta que no
+        // existe, igual para todos.
+        //
+        // La única excepción es el espacio en /verificar/{codigo}: ese código
+        // lo tipea una persona mirando el papel («DF7SX 41JQG»), la ruta es
+        // pública (no hay permisos que confundir) y el handler borra los
+        // espacios. Cualquier otro «%», también ahí, sigue siendo 404.
+        if (str_contains($ruta, '%') && !preg_match('#^/verificar/[0-9A-Za-z-]*(%20[0-9A-Za-z-]*)+$#', $ruta)) {
+            Http::error(404, 'NO_ENCONTRADO', 'Ruta no encontrada.');
+        }
+
         foreach ($this->rutas as $patron => $def) {
             [$m, $p] = explode(' ', $patron, 2);
             $params = $this->coincide($p, $ruta);

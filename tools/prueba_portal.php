@@ -63,7 +63,12 @@ Db::q("UPDATE parada_ejecucion SET conciliacion = 'contradiccion' WHERE id = :p"
 $asignar([$paradas[8]], $terusi);
 Db::q("UPDATE parada_ejecucion SET estado = 'no_ejecutada', cantidad_real = NULL, motivo = 'Portón cerrado' WHERE id = :p", [':p' => $paradas[8]]);
 $verR = [['Cantidad distinta de la planificada', $sitioDe($paradas[1])], ['Cantidad distinta de la planificada', $sitioDe($paradas[6])]];
-$verT = [['Fuera del horario de operación', $sitioDe($paradas[4])], ['Parada no hecha', $sitioDe($paradas[8])]];
+// Y otra no hecha, con un motivo escrito a mano que nombra gente y a otro
+// cliente: el cliente se entera de que no se hizo, no de lo que escribió el chofer.
+$asignar([$paradas[9]], $terusi);
+Db::q("UPDATE parada_ejecucion SET estado = 'no_ejecutada', cantidad_real = NULL, motivo = :m WHERE id = :p",
+      [':m' => 'Me dijo Pedro que los de Rotar no pagaron', ':p' => $paradas[9]]);
+$verT = [['Fuera del horario de operación', $sitioDe($paradas[4])], ['Parada no hecha', $sitioDe($paradas[8])], ['Parada no hecha', $sitioDe($paradas[9])]];
 $internosT = array_values(array_filter(Desvios::entre($fecha, $fecha, ['cliente_id' => $terusi])['desvios'],
     static fn($d) => in_array($d['tipo'], ['fuera_de_orden', 'evidencia'], true)));
 $ok(count($internosT) >= 2, 'y la oficina SÍ ve en los sitios de Terusi un «fuera de orden» y una «evidencia»', (string) count($internosT));
@@ -106,9 +111,14 @@ $pares = static function (array $ds): array {
 };
 sort($verR); sort($verT);
 $ok($pares($pR['desvios'] ?? []) === $verR, 'Rotar ve exactamente sus 2 desvíos, uno en un sitio que era de Mut', json_encode($pares($pR['desvios'] ?? []), JSON_UNESCAPED_UNICODE));
-$ok($pares($pT['desvios'] ?? []) === $verT, 'Terusi ve exactamente los 2 de su servicio: la hora y la parada no hecha', json_encode($pares($pT['desvios'] ?? []), JSON_UNESCAPED_UNICODE));
-$omitida = array_values(array_filter($pT['desvios'] ?? [], static fn($d) => $d['tipo'] === 'Parada no hecha'))[0] ?? [];
-$ok(str_contains($omitida['detalle'] ?? '', 'Portón cerrado'), 'con el motivo de la parada no hecha', $omitida['detalle'] ?? '');
+$ok($pares($pT['desvios'] ?? []) === $verT, 'Terusi ve exactamente los 3 de su servicio: la hora y las dos paradas no hechas', json_encode($pares($pT['desvios'] ?? []), JSON_UNESCAPED_UNICODE));
+$detalleDe = static fn(int $p) => (array_values(array_filter($pT['desvios'] ?? [], static fn($d) => $d['sitio'] === $sitioDe($p)))[0] ?? [])['detalle'] ?? '';
+$ok($detalleDe($paradas[8]) === 'No se hizo: Portón cerrado.', 'con el motivo, cuando es uno de la lista del teléfono', $detalleDe($paradas[8]));
+$ok($detalleDe($paradas[9]) === 'No se hizo. Por el motivo, consultá con CAMCA.' && !str_contains(json_encode($pT, JSON_UNESCAPED_UNICODE), 'Pedro'),
+    'y sin el texto que el chofer escribió a mano: puede nombrar gente u otro cliente', $detalleDe($paradas[9]));
+preg_match('/const FRECUENTES = \[(.*?)\];/s', (string) file_get_contents(dirname(__DIR__) . '/public/app/js/motivo.js'), $js);
+preg_match_all("/'([^']+)'/", $js[1] ?? '', $lista);
+$ok($lista[1] === Desvios::MOTIVOS_FRECUENTES, 'la lista del servidor es la misma que la del teléfono', implode(' · ', $lista[1]));
 $ok(!preg_match('/orden planificado|Evidencia/u', json_encode($pT, JSON_UNESCAPED_UNICODE)), 'y ni rastro del «fuera de orden» ni de la «evidencia»');
 $ok(!str_contains(json_encode($pR, JSON_UNESCAPED_UNICODE) . json_encode($pT, JSON_UNESCAPED_UNICODE), 'Juan Pérez'), 'el nombre del chofer no viaja al portal');
 

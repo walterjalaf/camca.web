@@ -323,21 +323,69 @@ final class Facturacion
      */
     public static function aprobar(int $id, ?int $usuarioId): array
     {
+        $cab = Db::una('SELECT cliente_id FROM factura_propuesta WHERE id = :id', [':id' => $id]);
+        if ($cab === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
+        $claves = [];
+        foreach (Db::todas('SELECT DISTINCT servicio_codigo FROM factura_linea WHERE propuesta_id = :id', [':id' => $id]) as $s) {
+            $claves[] = [(int) $cab['cliente_id'], (string) $s['servicio_codigo']];
+            $claves[] = [null, (string) $s['servicio_codigo']];
+        }
+        // Las tarifas de este cliente (y la general) quietas mientras se
+        // aprueba: la re-cotización de abajo no puede quedar vieja entre la
+        // lectura y el commit.
+        return Tarifa::bloqueadas($claves, static fn(): array => self::aprobarBloqueada($id, $usuarioId));
+    }
+
+    private static function aprobarBloqueada(int $id, ?int $usuarioId): array
+    {
         return self::modificar($id, 'aprobar', $usuarioId, static function () use ($id, $usuarioId): array {
             $p = Db::una('SELECT * FROM factura_propuesta WHERE id = :id FOR UPDATE', [':id' => $id]);
             if ($p === null) throw new ErrorNoEncontrado('No existe esa propuesta.');
             self::soloBorrador($p);
 
+            // Lo que se armó tiene que seguir valiendo para ESTE cliente, con
+            // ESTOS datos fiscales y a ESTE precio (revisión de la Fase 3). Una
+            // fusión deshecha después de armar el borrador le facturaba a uno
+            // el trabajo del otro; una tarifa cerrada o cargada con fecha para
+            // atrás dejaba la factura diciendo un precio y la tabla otro; y un
+            // cambio de condición frente al IVA salía con el comprobante viejo.
+            $cli = Db::una('SELECT * FROM cliente WHERE id = :c', [':c' => $p['cliente_id']]);
+            $desactualizada = static fn(string $por, string $codigo) => new ErrorConflicto(
+                $por . ' Descartá la propuesta y armala de nuevo: sale con lo de hoy.', $codigo);
+            if ((int) $cli['activo'] !== 1) {
+                throw $desactualizada("«{$cli['nombre']}» se fusionó en otro cliente después de armar esta propuesta: se le factura al que quedó.", 'PROPUESTA_DESACTUALIZADA');
+            }
+            $tipo = $cli['condicion_iva'] === 'responsable_inscripto' ? 'A' : 'B';
+            if (self::datosCliente($cli) !== json_decode((string) $p['cliente_json'], true) || $tipo !== $p['tipo_comprobante']) {
+                throw $desactualizada('Los datos fiscales del cliente cambiaron desde que se armó.', 'CLIENTE_CAMBIO');
+            }
+            foreach (Db::todas('SELECT orden, fecha, cantidad, servicio_codigo, tarifa_id, neto_cent FROM factura_linea WHERE propuesta_id = :id ORDER BY orden',
+                               [':id' => $id]) as $l) {
+                try {
+                    $c = Tarifa::cotizar((int) $p['cliente_id'], (string) $l['servicio_codigo'], (string) $l['fecha'], (int) $l['cantidad']);
+                } catch (ErrorConflicto) {
+                    $c = null;
+                }
+                if ($c === null || (int) $c['tarifa_id'] !== (int) $l['tarifa_id'] || (int) $c['subtotal_cent'] !== (int) $l['neto_cent']) {
+                    throw $desactualizada("El precio del {$l['fecha']} (línea {$l['orden']}) cambió desde que se armó.", 'TARIFA_CAMBIO');
+                }
+            }
+
             // Lo que se aprueba tiene que seguir siendo verdad AHORA: si un
             // remito se anuló o un trabajo se movió desde que se armó el
             // borrador, no se aprueba una factura sobre eso.
-            foreach (Db::todas("SELECT r.numero, r.estado, r.unico_activo, r.conformidad, pe.flujo, pe.id AS parada_id
+            $suyos = self::clientesDe((int) $p['cliente_id']);
+            foreach (Db::todas("SELECT r.numero, r.estado, r.unico_activo, r.conformidad, r.cliente_id, pe.flujo, pe.id AS parada_id
                                   FROM factura_linea_remito f JOIN remito r ON r.id = f.remito_id
                                   JOIN parada_ejecucion pe ON pe.id = r.parada_id
                                  WHERE f.propuesta_id = :id FOR UPDATE", [':id' => $id]) as $r) {
                 if ($r['estado'] !== 'emitido' || $r['unico_activo'] === null || $r['conformidad'] !== 'conforme' || $r['flujo'] !== 'facturable') {
                     throw new ErrorConflicto("El remito {$r['numero']} ya no está certificado y listo para facturar. " .
                         'Quitá esa línea o descartá la propuesta.', 'REMITO_NO_CERTIFICADO');
+                }
+                if (!in_array((int) $r['cliente_id'], $suyos, true)) {
+                    throw new ErrorConflicto("El remito {$r['numero']} ya no es de este cliente: se deshizo la fusión que lo traía. " .
+                        'Quitá esa línea o descartá la propuesta.', 'REMITO_DE_OTRO_CLIENTE');
                 }
             }
 

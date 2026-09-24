@@ -135,7 +135,13 @@ final class Exportacion
         if ($s !== '' && in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true) && !preg_match('/^-?\d+,\d{2}$/', $s)) {
             $s = "'" . $s;
         }
-        if (preg_match('/[;"\r\n]/', $s)) $s = '"' . str_replace('"', '""', $s) . '"';
+        // Lo mismo DESPUÉS de una coma o un tabulador: una planilla
+        // configurada en inglés separa por coma, y «ACME,=HIPERVINCULO(…)»
+        // se abría como dos celdas, la segunda una fórmula. Las comillas no lo
+        // evitan: para ese separador abren a mitad de campo y no cuentan
+        // (revisión de la Fase 3; lo mostró la prueba del primer arreglo).
+        $s = preg_replace('/([,\t])(\s*)([=+\-@])/u', "$1$2'$3", $s) ?? $s;
+        if (preg_match('/[;"\r\n\t]/', $s)) $s = '"' . str_replace('"', '""', $s) . '"';
         return $s;
     }
 

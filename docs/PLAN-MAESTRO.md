@@ -140,7 +140,7 @@ Rama `plataforma-fase4`.
 | Fase 0 (preflight + aceptación con chofer, humanos) | 10 | 0 | — |
 | **Fase 1 — bloque A** | **112** | **112** | **16,0 %** |
 | **Fase 2** | **125** | **125** | **17,9 %** |
-| Fase 3 | 225 | 225 | 32,1 % (falta la revisión adversarial) |
+| **Fase 3** | **225** | **225** | **32,1 %** |
 | Fase 4 + cierre | 128 | 0 | — |
 | **Total** | **700** | **562** | **80,3 %** (hito del 30 % cumplido) |
 
@@ -246,3 +246,41 @@ corrección— y verificación propia de cada hallazgo antes de tocar nada. Comm
 | Corrección | Un cierre que llegaba después de verificar cambiaba cantidad y conformidad de un trabajo con remito ya emitido | 8 hallazgos, los 8 arreglados; 5 con prueba propia, las carreras y la foto consistente razonadas sobre el orden de los bloqueos |
 
 Al probar los arreglos apareció un bug de Fase 0: un `parada_cerrada` sin `origen` se rechazaba para siempre.
+
+### Revisión adversarial de la Fase 3 (§1.9)
+
+Hecha sobre el diff de `plataforma-fase3` (F3.1 a F3.10) con dos lentes independientes
+—seguridad y corrección— y verificación propia de cada hallazgo contra el código antes de
+tocar nada. Cada arreglo tiene su prueba, y cada prueba usa un código de error o una medida
+que sólo existe con el arreglo: sin él, falla.
+
+| # | Hallazgo | Gravedad | Prueba |
+|---|---|---|---|
+| 1 | **Un supervisor se hacía admin**: emitía un código de enrolamiento a nombre de un admin y lo canjeaba él (el canje crea la sesión con el rol del destinatario). Con eso aprobaba facturas, emitía notas de crédito y daba accesos al portal. Venía de la Fase 0, pero rompía la separación supervisor/admin de toda la Fase 3. Ahora sólo se enrola el teléfono de un chofer, y el canje y el PIN rechazan cualquier otro rol | alta | `prueba_aprobacion` §9 |
+| 2 | **`/trabajo/mover` movía estados de facturación**: un supervisor marcaba trabajo «facturado» sin factura (nunca se cobraba) o trababa un borrador para siempre | alta | `prueba_aprobacion` §9 |
+| 3 | **Una fusión, o su deshacer, con un borrador abierto facturaba al cliente equivocado**: `aprobar` no volvía a mirar de quién era cada remito | alta | `prueba_aprobacion` §9 |
+| 4 | **`/facturacion/%65xportar`**: el router comparaba la ruta cruda y el handler la decodificaba; un supervisor bajaba la planilla contable de admin. Ahora un `%` en la ruta es 404 para todas | media | `prueba_aprobacion` §9 |
+| 5 | **Tarifas cambiadas por debajo de lo facturado** (cerrar con fecha anterior, o una propia del cliente con fecha para atrás), y un borrador que se aprobaba con el precio o los datos fiscales viejos. `aprobar` vuelve a cotizar bajo el mismo lock que la tarifa | media | `prueba_aprobacion` §9 |
+| 6 | **Deadlock al cargar vencimientos**: `FOR UPDATE` sobre una clave única que no existe bloquea un hueco; 5 de 16 cargas simultáneas se reintentaban. Ahora 0. El mismo patrón estaba en el alta de accesos del portal (F3.10) | media | `prueba_recursos` §6 |
+| 7 | Deshacer una fusión borraba correcciones hechas después, y con el CUIT tomado por otro daba un 500 | baja | `prueba_clientes` |
+| 8 | Un lote de equipos con otro ancho de numeración (M-0610 = M-610) creaba el mismo equipo con dos nombres | baja | `prueba_recursos` §7 |
+| 9 | Un equipo dado de baja en obra quedaba «instalado» para siempre | baja | `prueba_recursos` §7 |
+| 10 | Del año 1 al 9999 en indicadores o campañas: 3,6 millones de fechas antes de mirar el tope, sin memoria, 500 | baja | `prueba_indicadores`, `prueba_asignacion` |
+| 11 | CSV: una coma antes de una fórmula la dejaba viva en una planilla en inglés. **El primer arreglo (comillas) no alcanzaba** y lo mostró la prueba nueva: para ese separador las comillas abren a mitad de campo y no cuentan | baja | `prueba_exportacion` |
+| 12 | La fila de control del detalle sumaba las NC en vez de restarlas | baja | `prueba_exportacion` |
+| 13 | El tablero sumaba «por facturar» lo que la facturación no puede armar (sitios sin cliente) | baja | `prueba_indicadores` |
+| 14 | El portal mostraba el motivo escrito a mano por el chofer; ahora sólo los de la lista del teléfono (S15) | baja | `prueba_portal` |
+| 15 | CUIT genéricos del exterior (50, 51, 55) rechazados | baja | `prueba_clientes` |
+
+**El arreglo 4 rompió una prueba de la Fase 2, y la batería completa lo vio.** Rechazar todo
+`%` en la ruta dejaba en 404 un código de verificación tipeado con un espacio en vez del guion
+(`prueba_verificacion` §5, de F2.4). Quedó una sola excepción, explícita: espacios en
+`/verificar/{codigo}`, que es pública y no tiene permisos que confundir. Un guion codificado
+ahí, o un espacio en cualquier otra ruta, sigue siendo 404 (dos comprobaciones nuevas).
+
+**Descartados, con la razón:** la cantidad «sin tope» que desbordaría la cotización no
+existe (`cantidad_real` es `SMALLINT UNSIGNED` con la base en modo estricto); y la
+migración 0020 que no copia `cuit` a `cuit_activo` no tiene datos que corregir (antes de
+F3.1 no había forma de cargar un CUIT). **Confirmado sin hallazgos** por las dos lentes:
+inyección SQL, XSS en el panel y el portal, aislamiento del portal, doble facturación,
+sumas y saldos, numeración y orden de los bloqueos.

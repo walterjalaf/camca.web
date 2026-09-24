@@ -15,7 +15,9 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  */
 final class Cliente
 {
-    private const PREFIJOS_CUIT = ['20', '23', '24', '27', '30', '33', '34'];
+    // 50, 51 y 55: los CUIT genéricos de personas y entidades del exterior
+    // (revisión de la Fase 3: se rechazaban clientes extranjeros válidos).
+    private const PREFIJOS_CUIT = ['20', '23', '24', '27', '30', '33', '34', '50', '51', '55'];
 
     // ------------------------------------------------------------------
     // CUIT
@@ -366,22 +368,35 @@ final class Cliente
                 Db::q("UPDATE sitio SET cliente_id = ? WHERE cliente_id = ? AND id IN ($marcas)",
                       array_merge([(int) $f['origen_id'], (int) $f['destino_id']], $sitios));
             }
-            // Lo heredado vuelve a quedar vacío en el destino.
+            // Lo heredado vuelve a quedar vacío en el destino, pero sólo si
+            // sigue siendo lo heredado. El origen conserva sus propios datos
+            // (fusionado no se edita), así que un valor distinto del suyo es
+            // una corrección que la oficina hizo después, y se respeta: borrarla
+            // dejaba al cliente sin datos para facturarle (revisión de la Fase 3).
+            $origen = self::uno((int) $f['origen_id']);
+            $conservados = [];
             foreach ($info['heredado'] ?? [] as $k) {
                 if (!in_array($k, ['razon_social', 'cuit', 'tipo', 'condicion_iva', 'domicilio_fiscal', 'email_facturacion'], true)) continue;
+                if ($d[$k] !== $origen[$k]) { $conservados[] = $k; continue; }
                 Db::q("UPDATE cliente SET $k = NULL WHERE id = :d", [':d' => $f['destino_id']]);
             }
             $destino = self::uno((int) $f['destino_id']);
             Db::q('UPDATE cliente SET cuit_activo = :c, provisorio = :p WHERE id = :d',
                   [':c' => $destino['cuit'], ':p' => self::falta($destino) === [] ? 0 : 1, ':d' => $f['destino_id']]);
-            $origen = self::uno((int) $f['origen_id']);
-            Db::q('UPDATE cliente SET activo = 1, fusionado_en = NULL, cuit_activo = :c, actualizado_utc = UTC_TIMESTAMP() WHERE id = :o',
-                  [':c' => $origen['cuit'], ':o' => $f['origen_id']]);
+            try {
+                Db::q('UPDATE cliente SET activo = 1, fusionado_en = NULL, cuit_activo = :c, actualizado_utc = UTC_TIMESTAMP() WHERE id = :o',
+                      [':c' => $origen['cuit'], ':o' => $f['origen_id']]);
+            } catch (PDOException $e) {
+                if (!Db::esDuplicado($e)) throw $e;
+                $otro = Db::una('SELECT nombre FROM cliente WHERE cuit_activo = :c', [':c' => $origen['cuit']]);
+                throw new ErrorConflicto("El CUIT {$origen['cuit']} de «{$origen['nombre']}» ahora lo tiene «" . ($otro['nombre'] ?? '?') .
+                    '»: hay que resolver eso antes de deshacer la fusión.', 'CUIT_EN_USO');
+            }
             Db::q('UPDATE cliente_fusion SET deshecha_utc = UTC_TIMESTAMP(), deshecha_por = :u WHERE id = :id',
                   [':u' => $usuarioId, ':id' => $fusionId]);
 
-            Hash::auditar('cliente', (int) $f['origen_id'], 'fusion_deshecha', ['fusion' => $fusionId, 'sitios' => $sitios]);
-            return ['fusion' => $fusionId, 'sitios_devueltos' => count($sitios)];
+            Hash::auditar('cliente', (int) $f['origen_id'], 'fusion_deshecha', ['fusion' => $fusionId, 'sitios' => $sitios, 'conservados' => $conservados]);
+            return ['fusion' => $fusionId, 'sitios_devueltos' => count($sitios), 'conservados' => $conservados];
         });
     }
 
@@ -411,9 +426,13 @@ final class Cliente
         $hash = password_hash($clave, PASSWORD_DEFAULT);
         $nombre = trim($nombre) !== '' ? mb_substr(trim($nombre), 0, 120) : $c['nombre'];
 
-        $id = Db::tx(static function () use ($clienteId, $email, $hash, $nombre): int {
-            $previo = Db::una('SELECT id, rol, cliente_id, activo FROM usuario WHERE email = :e FOR UPDATE', [':e' => $email]);
+        $id = Db::txReintentable(static function () use ($clienteId, $email, $hash, $nombre): int {
+            // Sin FOR UPDATE sobre el email: si no existe, eso bloquea un
+            // HUECO del índice y dos altas simultáneas se traban al insertar.
+            // La que existe se bloquea por su id; la que no, la cuida el UNIQUE.
+            $previo = Db::una('SELECT id FROM usuario WHERE email = :e', [':e' => $email]);
             if ($previo !== null) {
+                $previo = Db::una('SELECT id, rol, cliente_id, activo FROM usuario WHERE id = :i FOR UPDATE', [':i' => $previo['id']]);
                 // Sólo se reactiva lo que ya era de ESTE cliente. Un email de
                 // otro cliente, o de alguien de la oficina, no se toca.
                 if ($previo['rol'] !== Policy::CLIENTE || (int) $previo['cliente_id'] !== $clienteId || (int) $previo['activo'] === 1) {

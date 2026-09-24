@@ -36,6 +36,17 @@ final class Desvios
     public const ART_SEGUNDOS = -3 * 3600;
     private const ART = self::ART_SEGUNDOS;
 
+    /**
+     * Los motivos de la lista del teléfono (public/app/js/motivo.js). Son los
+     * únicos que el portal le muestra al cliente tal cual: uno escrito a mano
+     * es texto del chofer sin revisar y puede nombrar gente u otro cliente
+     * (S15). prueba_portal controla que las dos listas sean la misma.
+     */
+    public const MOTIVOS_FRECUENTES = [
+        'Portón cerrado', 'No había nadie', 'Camino cortado', 'Sin acceso al sector',
+        'El cliente pidió pasar otro día', 'Vehículo bloqueando el acceso', 'Ya lo había hecho otro móvil',
+    ];
+
     public const TIPOS = [
         'omitida'           => 'Parada no hecha',
         'fuera_de_horario'  => 'Fuera del horario de operación',

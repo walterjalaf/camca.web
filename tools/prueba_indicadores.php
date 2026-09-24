@@ -88,7 +88,10 @@ $checks = [
     // Con tarifa plana sin mínimo, lo certificado sin propuesta vale cantidad × $ 10.000.
     'por facturar (centavos)' => [$d['facturacion']['por_facturar_cent'] ?? null, (int) $sql("SELECT COALESCE(SUM(CAST(JSON_EXTRACT(r.datos_json, '$.items[0].cantidad') AS UNSIGNED)), 0) * 1000000
                                                                                     FROM remito r JOIN parada_ejecucion pe ON pe.id = r.parada_id
-                                                                                   WHERE pe.flujo = 'certificado' AND r.fecha BETWEEN :d AND :h")],
+                                                                                   WHERE pe.flujo = 'certificado' AND r.cliente_id IS NOT NULL AND r.fecha BETWEEN :d AND :h")],
+    // Lo de sitios sin cliente no se puede facturar: se cuenta aparte, no se suma.
+    'por facturar, sin cliente' => [$d['facturacion']['por_facturar_sin_cliente'] ?? null, (int) $sql("SELECT COUNT(*) FROM remito r JOIN parada_ejecucion pe ON pe.id = r.parada_id
+                                                                                   WHERE pe.flujo = 'certificado' AND r.cliente_id IS NULL AND r.fecha BETWEEN :d AND :h")],
 ];
 foreach ($checks as $que => [$tablero, $directo]) {
     $ok($tablero === $directo, "$que: el tablero dice lo mismo que la consulta directa", "$tablero = $directo");
@@ -119,6 +122,12 @@ $ok($omit === $checks['no hechas'][1] + $checks['sin resolver'][1], 'y cada para
 $titulo('3. El período se valida');
 $ok($ind('2026-09-16', '2026-09-14')['estado'] === 422, 'al revés, no');
 $ok($ind('2026-01-01', '2026-06-30')['estado'] === 422, 'más de 92 días, no');
+// Revisión de la Fase 3: se armaba la lista de días ANTES de mirar el tope, y
+// del año 1 al 9999 son 3,6 millones de fechas: sin memoria, un 500.
+$t0 = microtime(true);
+$r = $ind('0001-01-01', '9999-12-31');
+$ok($r['estado'] === 422 && microtime(true) - $t0 < 3, 'del año 1 al 9999 se rechaza en el acto, sin quedarse sin memoria',
+    'HTTP ' . $r['estado'] . ' en ' . round((microtime(true) - $t0) * 1000) . ' ms');
 $vacio = $ind('2025-01-01', '2025-01-31')['json']['datos'] ?? [];
 $ok(array_key_exists('porcentaje', $vacio['cumplimiento'] ?? []) && $vacio['cumplimiento']['porcentaje'] === null && ($vacio['cumplimiento']['total']['planificadas'] ?? -1) === 0,
     'un mes sin jornadas da cero, y el porcentaje queda vacío en vez de inventar un 0 % o un 100 %');

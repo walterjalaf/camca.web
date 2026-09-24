@@ -64,7 +64,9 @@ $p1 = Facturacion::aprobar($p1['id'], null);
 $p2 = Facturacion::crear($c2, '2026-09-14', '2026-09-15', null);
 $p2 = Facturacion::aprobar($p2['id'], null);
 Facturacion::ajustar($p1['id'], 'credito', 'Visita mal cargada', [['descripcion' => 'Devolución; parcial', 'neto_cent' => 333333]], null);
-Facturacion::ajustar($p2['id'], 'debito', 'Espera', [['descripcion' => '=1+1', 'neto_cent' => 100001], ['descripcion' => 'Otra', 'neto_cent' => 7]], null);
+// El motivo trae una coma antes de la fórmula: en una planilla configurada
+// en inglés, sin comillas, eso es una celda nueva que empieza con «=».
+Facturacion::ajustar($p2['id'], 'debito', 'Espera, =HIPERVINCULO("http://x.test")', [['descripcion' => '=1+1', 'neto_cent' => 100001], ['descripcion' => 'Otra', 'neto_cent' => 7]], null);
 $borr = Facturacion::crear($c1, '2026-09-15', '2026-09-15', null);
 $ok($p1['numero'] === 'PF-A-000001' && $p2['numero'] === 'PF-A-000002' && $borr['estado'] === 'borrador',
     'dos aprobadas, una NC, una ND de dos líneas y un borrador', $p1['numero'] . ' · ' . $p2['numero']);
@@ -126,6 +128,13 @@ $ok(($f2['razon_social'] ?? '') === "'" . $trampa, 'la razón social con «=» s
     $f2['razon_social'] ?? '');
 $ok(!preg_match('/(^|;)[=+@]/m', substr($csv, 3)), 'en todo el archivo ninguna celda empieza con = + o @');
 $ok(($f2['cuit'] ?? '') === '20-12345678-6', 'el CUIT, que empieza con un dígito, no se toca');
+$celdasComa = [];
+foreach (explode("\r\n", substr($csv, 3)) as $l) {
+    if ($l === '') continue;
+    foreach (str_getcsv($l, ',', '"', '') as $celda) if (preg_match('/^\s*[=+@]/', (string) $celda)) $celdasComa[] = $celda;
+}
+$ok($celdasComa === [], 'y abierto con coma como separador (una planilla en inglés) tampoco aparece ninguna fórmula',
+    implode(' | ', $celdasComa));
 
 // ===========================================================================
 $titulo('5. Las líneas');
@@ -139,6 +148,9 @@ $ok($r['estado'] === 200 && $mal === [], 'las líneas de cada comprobante suman 
 $ok(!array_filter($lineas, static fn($l) => str_starts_with($l['numero'], 'PF-') && !preg_match('/^REM-A-\d{6}( REM-A-\d{6})*$/', $l['remitos'])),
     'toda línea de una PF dice de qué remito sale');
 $ok(in_array("'=1+1", array_column($lineas, 'detalle'), true), 'y un detalle de ND que empieza con «=» también sale escapado');
+$ok(Exportacion::leerImporte($controlL['neto']) === Exportacion::leerImporte($control['neto']),
+    'la fila de control de las líneas da el mismo neto que la de comprobantes: las NC restan en las dos',
+    $controlL['neto'] . ' = ' . $control['neto']);
 
 // ===========================================================================
 $titulo('6. El período filtra, y queda constancia');

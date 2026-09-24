@@ -78,7 +78,10 @@ final class Pin
             [':h' => $huella]
         );
 
-        if ($d === null || $d['revocado_utc'] !== null || (int) $d['activo'] !== 1) {
+        // Sólo un chofer entra por PIN (revisión de la Fase 3): un dispositivo
+        // enrolado a nombre de alguien de la oficina o de un cliente sería una
+        // puerta al rol de otro, con un PIN de seis dígitos como única llave.
+        if ($d === null || $d['revocado_utc'] !== null || (int) $d['activo'] !== 1 || $d['rol'] !== 'chofer') {
             // Se gasta tiempo a proposito para no filtrar por temporizacion.
             password_verify('x', '$2y$10$abcdefghijklmnopqrstuvOaBcDeFgHiJkLmNoPqRsTuVwXyZ012');
             self::registrar($secreto, false);

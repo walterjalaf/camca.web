@@ -75,8 +75,12 @@ if (str_contains($ruta, '/dispositivo/codigo')) {
     $dias      = $v->entero('dias', 1, 60, false) ?? 30;
     $v->fin();
 
-    $destino = Db::una('SELECT id, nombre, rol FROM usuario WHERE id = :id AND activo = 1', [':id' => $usuarioId]);
-    if ($destino === null) throw new ErrorNoEncontrado('No existe ese usuario.');
+    // Sólo el teléfono de un CHOFER se enrola (revisión de la Fase 3). El
+    // canje crea una sesión con el rol del destinatario: si un supervisor
+    // pudiera emitir un código para un admin, se lo canjeaba él mismo y
+    // quedaba admin (aprobar facturas, notas de crédito, accesos del portal).
+    $destino = Db::una("SELECT id, nombre, rol FROM usuario WHERE id = :id AND activo = 1 AND rol = 'chofer'", [':id' => $usuarioId]);
+    if ($destino === null) throw new ErrorNoEncontrado('No existe ese chofer.');
 
     $codigo = camca_generar_codigo();
     Db::q(
@@ -122,9 +126,9 @@ $fila = Db::una(
     'SELECT ce.id, ce.usuario_id, ce.usado_utc, ce.expira_utc, u.rol, u.nombre, u.legajo
        FROM codigo_enrolamiento ce
        JOIN usuario u ON u.id = ce.usuario_id
-      WHERE ce.codigo = :c AND u.activo = 1
+      WHERE ce.codigo = :c AND u.activo = 1 AND u.rol = :rol
       LIMIT 1',
-    [':c' => $normalizado]
+    [':c' => $normalizado, ':rol' => Policy::CHOFER]
 );
 if ($fila === null)                                       throw new ErrorAuth('Código inexistente o vencido.', 'CODIGO_INVALIDO');
 if ($fila['usado_utc'] !== null)                          throw new ErrorConflicto('Ese código ya se usó.', 'CODIGO_USADO');

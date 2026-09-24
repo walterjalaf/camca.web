@@ -27,6 +27,17 @@ final class Asignacion
         return substr($iso, 8, 2) . '/' . substr($iso, 5, 2) . '/' . substr($iso, 0, 4);
     }
 
+    /**
+     * Cuántos días van de $desde a $hasta, inclusive, SIN armar la lista.
+     * El tope de un rango se controla con esto y recién después se llama a
+     * dias(): al revés, un pedido del año 1 al 9999 armaba 3,6 millones de
+     * fechas antes de rechazarse y se quedaba sin memoria (revisión de la Fase 3).
+     */
+    public static function cantidadDias(string $desde, string $hasta): int
+    {
+        return intdiv(strtotime($hasta . ' 12:00:00 UTC') - strtotime($desde . ' 12:00:00 UTC'), 86400) + 1;
+    }
+
     /** Los días de un período, inclusive. */
     public static function dias(string $desde, string $hasta): array
     {
@@ -171,8 +182,8 @@ final class Asignacion
         $desde = Tarifa::fechaValida($desde, 'desde');
         $hasta = Tarifa::fechaValida($hasta, 'hasta');
         if ($hasta < $desde) throw new ErrorValidacion(['hasta' => 'La campaña termina antes de empezar.']);
+        if (self::cantidadDias($desde, $hasta) > self::MAX_DIAS_CAMPANA) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS_CAMPANA . ' días por campaña.']);
         $dias = self::dias($desde, $hasta);
-        if (count($dias) > self::MAX_DIAS_CAMPANA) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS_CAMPANA . ' días por campaña.']);
         $activos = array_values(array_unique(array_map('intval', is_array($d['activos'] ?? null) ? $d['activos'] : [])));
         $personas = self::validarBase($cuadrilla, $vehiculo);
 

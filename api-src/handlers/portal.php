@@ -71,8 +71,15 @@ $desvios = [];
 foreach ($ids as $cid) {
     foreach (Desvios::entre($desde, $hasta, ['cliente_id' => $cid])['desvios'] as $d) {
         if (!in_array($d['tipo'], $visibles, true)) continue;
+        $detalle = (string) ($d['detalle'] ?? '');
+        if ($d['tipo'] === 'omitida') {
+            $motivo = trim((string) ($d['valores']['motivo'] ?? ''));
+            $detalle = in_array($motivo, Desvios::MOTIVOS_FRECUENTES, true)
+                ? 'No se hizo: ' . $motivo . '.'
+                : 'No se hizo. Por el motivo, consultá con CAMCA.';
+        }
         $desvios[] = ['fecha' => $d['fecha'], 'tipo' => Desvios::TIPOS[$d['tipo']] ?? $d['tipo'], 'sitio' => $d['sitio'] ?? null,
-                      'detalle' => $d['detalle'] ?? ($d['descripcion'] ?? '')];
+                      'detalle' => $detalle];
     }
 }
 usort($desvios, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));

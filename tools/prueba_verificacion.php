@@ -140,6 +140,12 @@ foreach ([
     $r = Prueba::http('GET', '/api/v1/verificar/' . $variante);
     $ok($r['estado'] === 200 && ($r['json']['datos']['remito']['numero'] ?? '') === $rem[0]['numero'], $como, $variante);
 }
+// El espacio es la única excepción del router a «nada codificado en la ruta»
+// (revisión de la Fase 3): un guion codificado, o un espacio en otra ruta, no.
+$r = Prueba::http('GET', '/api/v1/verificar/' . str_replace('-', '%2D', $cod));
+$ok($r['estado'] === 404, 'un guion codificado (%2D) sigue siendo 404', 'HTTP ' . $r['estado']);
+$r = Prueba::http('GET', '/api/v1/remito/1%20');
+$ok($r['estado'] === 404, 'y un espacio fuera de /verificar también', 'HTTP ' . $r['estado']);
 
 // ===========================================================================
 $titulo('6. Lo que no existe da 404');

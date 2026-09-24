@@ -26,8 +26,8 @@ final class Indicadores
         $desde = Tarifa::fechaValida($desde, 'desde');
         $hasta = Tarifa::fechaValida($hasta, 'hasta');
         if ($hasta < $desde) throw new ErrorValidacion(['hasta' => 'El período termina antes de empezar.']);
+        if (Asignacion::cantidadDias($desde, $hasta) > self::MAX_DIAS) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS . ' días por consulta.']);
         $dias = Asignacion::dias($desde, $hasta);
-        if (count($dias) > self::MAX_DIAS) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS . ' días por consulta.']);
         $p = [':d' => $desde, ':h' => $hasta];
 
         // --- Cumplimiento y servicios, por día ---------------------------------
@@ -81,14 +81,24 @@ final class Indicadores
         $enPropuesta = $plata('borrador');
         $destino = [];
         foreach (Db::todas('SELECT origen_id, destino_id FROM cliente_fusion WHERE deshecha_utc IS NULL ORDER BY id') as $f) $destino[(int) $f['origen_id']] = (int) $f['destino_id'];
+        // Con el mismo criterio que Facturacion::previsualizar: lo que no tiene
+        // cliente o no dice cuántos baños no se puede facturar, y no se suma
+        // (revisión de la Fase 3: el tablero prometía plata que la facturación
+        // no podía armar, y una cantidad vacía se cotizaba como cero y cobraba
+        // el mínimo). Se cuenta aparte, para que se vea.
         $porFacturar = 0;
         $sinTarifa = 0;
+        $sinCliente = 0;
+        $sinCantidad = 0;
         foreach (Db::todas("SELECT r.cliente_id, r.fecha, r.datos_json FROM remito r JOIN parada_ejecucion pe ON pe.id = r.parada_id
                              WHERE pe.flujo = 'certificado' AND r.estado = 'emitido' AND r.unico_activo IS NOT NULL
                                AND r.fecha BETWEEN :d AND :h", $p) as $r) {
             $c = $r['cliente_id'] === null ? null : (int) $r['cliente_id'];
             for ($i = 0; $c !== null && isset($destino[$c]) && $i < 50; $i++) $c = $destino[$c];
-            $cant = (int) ((json_decode((string) $r['datos_json'], true) ?: [])['items'][0]['cantidad'] ?? 0);
+            if ($c === null) { $sinCliente++; continue; }
+            $cant = (json_decode((string) $r['datos_json'], true) ?: [])['items'][0]['cantidad'] ?? null;
+            if (!is_int($cant) && !(is_string($cant) && ctype_digit($cant))) { $sinCantidad++; continue; }
+            $cant = (int) $cant;
             try {
                 $porFacturar += Tarifa::cotizar($c, Facturacion::SERVICIO_VISITA, (string) $r['fecha'], $cant)['subtotal_cent'];
             } catch (ErrorConflicto) {
@@ -116,6 +126,7 @@ final class Indicadores
                 'etapas' => $etapas,
                 'facturado_cent' => $facturado, 'en_propuesta_cent' => $enPropuesta,
                 'por_facturar_cent' => $porFacturar, 'por_facturar_sin_tarifa' => $sinTarifa,
+                'por_facturar_sin_cliente' => $sinCliente, 'por_facturar_sin_cantidad' => $sinCantidad,
             ],
         ];
     }

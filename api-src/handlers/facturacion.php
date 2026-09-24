@@ -44,7 +44,11 @@ if ($metodo === 'GET') {
                 static fn($f) => $f['tipo'] === 'NC' ? -1 : 1);
         } else {
             $filas = Exportacion::lineas($desde, $hasta);
-            $csv = Exportacion::csv(Exportacion::LINEAS, $filas, ['unitario', 'neto'], ['neto']);
+            // La fila de control resta las líneas de las NC, igual que la de
+            // comprobantes: sin esto, las dos planillas del mismo período
+            // daban totales distintos (revisión de la Fase 3).
+            $csv = Exportacion::csv(Exportacion::LINEAS, $filas, ['unitario', 'neto'], ['neto'],
+                static fn($f) => str_starts_with((string) $f['numero'], 'NC-') ? -1 : 1);
         }
         // Qué se exportó, cuándo y quién, con la huella del archivo: si
         // después la contabilidad no cuadra, se sabe qué planilla recibió.

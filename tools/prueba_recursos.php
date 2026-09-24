@@ -168,5 +168,68 @@ $ok(array_column($norte['miembros'] ?? [], 'nombre') === ['Ana Gómez'], 'la lis
 $ok(count($l['activos'] ?? []) === 20 && count($l['personas'] ?? []) === 3, 'y el inventario completo');
 $ok(Auditoria::verificarCadena()['problemas'] === [] && (int) Db::col("SELECT COUNT(*) FROM auditoria WHERE entidad IN ('activo','vencimiento','cuadrilla','persona')") > 10,
     'cada alta, movimiento, vencimiento y cambio de cuadrilla quedó auditado');
+// ===========================================================================
+$titulo('6. Cargas simultáneas de vencimientos de personas distintas');
+// Revisión de la Fase 3: la carga buscaba el vigente anterior con
+// SELECT … FOR UPDATE sobre una clave única que todavía no existe. Eso toma
+// un lock de HUECO, y dos cargas de personas distintas cuyas claves caen en
+// el mismo hueco se bloquean mutuamente al insertar: deadlock.
+$nuevas = [];
+for ($i = 1; $i <= 16; $i++) {
+    Db::q("INSERT INTO persona (nombre, dni, rol_operativo, activa, creado_utc) VALUES (:n, :d, 'ayudante', 1, UTC_TIMESTAMP())",
+          [':n' => "Ayudante $i", ':d' => (string) (40000000 + $i)]);
+    $nuevas[] = Db::insertarId();
+}
+$contar = static function (): int {
+    $n = 0;
+    foreach (glob(Prueba::$priv . '/logs/*.ndjson') ?: [] as $f) $n += preg_match_all('/"evento":"tx_reintento"/', (string) @file_get_contents($f));
+    return $n;
+};
+$reintentosAntes = $contar();
+file_put_contents(Prueba::$priv . '/vencimiento_concurrente.php', <<<PHP
+<?php
+require '$api/lib/bootstrap.php';
+\$p = (int) \$argv[1];
+usleep(200000 - (int) (microtime(true) * 1e6) % 200000);   // arrancan juntos
+try { Recursos::cargarVencimiento('persona', \$p, 'apto_medico', '2027-06-30', null, null); echo 'ok', PHP_EOL; }
+catch (Throwable \$e) { echo get_class(\$e), ' ', \$e->getMessage(), PHP_EOL; }
+PHP);
+$procs = [];
+foreach ($nuevas as $pid) {
+    $p = proc_open(Prueba::php() . ' ' . escapeshellarg(Prueba::$priv . '/vencimiento_concurrente.php') . ' ' . $pid,
+        [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $tub, null, array_merge(getenv(), ['CAMCA_PRIV' => Prueba::$priv]));
+    $procs[] = [$p, $tub];
+}
+$salidas = [];
+foreach ($procs as [$p, $tub]) {
+    $salidas[] = trim((string) stream_get_contents($tub[1]) . stream_get_contents($tub[2]));
+    fclose($tub[1]); fclose($tub[2]); proc_close($p);
+}
+$fallas = array_values(array_filter($salidas, static fn($x) => $x !== 'ok'));
+$ok($fallas === [], 'dieciséis cargas simultáneas de personas distintas: las dieciséis entran', implode(' | ', $fallas));
+$ok($contar() === $reintentosAntes, 'y ninguna tuvo que reintentarse por un deadlock', (string) ($contar() - $reintentosAntes) . ' reintentos');
+$ok((int) Db::col("SELECT COUNT(*) FROM vencimiento WHERE tipo = 'apto_medico' AND vigente IS NOT NULL AND entidad = 'persona' AND entidad_id IN (" .
+    implode(',', $nuevas) . ')') === 16, 'y queda un apto médico vigente por persona');
+
+// ===========================================================================
+$titulo('7. Numeración de lotes y bajas en obra (revisión de la Fase 3)');
+$r = $post('activos', ['tipo' => 'modulo_habitacional', 'prefijo' => 'M-', 'desde' => 600, 'hasta' => 620, 'base_id' => $base]);
+$ok($r['estado'] === 201, 'módulos M-600 a M-620');
+// El ancho salía de «hasta»: 610-1005 daba M-0610…, el mismo módulo con dos nombres.
+$r = $post('activos', ['tipo' => 'modulo_habitacional', 'prefijo' => 'M-', 'desde' => 610, 'hasta' => 1005, 'base_id' => $base]);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'ACTIVO_DUPLICADO' && str_contains($r['json']['error']['mensaje'] ?? '', 'M-610'),
+    'un lote que repite números con otro ancho (M-0610 = M-610) se rechaza entero', $r['json']['error']['mensaje'] ?? 'HTTP ' . $r['estado']);
+$r = $post('activos', ['tipo' => 'modulo_habitacional', 'prefijo' => 'M-', 'desde' => 621, 'hasta' => 1005, 'base_id' => $base]);
+$ok($r['estado'] === 201 && Db::col("SELECT id FROM activo WHERE identificador = 'M-1005'") !== null && Db::col("SELECT id FROM activo WHERE identificador = 'M-0621'") === null,
+    'lo que sigue entra con el ancho que ya usa ese prefijo: M-621 … M-1005');
+$m = (int) Db::col("SELECT id FROM activo WHERE identificador = 'M-600'");
+$post('activo/mover', ['activo_id' => $m, 'sitio_id' => $sitios[1], 'motivo' => 'Obra'], $S['token']);
+$r = $post('activo/estado', ['activo_id' => $m, 'estado' => 'baja', 'motivo' => 'Se incendió en la obra'], $S['token']);
+$ok($r['estado'] === 200 && (int) Db::col('SELECT COUNT(*) FROM activo_ubicacion WHERE abierta = :a', [':a' => $m]) === 0
+    && Db::col('SELECT sitio_id FROM activo WHERE id = :a', [':a' => $m]) === null,
+    'un módulo dado de baja en la obra deja de figurar ahí: no queda «instalado» para siempre');
+$ok(Recursos::verificar() === [], 'y el verificador está conforme: lo de baja no está en ningún lado, lo demás en uno solo',
+    implode(' | ', array_column(Recursos::verificar(), 'detalle')));
+
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 en toda la prueba', (string) Prueba::errores500());
 Prueba::fin();
