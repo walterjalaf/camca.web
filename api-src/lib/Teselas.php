@@ -105,7 +105,7 @@ final class Teselas
         if ($url === '' || !self::permitida($z, $x, $y)) return null;
 
         $dir = self::dir();
-        if (!is_dir($dir) && !@mkdir($dir, 0755, true) && !is_dir($dir)) {
+        if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) {
             Log::error('teselas_sin_carpeta', ['dir' => basename($dir)]);
             return null;
         }
@@ -175,7 +175,7 @@ final class Teselas
                 return false;
             }
 
-            if (!is_dir(dirname($archivo))) @mkdir(dirname($archivo), 0755, true);
+            if (!is_dir(dirname($archivo))) @mkdir(dirname($archivo), 0700, true);
             // Temporal y rename: quien la lea en el medio ve la vieja o la
             // nueva entera, nunca una a medio escribir.
             $tmp = $archivo . '.' . bin2hex(random_bytes(4)) . '.tmp';

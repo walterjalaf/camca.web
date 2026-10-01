@@ -109,9 +109,12 @@ Se editan en `camca_priv/config.php` con el administrador de archivos:
 | Casilla SMTP (consultas del sitio, ancla diaria) | `mail.*` | H3 |
 | Backup cifrado fuera del proveedor | `backup.*` | H6 |
 | Clave de la API de Claude (OCR de remitos en papel) | `ocr.anthropic_api_key` | H17 |
+| Proveedor del mapa de calles de la pestaña Flota | `mapa.teselas_url` | H13 |
 
-Sin ellos la plataforma funciona y lo dice: la flota muestra que no hay
-posiciones, el OCR deja transcribir a mano, etc.
+Sin ellos la plataforma funciona y lo dice: la flota dice por qué el rastreo
+no está en vivo, el OCR deja transcribir a mano, etc. El mapa de calles no
+necesita nada: sin esa clave usa OpenStreetMap (S7), y guarda lo que baja en
+`camca_priv/teselas`.
 
 ## Cada versión nueva
 
@@ -127,3 +130,9 @@ antes, `--desplegar --forzar`. Mientras se escribe la API, `api/MANTENIMIENTO`
 hace que conteste 503 en vez de ejecutar código a medias. Las migraciones
 nuevas las aplica su propio cron en menos de 5 minutos. Todo queda en
 `~/deploy-camca.log`.
+
+A quien ya tenía la app abierta la versión nueva le llega sola. En la oficina,
+el panel se recarga al abrirlo, o muestra el aviso «Hay una versión nueva» si
+alguien ya estaba trabajando. En los teléfonos entra cuando el chofer cierra
+la app y la vuelve a abrir, nunca a mitad de jornada. Si el cambio no toca la
+app (sólo la API), los teléfonos no bajan nada.

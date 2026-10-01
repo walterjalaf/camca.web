@@ -130,6 +130,10 @@ const { title, sinBarra = false, actualizacion = 'esperar' } = Astro.props;
             .then((reg) => {
               window.__camcaSW = reg;
               if (reg.waiting && navigator.serviceWorker.controller) lista(reg);
+              // Un panel que queda abierto todo el día no navega, y sin
+              // navegar el navegador no vuelve a mirar si hay versión nueva.
+              // Se le pregunta cada media hora: es un pedido de pocos kB.
+              if (avisar) setInterval(() => { reg.update().catch(() => {}); }, 30 * 60 * 1000);
               reg.addEventListener('updatefound', () => {
                 const nuevo = reg.installing;
                 if (!nuevo) return;

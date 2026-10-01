@@ -49,8 +49,9 @@ return [
                                'limite' => ['usuario' => [600, 3600]]],
     // Mapa de calles del panel: una pantalla son unas veinte teselas, y cada
     // una que todavía no esté guardada es un pedido al proveedor del mapa.
+    // El tope sobra para una persona mirando; no alcanza para bajarse una zona.
     'GET /tesela/{z}/{x}/{y}' => ['handler' => 'tesela', 'roles' => [Policy::SUPERVISOR],
-                                  'limite' => ['usuario' => [6000, 3600]]],
+                                  'limite' => ['usuario' => [3000, 3600]]],
     'GET /consultas'     => ['handler' => 'consultas', 'roles' => [Policy::SUPERVISOR]],
     // Recorre hasta 92 días de paradas y lo calcula al vuelo: el límite es
     // más bajo que el del resto a propósito.

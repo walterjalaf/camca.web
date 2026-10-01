@@ -586,7 +586,7 @@ function pintarRecorrido() {
     : 'Recorrido del ' + fechaLarga(r.fecha);
   $('flota-dias').innerHTML = r.dias.length
     ? '<span>Días con recorrido:</span>' + r.dias.slice(0, 14).map((x) =>
-        '<button class="flota-dia" type="button" data-flota="fecha" data-fecha="' + x.fecha + '" aria-pressed="' + (x.fecha === r.fecha) + '">' +
+        '<button class="flota-dia" type="button" data-flota="fecha" data-fecha="' + esc(x.fecha) + '" aria-pressed="' + (x.fecha === r.fecha) + '">' +
         esc(fechaCorta(x.fecha)) + '</button>').join('')
     : '<span>Esta unidad todavía no tiene posiciones guardadas.</span>';
   $('flota-resumen').innerHTML = resumen(r);

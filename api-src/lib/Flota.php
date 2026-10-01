@@ -186,14 +186,18 @@ final class Flota
 
         $detenciones = self::detenciones($pts);
         self::nombrar($detenciones, $bases, $jornadas);
+        $viajan = self::compactar($pts);
 
         return [
             'unidad'      => ['id' => (int) $u['id'], 'nombre' => $u['nombre'], 'patente' => $u['patente']],
             'fecha'       => $fecha,
             'dias'        => self::dias($unidadId),
             'resumen'     => self::resumen($pts, $detenciones),
-            'puntos'      => self::compactar($pts),
-            'huecos'      => self::huecos($pts),
+            'puntos'      => $viajan,
+            // Sobre los puntos que VIAJAN, no sobre todos: la pantalla corta
+            // la línea en la hora que acá se le dice, y esa hora tiene que
+            // ser la de un punto que tenga.
+            'huecos'      => self::huecos($viajan),
             'detenciones' => array_map(static fn($d) => [
                 'desde' => $d['desde'], 'hasta' => $d['hasta'], 'seg' => $d['seg'],
                 'lat' => round($d['lat'], 6), 'lon' => round($d['lon'], 6),
@@ -348,13 +352,15 @@ final class Flota
      *
      * @return list<array{desde: int, hasta: int}> la hora de cada lado del hueco
      */
-    private static function huecos(array $pts): array
+    private static function huecos(array $viajan): array
     {
         $salida = [];
-        for ($i = 1, $n = count($pts); $i < $n; $i++) {
-            if ($pts[$i]['t'] - $pts[$i - 1]['t'] <= self::HUECO_SEG) continue;
-            if (Conciliador::distancia($pts[$i - 1]['lat'], $pts[$i - 1]['lon'], $pts[$i]['lat'], $pts[$i]['lon']) <= self::DETENCION_RADIO_M) continue;
-            $salida[] = ['desde' => $pts[$i - 1]['t'], 'hasta' => $pts[$i]['t']];
+        for ($i = 1, $n = count($viajan); $i < $n; $i++) {
+            [$latA, $lonA, $tA] = $viajan[$i - 1];
+            [$latB, $lonB, $tB] = $viajan[$i];
+            if ($tB - $tA <= self::HUECO_SEG) continue;
+            if (Conciliador::distancia($latA, $lonA, $latB, $lonB) <= self::DETENCION_RADIO_M) continue;
+            $salida[] = ['desde' => $tA, 'hasta' => $tB];
         }
         return $salida;
     }
