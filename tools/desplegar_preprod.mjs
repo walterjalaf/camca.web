@@ -181,107 +181,113 @@ if (sucio && !tiene('--verificar')) morir('Hay cambios sin commitear:\n' + sucio
 const sha = sh('git rev-parse --short HEAD');
 if (!/^[0-9a-f]{7,40}$/.test(sha)) morir('No se pudo leer el commit actual.');
 
-if (tiene('--verificar')) process.exit(await verificar(sha) ? 0 : 1);
+// Sin process.exit() después de un fetch: en Windows, Node aborta con una
+// aserción de libuv («UV_HANDLE_CLOSING», salida 127) si se lo corta con
+// conexiones todavía cerrándose. Se anota el código y el proceso termina solo.
+if (tiene('--verificar')) process.exitCode = (await verificar(sha)) ? 0 : 1;
+else await desplegar();
 
-const ssh = servidorSsh();
-prevuelo(ssh);
+async function desplegar() {
+  const ssh = servidorSsh();
+  prevuelo(ssh);
 
-if (!tiene('--sin-build')) {
-  console.log('Build de ' + sha + ' (' + sh('git rev-parse --abbrev-ref HEAD') + ')…');
-  execSync('npm run build', { cwd: RAIZ, stdio: 'inherit' });
-}
-const dist = path.join(RAIZ, 'dist');
-const version = fs.existsSync(path.join(dist, 'api', 'VERSION')) ? fs.readFileSync(path.join(dist, 'api', 'VERSION'), 'utf8').trim() : '';
-if (version !== sha) morir(`dist/ es del build ${version || '(ninguno)'} y HEAD es ${sha}: corré sin --sin-build.`);
-if (fs.existsSync(path.join(dist, '.htaccess'))) morir('dist/.htaccess pisaría el de hPanel: no se despliega.');
-for (const f of ['index.html', 'app/index.html', 'app/instalar/index.html', 'app/build.json', 'api/index.php', 'api/rutas.php', 'api/.htaccess', 'api/cli/migrar.php', 'api/migraciones/MANIFEST.json', 'api/instalar.sha256']) {
-  if (!fs.existsSync(path.join(dist, f))) morir('Falta dist/' + f + ': el build está incompleto.');
-}
-// Un .sql con CRLF tiene otro sha256 que el mismo archivo en LF: la base
-// instalada con ese build rechazaría el siguiente con «cambió DESPUÉS de
-// aplicarse». Pasa cuando el clon se bajó con core.autocrlf=true.
-for (const f of fs.readdirSync(path.join(dist, 'api', 'migraciones'))) {
-  if (f.endsWith('.sql') && fs.readFileSync(path.join(dist, 'api', 'migraciones', f)).includes(13)) {
-    morir(`dist/api/migraciones/${f} tiene fin de línea CRLF: los hashes de MANIFEST.json no serían los de producción. Ver .gitattributes.`);
+  if (!tiene('--sin-build')) {
+    console.log('Build de ' + sha + ' (' + sh('git rev-parse --abbrev-ref HEAD') + ')…');
+    execSync('npm run build', { cwd: RAIZ, stdio: 'inherit' });
   }
+  const dist = path.join(RAIZ, 'dist');
+  const version = fs.existsSync(path.join(dist, 'api', 'VERSION')) ? fs.readFileSync(path.join(dist, 'api', 'VERSION'), 'utf8').trim() : '';
+  if (version !== sha) morir(`dist/ es del build ${version || '(ninguno)'} y HEAD es ${sha}: corré sin --sin-build.`);
+  if (fs.existsSync(path.join(dist, '.htaccess'))) morir('dist/.htaccess pisaría el de hPanel: no se despliega.');
+  for (const f of ['index.html', 'app/index.html', 'app/instalar/index.html', 'app/build.json', 'api/index.php', 'api/rutas.php', 'api/.htaccess', 'api/cli/migrar.php', 'api/migraciones/MANIFEST.json', 'api/instalar.sha256']) {
+    if (!fs.existsSync(path.join(dist, f))) morir('Falta dist/' + f + ': el build está incompleto.');
+  }
+  // Un .sql con CRLF tiene otro sha256 que el mismo archivo en LF: la base
+  // instalada con ese build rechazaría el siguiente con «cambió DESPUÉS de
+  // aplicarse». Pasa cuando el clon se bajó con core.autocrlf=true.
+  for (const f of fs.readdirSync(path.join(dist, 'api', 'migraciones'))) {
+    if (f.endsWith('.sql') && fs.readFileSync(path.join(dist, 'api', 'migraciones', f)).includes(13)) {
+      morir(`dist/api/migraciones/${f} tiene fin de línea CRLF: los hashes de MANIFEST.json no serían los de producción. Ver .gitattributes.`);
+    }
+  }
+
+  // Empaquetado y subida. Rutas relativas a propósito: tar y scp leen «C:\…»
+  // como «host C», y con relativas no hay dos puntos.
+  const temporal = path.join('node_modules', '.camca-deploy');
+  fs.mkdirSync(path.join(RAIZ, temporal), { recursive: true });
+  for (const viejo of fs.readdirSync(path.join(RAIZ, temporal))) if (/^preprod-.*\.tgz$/.test(viejo)) fs.rmSync(path.join(RAIZ, temporal, viejo), { force: true });
+  const paquete = `node_modules/.camca-deploy/preprod-${sha}.tgz`;
+  if (spawnSync('tar', ['-czf', paquete, '-C', 'dist', '.'], { cwd: RAIZ, stdio: 'inherit' }).status !== 0) morir('No se pudo empaquetar dist/.');
+  console.log(`Paquete: ${paquete} (${Math.round(fs.statSync(path.join(RAIZ, paquete)).size / 1024)} kB)`);
+
+  const correr = (c, opts = {}) => execSync(c, { cwd: RAIZ, stdio: 'inherit', ...opts });
+  correr(`ssh ${ssh} "mkdir -p ~/camca-preprod && chmod 700 ~/camca-preprod"`);
+  correr(`scp -q "${paquete}" ${ssh}:camca-preprod/build-${sha}.tgz`);
+  correr(`scp -q tools/preprod_admin.php ${ssh}:camca-preprod/preprod_admin.php`);
+
+  // El bloque remoto viaja por la entrada estándar y con LF: bash no corre un
+  // script con \r.
+  const remoto = [
+    'set -eu',
+    'W="$HOME/$DIR/public_html"',
+    'A="$HOME/camca-preprod"',
+    'case "$DIR" in domains/preprod.*) ;; *) echo "Destino inesperado: $DIR"; exit 1 ;; esac',
+    '[ -d "$W" ] || { echo "No existe $W: falta agregar el sitio del preprod en hPanel (docs/deploy/PREPROD.md, punto 1)."; exit 1; }',
+    '[ "$(readlink -f "$W")" = "$W" ] || { echo "Docroot inesperado: $(readlink -f "$W")"; exit 1; }',
+    '# El único camca_priv que puede existir en el camino es el del propio preprod,',
+    '# al lado de public_html (ver PRIV_AJENOS). Se vuelve a mirar acá, justo antes',
+    '# de escribir: el prevuelo pudo haber corrido hace rato.',
+    'for c in ' + PRIV_AJENOS + '; do',
+    '  if [ -e "$c" ]; then echo "Hay un camca_priv en $c: el preprod usaría esa configuración. No se despliega."; exit 1; fi',
+    'done',
+    '[ -f "$A/build-$SHA.tgz" ] || { echo "Falta $A/build-$SHA.tgz"; exit 1; }',
+    'pausa=0',
+    'if [ -f "$W/api/MANTENIMIENTO" ] && grep -q "^PAUSA" "$W/api/MANTENIMIENTO"; then pausa=1; fi',
+    'if [ -f "$W/.htaccess" ]; then cp -p "$W/.htaccess" "$A/htaccess-antes-$(date -u +%Y%m%d-%H%M%S).txt"; fi',
+    '# El docroot queda igual al build. Se conservan el .htaccess (lo administra',
+    '# hPanel) y .well-known (la validación del certificado).',
+    'find "$W" -mindepth 1 -maxdepth 1 ! -name .htaccess ! -name .well-known -exec rm -rf {} +',
+    'mkdir -p "$W/api"',
+    'echo "Deploy preprod $SHA" > "$W/api/MANTENIMIENTO"',
+    'tar -xzf "$A/build-$SHA.tgz" -C "$W"',
+    '# Un tar hecho en Windows puede traer modos 666/777.',
+    'find "$W" -type d -exec chmod 755 {} +',
+    'find "$W" -type f -exec chmod 644 {} +',
+    'printf "User-agent: *\\nDisallow: /\\n" > "$W/robots.txt"',
+    'rm -f "$W"/sitemap-*.xml',
+    'if ! grep -q "CAMCA PREPROD BEGIN" "$W/.htaccess" 2>/dev/null; then',
+    '  {',
+    '    echo ""',
+    '    echo "# === CAMCA PREPROD BEGIN - no borrar esta marca ==="',
+    '    echo "# El preprod no se indexa: competiria con el sitio real en Google."',
+    '    echo "<IfModule mod_headers.c>"',
+    '    echo "  Header always set X-Robots-Tag \\"noindex, nofollow\\""',
+    '    echo "</IfModule>"',
+    '    echo "# === CAMCA PREPROD END ==="',
+    '  } >> "$W/.htaccess"',
+    'fi',
+    'if [ "$pausa" = 1 ]; then',
+    '  echo "PAUSA (conservada tras el deploy $SHA)" > "$W/api/MANTENIMIENTO"',
+    'else',
+    '  rm -f "$W/api/MANTENIMIENTO"',
+    '  if [ -f "$HOME/$DIR/camca_priv/INSTALADO" ]; then',
+    '    if [ -x "$PHP" ]; then "$PHP" "$W/api/cli/migrar.php" || echo "AVISO: migrar.php terminó con error. Revisar antes de usar el preprod."',
+    '    else echo "AVISO: no existe $PHP. Las migraciones quedan para el cron."; fi',
+    '  fi',
+    'fi',
+    'ls -1t "$A"/build-*.tgz 2>/dev/null | tail -n +4 | xargs -r rm -f',
+    'ls -1t "$A"/htaccess-antes-*.txt 2>/dev/null | tail -n +6 | xargs -r rm -f',
+    'echo "Desplegado en $W: build $(cat "$W/api/VERSION")"',
+    '',
+  ].join('\n');
+  correr(`ssh ${ssh} "SHA=${sha} DIR=${DIR} PHP=${PHP} bash -s"`, { input: remoto, stdio: ['pipe', 'inherit', 'inherit'] });
+
+  if (tiene('--subir-sembrador')) {
+    if (!fs.existsSync(path.join(RAIZ, 'tools', 'sembrar_preprod.php'))) morir('No existe tools/sembrar_preprod.php.');
+    correr(`ssh ${ssh} "mkdir -p ~/${DIR}/camca_tools && chmod 700 ~/${DIR}/camca_tools"`);
+    correr(`scp -q tools/sembrar_preprod.php ${ssh}:${DIR}/camca_tools/sembrar_preprod.php`);
+    console.log(`Sembrador subido a ~/${DIR}/camca_tools/ (no se corrió). Ver docs/deploy/PREPROD.md.`);
+  }
+
+  process.exitCode = (await verificar(sha)) ? 0 : 1;
 }
-
-// Empaquetado y subida. Rutas relativas a propósito: tar y scp leen «C:\…»
-// como «host C», y con relativas no hay dos puntos.
-const temporal = path.join('node_modules', '.camca-deploy');
-fs.mkdirSync(path.join(RAIZ, temporal), { recursive: true });
-for (const viejo of fs.readdirSync(path.join(RAIZ, temporal))) if (/^preprod-.*\.tgz$/.test(viejo)) fs.rmSync(path.join(RAIZ, temporal, viejo), { force: true });
-const paquete = `node_modules/.camca-deploy/preprod-${sha}.tgz`;
-if (spawnSync('tar', ['-czf', paquete, '-C', 'dist', '.'], { cwd: RAIZ, stdio: 'inherit' }).status !== 0) morir('No se pudo empaquetar dist/.');
-console.log(`Paquete: ${paquete} (${Math.round(fs.statSync(path.join(RAIZ, paquete)).size / 1024)} kB)`);
-
-const correr = (c, opts = {}) => execSync(c, { cwd: RAIZ, stdio: 'inherit', ...opts });
-correr(`ssh ${ssh} "mkdir -p ~/camca-preprod && chmod 700 ~/camca-preprod"`);
-correr(`scp -q "${paquete}" ${ssh}:camca-preprod/build-${sha}.tgz`);
-correr(`scp -q tools/preprod_admin.php ${ssh}:camca-preprod/preprod_admin.php`);
-
-// El bloque remoto viaja por la entrada estándar y con LF: bash no corre un
-// script con \r.
-const remoto = [
-  'set -eu',
-  'W="$HOME/$DIR/public_html"',
-  'A="$HOME/camca-preprod"',
-  'case "$DIR" in domains/preprod.*) ;; *) echo "Destino inesperado: $DIR"; exit 1 ;; esac',
-  '[ -d "$W" ] || { echo "No existe $W: falta agregar el sitio del preprod en hPanel (docs/deploy/PREPROD.md, punto 1)."; exit 1; }',
-  '[ "$(readlink -f "$W")" = "$W" ] || { echo "Docroot inesperado: $(readlink -f "$W")"; exit 1; }',
-  '# El único camca_priv que puede existir en el camino es el del propio preprod,',
-  '# al lado de public_html (ver PRIV_AJENOS). Se vuelve a mirar acá, justo antes',
-  '# de escribir: el prevuelo pudo haber corrido hace rato.',
-  'for c in ' + PRIV_AJENOS + '; do',
-  '  if [ -e "$c" ]; then echo "Hay un camca_priv en $c: el preprod usaría esa configuración. No se despliega."; exit 1; fi',
-  'done',
-  '[ -f "$A/build-$SHA.tgz" ] || { echo "Falta $A/build-$SHA.tgz"; exit 1; }',
-  'pausa=0',
-  'if [ -f "$W/api/MANTENIMIENTO" ] && grep -q "^PAUSA" "$W/api/MANTENIMIENTO"; then pausa=1; fi',
-  'if [ -f "$W/.htaccess" ]; then cp -p "$W/.htaccess" "$A/htaccess-antes-$(date -u +%Y%m%d-%H%M%S).txt"; fi',
-  '# El docroot queda igual al build. Se conservan el .htaccess (lo administra',
-  '# hPanel) y .well-known (la validación del certificado).',
-  'find "$W" -mindepth 1 -maxdepth 1 ! -name .htaccess ! -name .well-known -exec rm -rf {} +',
-  'mkdir -p "$W/api"',
-  'echo "Deploy preprod $SHA" > "$W/api/MANTENIMIENTO"',
-  'tar -xzf "$A/build-$SHA.tgz" -C "$W"',
-  '# Un tar hecho en Windows puede traer modos 666/777.',
-  'find "$W" -type d -exec chmod 755 {} +',
-  'find "$W" -type f -exec chmod 644 {} +',
-  'printf "User-agent: *\\nDisallow: /\\n" > "$W/robots.txt"',
-  'rm -f "$W"/sitemap-*.xml',
-  'if ! grep -q "CAMCA PREPROD BEGIN" "$W/.htaccess" 2>/dev/null; then',
-  '  {',
-  '    echo ""',
-  '    echo "# === CAMCA PREPROD BEGIN - no borrar esta marca ==="',
-  '    echo "# El preprod no se indexa: competiria con el sitio real en Google."',
-  '    echo "<IfModule mod_headers.c>"',
-  '    echo "  Header always set X-Robots-Tag \\"noindex, nofollow\\""',
-  '    echo "</IfModule>"',
-  '    echo "# === CAMCA PREPROD END ==="',
-  '  } >> "$W/.htaccess"',
-  'fi',
-  'if [ "$pausa" = 1 ]; then',
-  '  echo "PAUSA (conservada tras el deploy $SHA)" > "$W/api/MANTENIMIENTO"',
-  'else',
-  '  rm -f "$W/api/MANTENIMIENTO"',
-  '  if [ -f "$HOME/$DIR/camca_priv/INSTALADO" ]; then',
-  '    if [ -x "$PHP" ]; then "$PHP" "$W/api/cli/migrar.php" || echo "AVISO: migrar.php terminó con error. Revisar antes de usar el preprod."',
-  '    else echo "AVISO: no existe $PHP. Las migraciones quedan para el cron."; fi',
-  '  fi',
-  'fi',
-  'ls -1t "$A"/build-*.tgz 2>/dev/null | tail -n +4 | xargs -r rm -f',
-  'ls -1t "$A"/htaccess-antes-*.txt 2>/dev/null | tail -n +6 | xargs -r rm -f',
-  'echo "Desplegado en $W: build $(cat "$W/api/VERSION")"',
-  '',
-].join('\n');
-correr(`ssh ${ssh} "SHA=${sha} DIR=${DIR} PHP=${PHP} bash -s"`, { input: remoto, stdio: ['pipe', 'inherit', 'inherit'] });
-
-if (tiene('--subir-sembrador')) {
-  if (!fs.existsSync(path.join(RAIZ, 'tools', 'sembrar_preprod.php'))) morir('No existe tools/sembrar_preprod.php.');
-  correr(`ssh ${ssh} "mkdir -p ~/${DIR}/camca_tools && chmod 700 ~/${DIR}/camca_tools"`);
-  correr(`scp -q tools/sembrar_preprod.php ${ssh}:${DIR}/camca_tools/sembrar_preprod.php`);
-  console.log(`Sembrador subido a ~/${DIR}/camca_tools/ (no se corrió). Ver docs/deploy/PREPROD.md.`);
-}
-
-process.exit(await verificar(sha) ? 0 : 1);
