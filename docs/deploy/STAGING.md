@@ -55,20 +55,25 @@ Y a ojo, sobre `npm run preview`:
 4. **Un R28 se imprime.** `?formato=html` desde el panel, Ctrl+P, y la vista
    previa tiene que dar una hoja A4 limpia, sin la navegación del sitio.
 
-## Staging en subdominio (pendiente H1)
+## Staging en subdominio
 
-Cuando haya acceso a hPanel:
+Es el **preprod**: `preprod.camcasoluciones.com.ar`, con base y `camca_priv`
+propios y datos de prueba. El procedimiento completo (hPanel, deploy,
+instalación, Wialon, datos, crons, reinicio) está en
+[`PREPROD.md`](PREPROD.md).
 
-1. Crear el subdominio `staging.camcasoluciones.com.ar` apuntando a
-   `/home/uXXXXXXXX/staging/`.
-2. Crear una base propia `camca_staging` y su `camca_priv` aparte. **Nunca
-   compartir la base con producción**: una migración a medias en staging
-   dejaría la producción con el esquema roto.
-3. Publicar la rama `deploy` ahí y dejar `main` para producción.
-4. `Header always set X-Robots-Tag "noindex, nofollow"` en el subdominio
-   entero, y un `robots.txt` con `Disallow: /`. Un staging indexado compite
-   con el sitio real en Google.
-5. Contraseña de directorio (`.htpasswd`). No alcanza con que nadie lo enlace.
+Lo que cambió respecto de lo que este documento proponía, y por qué:
 
-Hasta entonces, la rama de cada fase (`plataforma-fase1`…) cumple la función de
-aislar: **nunca se mergea a `main` ni se despliega sin el OK del usuario**.
+- La carpeta es `~/domains/preprod.camcasoluciones.com.ar/public_html`, no
+  `~/staging/`. Con el docroot directamente bajo el home, el instalador
+  escribiría `camca_priv` en `~/camca_priv`, que es donde el runbook viejo
+  ponía el de producción: los dos entornos compartirían configuración y base.
+- No se publica la rama `deploy` ahí: esa rama es producción. El preprod se
+  despliega con `tools/desplegar_preprod.mjs`, que no toca git.
+- Lleva `noindex` y `robots.txt` con `Disallow: /`, pero **no** contraseña de
+  directorio: estorba para probar la app instalada en un teléfono. A cambio,
+  ningún usuario del preprod tiene una contraseña conocida.
+
+La rama de cada fase (`plataforma-fase1`…) sigue cumpliendo la función de
+aislar: **nunca se mergea a `main` ni se despliega a producción sin el OK del
+usuario**.
