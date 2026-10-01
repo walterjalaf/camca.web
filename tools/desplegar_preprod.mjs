@@ -23,6 +23,10 @@
 // con el sitio real en Google.
 //
 // Se niega si hay cambios sin commitear: lo desplegado tiene que ser un commit.
+//
+// Antes del build le pregunta al servidor, sin escribir nada, si el sitio del
+// preprod existe y está donde tiene que estar. Si no, dice qué encontró y no
+// sube nada (ver prevuelo()).
 // ============================================================
 
 import fs from 'node:fs';
@@ -52,6 +56,65 @@ function servidorSsh() {
   return host;
 }
 
+// Config::candidatos() sube 7 niveles desde api/lib buscando camca_priv. El
+// tercero es el del propio preprod, al lado de public_html. Cualquier otro que
+// exista en el camino es una configuración ajena: los dos de más adentro la
+// taparían siempre, y los de más afuera, mientras el preprod no esté instalado.
+const PRIV_AJENOS = '"$W/api/camca_priv" "$W/camca_priv" "$HOME/domains/camca_priv" "$HOME/camca_priv" /home/camca_priv /camca_priv';
+
+// ------------------------------------------------------------
+// Prevuelo en el servidor. Sólo lee, y va antes del build: si el sitio todavía
+// no existe, o existe en el lugar equivocado, no se sube nada.
+//
+// En hPanel hay dos maneras de crear «preprod.<dominio>» y sólo una sirve:
+//   Sitios web → Añadir sitio web      ~/domains/preprod.<dominio>/public_html
+//   Dominios → Subdominios             ~/domains/<dominio>/public_html/preprod
+// La segunda lo deja DENTRO del sitio real: desde ahí el preprod encontraría el
+// camca_priv de producción y trabajaría sobre su base.
+// ------------------------------------------------------------
+function prevuelo(ssh) {
+  const guion = [
+    'set -u',
+    'W="$HOME/$DIR/public_html"',
+    'if [ ! -d "$W" ]; then',
+    '  P="$HOME/domains/${DIR#domains/preprod.}/public_html/preprod"',
+    '  if [ -d "$P" ]; then echo "ADENTRO $P"; else echo "FALTA $W"; fi',
+    '  exit 0',
+    'fi',
+    '[ "$(readlink -f "$W")" = "$W" ] || { echo "ENLACE $(readlink -f "$W")"; exit 0; }',
+    'for c in ' + PRIV_AJENOS + '; do',
+    '  if [ -e "$c" ]; then echo "PRIV $c"; exit 0; fi',
+    'done',
+    'echo "OK $W"',
+    '',
+  ].join('\n');
+  let salida;
+  try {
+    salida = execSync(`ssh ${ssh} "DIR=${DIR} bash -s"`, { cwd: RAIZ, input: guion, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+  } catch (e) {
+    morir(`No se pudo consultar el servidor por SSH (${ssh}):\n` + String(e.stderr || e.message).trim());
+  }
+  const [caso, ...resto] = (salida.split('\n').pop() ?? '').split(' ');
+  const dato = resto.join(' ');
+  const sitio = DIR.replace(/^domains\//, '');
+  if (caso === 'OK') { console.log('Servidor: el sitio del preprod existe (' + dato + ').'); return; }
+  if (caso === 'FALTA') {
+    morir(`El sitio del preprod todavía no existe en el servidor: no está ${dato}.\n` +
+      `Se crea en hPanel como SITIO WEB aparte: Sitios web → Añadir sitio web → PHP/HTML vacío → usar un dominio existente → ${sitio}\n` +
+      'No por «Dominios → Subdominios», que lo deja dentro del sitio principal. Ver docs/deploy/PREPROD.md §1.\n' +
+      'No se subió nada.');
+  }
+  if (caso === 'ADENTRO') {
+    morir(`El subdominio se creó con «Dominios → Subdominios» y quedó DENTRO del sitio principal: ${dato}\n` +
+      'Desde ahí el preprod leería la configuración y la base de producción. No se despliega.\n' +
+      `En hPanel: borrar ese subdominio y agregar ${sitio} como sitio web aparte (docs/deploy/PREPROD.md §1).\n` +
+      'No se subió nada.');
+  }
+  if (caso === 'ENLACE') morir(`El docroot del preprod no es una carpeta propia sino un enlace a ${dato}. No se despliega.`);
+  if (caso === 'PRIV') morir(`Hay un camca_priv en ${dato}: el preprod usaría esa configuración. No se despliega.`);
+  morir('El servidor contestó algo inesperado al prevuelo:\n' + salida);
+}
+
 // ------------------------------------------------------------
 // Comprobaciones por HTTP. Todas de sólo lectura.
 // ------------------------------------------------------------
@@ -73,6 +136,11 @@ async function verificar(sha) {
   const salud = await pedir(URL_PREPROD + '/api/v1/health');
   const instalar = await pedir(URL_PREPROD + '/api/v1/instalar');
   const instalado = salud.estado === 200;
+  if (salud.estado === 0) {
+    // Un sitio recién agregado en hPanel tarda en tener nombre y certificado.
+    console.log(`  El sitio no contesta (${salud.cuerpo}). Si se acaba de agregar en hPanel, el nombre y el certificado`);
+    console.log('  pueden tardar unos minutos: lo desplegado no se pierde, se vuelve a comprobar con --verificar.');
+  }
   if (instalado) {
     ok(json(salud)?.datos?.build === sha, 'la API responde con el build desplegado', `build ${json(salud)?.datos?.build ?? '?'} (esperado ${sha})`);
     ok(instalar.estado === 404, 'el instalador está apagado', 'HTTP ' + instalar.estado);
@@ -115,6 +183,9 @@ if (!/^[0-9a-f]{7,40}$/.test(sha)) morir('No se pudo leer el commit actual.');
 
 if (tiene('--verificar')) process.exit(await verificar(sha) ? 0 : 1);
 
+const ssh = servidorSsh();
+prevuelo(ssh);
+
 if (!tiene('--sin-build')) {
   console.log('Build de ' + sha + ' (' + sh('git rev-parse --abbrev-ref HEAD') + ')…');
   execSync('npm run build', { cwd: RAIZ, stdio: 'inherit' });
@@ -144,7 +215,6 @@ const paquete = `node_modules/.camca-deploy/preprod-${sha}.tgz`;
 if (spawnSync('tar', ['-czf', paquete, '-C', 'dist', '.'], { cwd: RAIZ, stdio: 'inherit' }).status !== 0) morir('No se pudo empaquetar dist/.');
 console.log(`Paquete: ${paquete} (${Math.round(fs.statSync(path.join(RAIZ, paquete)).size / 1024)} kB)`);
 
-const ssh = servidorSsh();
 const correr = (c, opts = {}) => execSync(c, { cwd: RAIZ, stdio: 'inherit', ...opts });
 correr(`ssh ${ssh} "mkdir -p ~/camca-preprod && chmod 700 ~/camca-preprod"`);
 correr(`scp -q "${paquete}" ${ssh}:camca-preprod/build-${sha}.tgz`);
@@ -157,12 +227,12 @@ const remoto = [
   'W="$HOME/$DIR/public_html"',
   'A="$HOME/camca-preprod"',
   'case "$DIR" in domains/preprod.*) ;; *) echo "Destino inesperado: $DIR"; exit 1 ;; esac',
-  '[ -d "$W" ] || { echo "No existe $W: falta crear el subdominio en hPanel."; exit 1; }',
+  '[ -d "$W" ] || { echo "No existe $W: falta agregar el sitio del preprod en hPanel (docs/deploy/PREPROD.md, punto 1)."; exit 1; }',
   '[ "$(readlink -f "$W")" = "$W" ] || { echo "Docroot inesperado: $(readlink -f "$W")"; exit 1; }',
-  '# Config::candidatos() sube 7 niveles buscando camca_priv. El único que puede',
-  '# existir es el del propio preprod, al lado de public_html: con cualquier otro',
-  '# en el camino, el preprod leería una configuración ajena (la de producción).',
-  'for c in "$W/api/camca_priv" "$W/camca_priv" "$HOME/domains/camca_priv" "$HOME/camca_priv" /home/camca_priv /camca_priv; do',
+  '# El único camca_priv que puede existir en el camino es el del propio preprod,',
+  '# al lado de public_html (ver PRIV_AJENOS). Se vuelve a mirar acá, justo antes',
+  '# de escribir: el prevuelo pudo haber corrido hace rato.',
+  'for c in ' + PRIV_AJENOS + '; do',
   '  if [ -e "$c" ]; then echo "Hay un camca_priv en $c: el preprod usaría esa configuración. No se despliega."; exit 1; fi',
   'done',
   '[ -f "$A/build-$SHA.tgz" ] || { echo "Falta $A/build-$SHA.tgz"; exit 1; }',

@@ -36,7 +36,7 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 
 | # | Qué | Quién | Detalle |
 |---|---|---|---|
-| H18 | **Subdominio `preprod` y su base MySQL** | Quien tenga el acceso a hPanel | Los subdominios y las bases sólo se crean desde el panel. Con carpeta propia (no dentro del `public_html` del dominio principal) y base y usuario que no sean los de producción. `docs/deploy/PREPROD.md` §1 |
+| H18 | **Sitio `preprod` y su base MySQL** | Quien tenga el acceso a hPanel | Sólo se crean desde el panel. El preprod se agrega como **sitio web aparte** (Sitios web → Añadir sitio web, con `preprod.camcasoluciones.com.ar` como dominio), **no** por Dominios → Subdominios: ese camino lo deja dentro del `public_html` de producción, desde donde leería su configuración. Base y usuario que no sean los de producción. Verificado el 01/10/2026: todavía no existe (el nombre no resuelve y no está la carpeta en el servidor). `docs/deploy/PREPROD.md` §1 |
 | H19 | **Extensión `sodium` en el PHP 8.3 del sitio** (preprod y producción) | Ídem | El archivo de la extensión está en el servidor; sólo falta tildarla en la configuración de PHP. Sin ella no hay firma, sin firma no se certifica, y la plataforma sólo factura lo certificado (S10). Activarla **antes** de instalar: es cuando el instalador genera la clave (H16) |
 | H20 | **Token de Wialon vigente** | CAMCA (quien tenga el usuario de Wialon) | El que se probó el 01/10/2026 dio `INVALID_AUTH_TOKEN` en todos los centros de datos: vencido o revocado. Hace falta uno de sólo lectura y sin vencimiento; la dirección para emitirlo está en `PREPROD.md` §5. Completa H4. Un token inválido deja el rastreo en espera 6 horas: no cargarlo sin probarlo |
 

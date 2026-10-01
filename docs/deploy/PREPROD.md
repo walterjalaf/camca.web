@@ -13,7 +13,7 @@ nada de lo que hay acá la toca.
 
 | Decisión | Motivo |
 |---|---|
-| Subdominio con carpeta propia: `~/domains/preprod.camcasoluciones.com.ar/public_html` | `Config::candidatos()` sube 7 niveles desde `api/lib` buscando `camca_priv`. Con el subdominio **dentro** del `public_html` de producción, el preprod encontraría el `camca_priv` de producción y trabajaría sobre la base real. Con carpeta propia, el único que encuentra es el suyo |
+| Sitio web aparte, con carpeta propia: `~/domains/preprod.camcasoluciones.com.ar/public_html` (punto 1) | `Config::candidatos()` sube 7 niveles desde `api/lib` buscando `camca_priv`. Con el subdominio **dentro** del `public_html` de producción, el preprod encontraría el `camca_priv` de producción y trabajaría sobre la base real. Con carpeta propia, el único que encuentra es el suyo |
 | Base y usuario de MySQL propios | Una migración a medias en preprod dejaría a producción con el esquema roto |
 | Sin contraseña de directorio; sólo `noindex` | La app de campo se prueba instalada en un teléfono y sin señal, y ahí el login del navegador estorba. Lo compensa que **ningún usuario sembrado tiene una contraseña conocida**: el sembrador las genera al azar (la de la suite de pruebas está en el repositorio, que es público) |
 | Los mails no salen (`mail.modo = archivo`) | El instalador no escribe esa clave. Sin ella, el formulario de contacto del preprod le escribe a la casilla real |
@@ -23,15 +23,40 @@ nada de lo que hay acá la toca.
 
 ## 1. Una sola vez, en hPanel
 
-1. **Dominios → Subdominios**: crear `preprod`, con la carpeta que propone
-   hPanel. No elegir una carpeta dentro del `public_html` del dominio principal.
-2. **SSL** activo para el subdominio: el instalador rechaza `http://`.
-3. **Configuración de PHP** del subdominio: 8.3 y, en las extensiones, tildar
-   **`sodium`**. Sin `sodium` el preprod funciona pero no certifica remitos, y
-   sin certificación no hay facturación (`Facturacion::pendientes()` sólo toma
-   remitos certificados): esas dos pantallas quedan vacías.
-4. **Bases de datos → MySQL**: una base y un usuario nuevos. No reusar los de
-   producción.
+El preprod se agrega como **sitio web aparte**. hPanel tiene dos caminos para
+crear `preprod.camcasoluciones.com.ar` y sólo uno sirve:
+
+| Camino en hPanel | Carpeta que crea | |
+|---|---|---|
+| **Sitios web → Añadir sitio web**, con `preprod.camcasoluciones.com.ar` como dominio | `~/domains/preprod.camcasoluciones.com.ar/public_html` | **Éste** |
+| Panel del sitio principal → **Dominios → Subdominios** | `~/domains/camcasoluciones.com.ar/public_html/preprod` | No: queda **dentro** del sitio real. Desde ahí el preprod encuentra el `camca_priv` de producción y, además, queda publicado en `camcasoluciones.com.ar/preprod/` |
+
+Los otros subdominios que ya tiene la cuenta están hechos por el primer camino:
+cada uno con su carpeta en `~/domains/`. `desplegar_preprod.mjs` le pregunta al
+servidor antes de subir nada y dice cuál de los dos casos encontró.
+
+1. **Sitios web → Añadir sitio web**. Tipo de sitio: PHP/HTML vacío (ni
+   WordPress ni el creador de sitios). Dominio: «usar un dominio existente» y
+   escribir `preprod.camcasoluciones.com.ar`. Si ofrece subir archivos, se
+   saltea. El DNS del dominio ya está en Hostinger (`*.dns-parking.com`): el
+   nombre se crea solo y no hay que tocar nada fuera de hPanel.
+2. **SSL**: hPanel emite el certificado del sitio nuevo sin que se lo pidan,
+   pero puede tardar de unos minutos a una hora. El instalador rechaza
+   `http://`.
+3. **Configuración PHP** del sitio nuevo (Panel → Avanzado → Configuración
+   PHP): versión 8.3 y, en la pestaña de extensiones, tildar **`sodium`** y
+   guardar. Sin `sodium` el preprod funciona pero no certifica remitos, y sin
+   certificación no hay facturación (`Facturacion::pendientes()` sólo toma
+   remitos certificados): esas dos pantallas quedan vacías. En esta cuenta las
+   extensiones se guardan en un archivo por versión de PHP
+   (`/opt/alt/php83/link/conf/alt_php.ini`) que comparten todos los sitios que
+   usan 8.3, así que queda activa también en producción, que la necesita igual
+   (H19). Se comprueba sin entrar al panel:
+   `ssh camca '/opt/alt/php83/usr/bin/php -m | grep -i sodium'`.
+4. **Bases de datos → Administración**, en el panel del sitio nuevo: una base
+   y un usuario nuevos, con un nombre que diga `preprod`. No reusar los de
+   producción. hPanel les antepone el prefijo de la cuenta (`u…_`): al
+   instalador van los nombres completos.
 
 ## 2. Desplegar
 
@@ -45,6 +70,9 @@ CAMCA_SSH=camca node tools/desplegar_preprod.mjs
 - hay cambios sin commitear (lo desplegado tiene que ser un commit);
 - el destino no es `domains/preprod.<dominio>`;
 - alguna migración de `dist/` tiene fin de línea CRLF (ver más abajo);
+- el sitio del preprod no existe en el servidor, o se creó con «Dominios →
+  Subdominios» y quedó dentro del sitio principal (lo pregunta antes del
+  build, sin escribir nada);
 - en el servidor hay un `camca_priv` en algún nivel donde el preprod lo
   encontraría antes que el suyo.
 
@@ -299,7 +327,7 @@ ssh camca 'echo "PAUSA preprod" > ~/domains/preprod.camcasoluciones.com.ar/publi
 ssh camca 'rm ~/domains/preprod.camcasoluciones.com.ar/public_html/api/MANTENIMIENTO'   # reanudar
 ```
 
-**Dar de baja.** En hPanel: borrar los crons, el subdominio, la base y su
+**Dar de baja.** En hPanel: borrar los crons, el sitio del preprod, la base y su
 usuario. Después, `~/camca-preprod/` en el servidor.
 
 ## 9. Ensayo en la computadora
