@@ -213,6 +213,9 @@ Rama `plataforma-fase4`.
 | Cierre | **El deploy nunca había llegado a producción por el camino documentado**: los trabajos de GitHub Actions de la cuenta fallan sin arrancar un runner, y el sitio en línea lo sirve hPanel → Git desde la rama `deploy`. El backend no estaba publicado (`/api/` daba 404). De ahí `tools/publicar.mjs` y el instalador de un solo uso |
 | Cierre | En la aceptación del Obj. 2 el diálogo de «no se hizo» se cerraba y la cola se contaba en el mismo instante: entre cerrar el diálogo y escribir la cola hay dos escrituras de IndexedDB de milisegundos. La prueba ahora espera; **queda anotado como riesgo residual** que un cierre en esa ventana exacta (la app muerta en esos milisegundos) mostraría la parada cerrada sin su evento en la cola. Cerrarla del todo pide escribir estado y cola en una sola transacción de IndexedDB |
 | Cierre | Dos bajas cruzadas de administradores se trababan entre sí (cada una bloqueaba su fila y después quería la del otro) y dependían del reintento por deadlock. Ahora se bloquean todos los administradores activos en orden de id antes que nada: se ordenan, y la segunda ve que queda uno solo |
+| Después del cierre | **Ningún arreglo publicado le llegaba a quien ya había abierto la app.** El service worker era idéntico byte a byte en todos los builds, así que el navegador nunca instalaba uno nuevo: el HTML llegaba nuevo por la red y los módulos, los del primer día, por la cache. No lo veía ninguna prueba porque todas arrancan con un navegador limpio. Lo mostró el primer cambio que hubo que enseñarle a alguien que ya tenía el panel abierto |
+| Después del cierre | Dormido el service worker (el navegador lo hace a los 30 segundos sin uso), el nombre de su cache volvía a `dev` y lo precargado quedaba huérfano: **sin señal, la app no abría con lo que se había guardado para eso**. La prueba nueva lo duerme a mano y corta la red; con el service worker anterior da 13 fallas |
+| Después del cierre | `prueba_conciliacion` dio verde hasta el 28/09/2026 y rojo desde el día siguiente sin que nadie tocara nada: pedía conciliar «3650 días», el cron acepta hasta 60 y con cualquier otro valor vuelve a 7, y las jornadas de la prueba tienen fecha fija. **Una prueba con fechas fijas es una prueba con vencimiento** |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
@@ -337,3 +340,31 @@ de supervisor a administración ni de chofer o cliente a la oficina, SQL siempre
 parametrizado, XSS (todo pasa por `esc()`), subidas por firma de archivo con `nosniff`, la
 clave de la API y los secretos no salen del servidor, sin SSRF, CSRF en todas las rutas que
 escriben.
+
+### Después del cierre: lo que mostró el uso
+
+Con la plataforma instalada y sembrada con un mes de datos de prueba, el primer
+recorrido del panel por parte de un usuario mostró cosas que ninguna prueba
+miraba. No suman horas al avance: quedan anotadas para que se sepa qué cambió
+después del informe final y con qué se verificó cada cosa.
+
+| Qué | Commit | Verificación que lo respalda |
+|---|---|---|
+| **Flota: mapa de calles, recorrido de un día y por qué el rastreo no está en vivo** (extiende F3.8). El mapa era un punto sobre fondo liso, no había forma de ver por dónde había andado un camión, y el aviso «no está respondiendo» era el mismo sin token, con el token rechazado o con el cron parado. Las teselas las pide el servidor, a demanda, y las guarda (S7): el navegador sigue sin hablar con terceros y R8 sigue en pie | `a2f8de2`, `556163c` | `npm run prueba:flota`: 55 comprobaciones (eran 18), con Wialon y el proveedor del mapa simulados. Un día armado a mano con un caso de cada cosa da exactamente cuatro detenciones, un tramo sin datos y los km del odómetro; la tesela se pide una sola vez, identificándose; con el proveedor caído falta la tesela y no un 500. `npm run prueba:oficina` §6f: 16 comprobaciones en Chromium, y en toda la sección el navegador no le pide nada a otro origen |
+| **Una versión nueva de la app ahora le llega a quien ya la tenía abierta** (deuda de la Fase 0). El build le escribe al service worker la huella del shell; en el campo la versión nueva entra al cerrar y reabrir la app, en la oficina sola o con un aviso | `3b6ecfa` | `npm run prueba:actualizacion`: 19 comprobaciones en Chromium, y la negativa: con el service worker anterior, 13 fallas. Está en la aceptación integral |
+| Simulador de Wialon para el ensayo local: la flota se mueve en tiempo real por la ruta del día, y las posiciones entran por el cron de verdad | `117f0b5` | `php tools/simulador_wialon.php --itinerario`; el panel local lo muestra «en vivo» |
+| Arnés: las pruebas de navegador corren con el Playwright global y con Node 24; `prueba_conciliacion` ya no depende del día en que se corre | `f549fbe`, `103f4d4` | `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.486 comprobaciones |
+
+**Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
+verificados en el código y sin tocar):
+
+- La app del chofer no cierra la jornada en el servidor: `campo.js` encola un
+  evento `jornada_cerrada` que `sync_batch.php` no procesa, y nada llama a
+  `POST /jornada/cerrar`. En uso real las jornadas quedarían «en curso».
+- `cli/conciliar.php` no está en ninguna lista de crons (ni la del instalador
+  ni la de `PRODUCCION.md`): la doble evidencia no se calcula sola.
+- Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los
+  indicadores quedan en «estimados». El recorrido de la pestaña Flota los
+  calcula al vuelo, pero no los guarda.
+- Con Wialon de verdad hay dos cosas por mirar la primera vez (`PREPROD.md`
+  §5): en qué unidad viene el odómetro y cada cuánto queda una posición.
