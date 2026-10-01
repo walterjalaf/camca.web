@@ -99,12 +99,12 @@ El pendiente humano asociado a cada uno está en `PENDIENTES-HUMANOS.md`.
 
 | | |
 |---|---|
-| **Falta decidir** | De dónde salen las teselas del mapa offline |
-| **Se asumió** | Teselas propias **del corredor real de las rutas** (buffer de ~2 km), servidas desde el propio hosting, con atribución OSM |
-| **Por qué** | El bulk download de OpenStreetMap viola su política de uso, y un PMTiles del Gran San Juan pesa 45+ MB y **ni siquiera cubre Calingasta** |
-| **Cómo se revierte** | El mapa está detrás de un selector y **la lista sigue siendo el modo por defecto** (R8). Si aparece un proveedor, se rellena `Mapa.fondo()` y nada más |
-| **Lo introduce** | F1.8 |
-| **Medido** | `node tools/corredor_teselas.mjs`: el corredor de las 6 rutas con buffer de 2 km son **1.815 teselas ≈ 25 MB** entre los zooms 12 y 16. Ese número decidió el diseño |
+| **Falta decidir** | De dónde salen las teselas (las imágenes de calles) del mapa, y si CAMCA quiere contratar un proveedor |
+| **Se asumió** | Dos mapas, dos respuestas. **El del chofer** (sin señal) no usa teselas: se dibuja con los datos propios. **El de la oficina** (con red) usa las de OpenStreetMap, pedidas **a demanda** por el propio servidor, guardadas en `camca_priv/teselas` y con su atribución |
+| **Por qué** | El bulk download de OpenStreetMap viola su política de uso, y un PMTiles del Gran San Juan pesa 45+ MB y **ni siquiera cubre Calingasta**: por eso el teléfono no lleva teselas. La oficina es otro caso: mira el mapa con red, de a una pantalla por vez, y la pregunta que hace —¿por dónde anduvo el camión?— no se contesta sin calles. Pedir la tesela que alguien está mirando, guardarla e identificarse es exactamente el uso que esa política admite |
+| **Cómo se revierte** | `mapa.teselas_url` en `camca_priv/config.php`. Vacía, el panel dibuja la flota sobre fondo liso, como antes. Con la dirección de otro proveedor (y su clave), pasa a ese sin tocar código. En el teléfono el mapa sigue detrás de un selector y **la lista sigue siendo el modo por defecto** (R8) |
+| **Lo introduce** | F1.8 (el teléfono); F3.8, después del cierre (la oficina) |
+| **Medido** | `node tools/corredor_teselas.mjs`: el corredor de las 6 rutas con buffer de 2 km son **1.815 teselas ≈ 25 MB** entre los zooms 12 y 16. Ese número decidió el diseño del teléfono |
 | **Humano** | H13 |
 
 **Lo que cambió al medirlo.** 25 MB no se precargan en el teléfono de un chofer:
@@ -115,8 +115,24 @@ funciona sin señal desde el primer día y sin pedirle permiso a nadie.
 
 Y además es lo que el chofer necesita: arriba del cerro la pregunta no es «¿cómo
 se llama esta calle?» sino «¿dónde estoy respecto de las paradas que me faltan?».
-Para eso el nombre de las calles es ruido. Si mañana hay teselas, se dibujan
-detrás sin tocar nada más.
+Para eso el nombre de las calles es ruido.
+
+**El mapa de la oficina, y lo que sigue prohibido.** La pestaña Flota del panel
+sí lleva calles. Las teselas no las pide el navegador: se las pide el servidor
+al proveedor (`api-src/lib/Teselas.php`), de a una, cuando alguien con sesión
+está mirando ese cuadro del mapa, y la guarda para todos. Así la CSP del panel
+sigue sin dejar al navegador hablar con nadie más que con su propio origen, y el
+proveedor no se entera de qué mira cada persona de la oficina. La regla dura R8
+sigue en pie y el código no tiene con qué violarla: no hay ninguna función que
+recorra una zona para bajarla entera. Lo guardado tiene tope
+(`mapa.cache_max_mb`, 200 MB por defecto) y se renueva solo.
+
+**Lo que CAMCA tiene que saber.** Los servidores de teselas de OpenStreetMap son
+de una fundación, gratuitos y **sin garantía de servicio**: le pueden cortar el
+acceso a quien los use de más o sin identificarse. Para un panel con pocas
+personas mirando es un uso chico y permitido. Si el mapa pasa a ser crítico para
+la operación, conviene un proveedor pago (H13): es cambiar una línea de
+configuración.
 
 ## S8 · Custodia de claves
 

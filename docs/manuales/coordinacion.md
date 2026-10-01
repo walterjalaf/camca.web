@@ -27,8 +27,29 @@ paradas de esa jornada.
    camcasoluciones.com.ar/verificar.
 4. **R28**, **Remito** y **PDF** abren los documentos para imprimir.
 
-**Flota.** La última posición de cada unidad, con la edad del dato; se
-actualiza sola.
+**Flota.** El mapa, con sus calles, en dos vistas:
+
+- **Ahora**: dónde está cada camión, con la edad del dato y el camino de la
+  última hora. Verde es una posición al día; gris, una de hace más de 15
+  minutos, que dice dónde *estaba* el camión y no dónde está. Se actualiza
+  sola cada 30 segundos.
+- **Recorrido de un día**: elegís la unidad y el día y ves por dónde anduvo,
+  dónde se detuvo y cuánto, los kilómetros y las paradas de la ruta que tenía
+  ese día (un círculo lleno, la hecha; un cuadrado, la que no se hizo; un
+  círculo vacío, la pendiente). Una línea punteada es un tramo **sin
+  posiciones**: ahí no se sabe por dónde fue. Con el deslizador movés el
+  camión por el recorrido, o lo reproducís. Abajo, la lista de detenciones;
+  una «fuera de los sitios conocidos» es la que conviene mirar.
+
+Al recorrido también se llega desde **Cierre del día**, con «Ver el recorrido
+del camión» en la tarjeta de cada ruta. El mapa se arrastra y se acerca con
+los botones; con la rueda del mouse, después de hacerle clic.
+
+Si arriba aparece un aviso de que el rastreo no está en vivo, dice por qué:
+todavía no está conectado (falta cargar el token de Wialon), Wialon lo
+rechazó (el token venció: hay que cargar uno nuevo) o el muestreo del
+servidor no está corriendo. En los tres casos se avisa a CIAF; lo que se ve
+mientras tanto es lo último que quedó guardado.
 
 **Desvíos.** Lo planificado contra lo hecho: paradas omitidas, fuera de
 horario, cantidad distinta, fuera de orden. Por defecto, la semana.

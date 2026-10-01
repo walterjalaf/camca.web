@@ -157,8 +157,25 @@ ser la patente del vehículo. Por eso Wialon se prueba **antes** de sembrar: el
 sembrador da de alta los vehículos de las unidades que ya llegaron y las
 enlaza.
 
-En el panel: **Oficina → Flota**. El rastreo figura vivo si la última corrida
-buena tiene menos de 30 minutos.
+En el panel: **Oficina → Flota**. El rastreo figura en vivo si la última
+corrida buena tiene menos de 30 minutos **y** el último intento no falló. Si
+no, arriba de la pantalla dice por qué: todavía no hay token, Wialon lo
+rechazó (con la hora del próximo intento) o el cron no está corriendo.
+
+**Lo que hay que mirar la primera vez que responda el Wialon de verdad.** Hasta
+ahora todo se probó contra simulados, y hay dos cosas que sólo los datos reales
+contestan:
+
+- **En qué unidad viene el odómetro.** `gps_poll.php` guarda el contador `cnm`
+  como metros. Si Wialon lo manda en kilómetros, los «km por odómetro» de la
+  pestaña Flota y del recorrido salen mil veces más chicos. Se ve en el acto
+  comparando el odómetro de una unidad con el de su tablero:
+  `SELECT unidad_id, MAX(odo_m) FROM gps_posicion GROUP BY unidad_id`.
+- **Cada cuánto queda una posición.** El muestreo guarda la última de cada
+  unidad cada dos minutos. A 40 km/h son 1,3 km entre un punto y el siguiente:
+  el recorrido de un día se ve, pero cortando esquinas. Si hace falta más
+  detalle, lo que sigue es traer los mensajes completos del día
+  (`WialonClient::mensajes()`, que ya está escrito y todavía no se usa).
 
 ## 6. Datos de prueba
 
@@ -301,6 +318,22 @@ local.
 4. Instalar por `http://127.0.0.1:8099/app/instalar/` con ese token. El
    instalador acepta `http://` sólo en `localhost` y `127.0.0.1`.
 5. `CAMCA_PRIV=<camca_priv> php tools/sembrar_preprod.php --preprod --con-firma`
+6. **La flota en vivo, sin Wialon.** `tools/simulador_wialon.php` contesta como
+   Wialon con unidades que se mueven en tiempo real: el camión que hoy tiene
+   una ruta sale de la base, se detiene en cada parada y vuelve; los demás
+   quedan en la base. No escribe en la base: las posiciones entran por el cron
+   de verdad, que es lo que se quiere ver andar.
+
+   ```bash
+   CAMCA_PRIV=<camca_priv> php -S 127.0.0.1:8098 tools/simulador_wialon.php    # el Wialon simulado
+   php tools/preprod_admin.php --priv=<camca_priv> config-set wialon.host=http://127.0.0.1:8098 wialon.token=SIMULADOR
+   CAMCA_PRIV=<camca_priv> php dist/api/cli/gps_poll.php                         # cada 30 segundos
+   CAMCA_PRIV=<camca_priv> php tools/simulador_wialon.php --itinerario           # qué va a hacer hoy cada unidad
+   ```
+
+   El simulador se niega a correr sobre una instalación que no parezca de
+   prueba. **No va al preprod del servidor**: ahí la flota es la real, con su
+   token.
 
 ## Límites conocidos
 
@@ -315,3 +348,7 @@ local.
   primero.
 - El preprod comparte con producción la cuenta de Hostinger (procesos, disco)
   y la cuenta de Wialon.
+- El mapa de calles de la pestaña Flota le pide las teselas a OpenStreetMap
+  desde el servidor, a demanda, y las guarda en `camca_priv/teselas` (supuesto
+  S7). El preprod guarda las suyas aparte de las de producción. Para apagarlo:
+  `config-set mapa.teselas_url=` (vacío).

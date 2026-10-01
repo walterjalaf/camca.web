@@ -37,7 +37,7 @@ if (PHP_SAPI !== 'cli') { http_response_code(404); exit(1); }
 // Lo que config-set puede tocar sin --forzar. Lo demás (db, pepper_pin, rutas,
 // health_token, firma) lo escribió el instalador y cambiarlo rompe la
 // instalación: los PIN dejan de validar, la API pierde la base.
-const SECCIONES_EDITABLES = ['wialon', 'mail', 'numeracion', 'remito', 'ancla', 'ocr', 'red', 'backup'];
+const SECCIONES_EDITABLES = ['wialon', 'mail', 'numeracion', 'remito', 'ancla', 'ocr', 'red', 'backup', 'mapa'];
 
 function decir(string $msg = ''): void { fwrite(STDOUT, $msg . PHP_EOL); }
 

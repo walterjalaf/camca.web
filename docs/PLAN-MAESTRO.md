@@ -127,7 +127,7 @@ Rama `plataforma-fase4`.
 | S4 | Contenido exacto de R23/R28 | Esquema propuesto a partir del dataset real, **versionado**, para que CAMCA lo valide sin tocar código |
 | S5 | Generación de PDF | HTML con CSS de impresión como fuente única; PDF con una librería PHP chica vendorizada con licencia compatible (p. ej. FPDF), sin Composer en producción |
 | S6 | Factura electrónica ARCA | Fuera de alcance: se entrega propuesta aprobada + export. WSFE sólo si el cliente lo pide |
-| S7 | Proveedor de teselas | Teselas propias del corredor servidas desde el hosting, con atribución OSM |
+| S7 | Proveedor de teselas | El teléfono no usa teselas (mapa propio, sin señal). La oficina usa las de OpenStreetMap, pedidas a demanda por el servidor y guardadas; el proveedor es una clave de configuración |
 | S8 | Custodia de claves (backup, firma) | Se generan con las herramientas de `tools/`; la custodia queda en PENDIENTES-HUMANOS |
 
 ---

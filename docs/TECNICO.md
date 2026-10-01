@@ -35,7 +35,8 @@ camca_priv/           config.php, claves, evidencias, documentos, logs, estado, 
 - **El build** (`npm run build`) corre `scripts/guard.mjs` (reglas duras),
   Astro, y `scripts/postbuild.mjs`, que copia `api-src/` a `dist/api/`, las
   migraciones con su manifiesto de hashes, escribe la versión, arma el
-  precache del service worker y calcula la CSP de cada página por hashes.
+  precache del service worker, le escribe la huella del shell y calcula la
+  CSP de cada página por hashes.
 
 ## 2. La app de campo (offline-first)
 
@@ -50,6 +51,16 @@ Reglas que no se negocian (R1–R8 del plan, controladas por `guard.mjs` y por
 con PIN aun sin señal (verificador local); nada depende de APIs que Safari no
 tiene; el vencimiento de la sesión nunca bloquea la captura; el mapa por
 defecto es la lista.
+
+**Cómo llega una versión nueva.** El service worker (`public/app/sw.js`) lleva
+escrita la huella del contenido del shell (la pone `postbuild.mjs`): cuando
+cambia cualquier archivo de la app, cambia el service worker, el navegador lo
+nota y precarga el shell nuevo en una cache con ese nombre. Cuándo se activa
+depende de la pantalla: en el campo, recién cuando la app se cierra y se vuelve
+a abrir (nunca a mitad de jornada); en la oficina, sola si la pantalla recién
+se abrió, o con un aviso si alguien ya estaba trabajando. Un cambio que sólo
+toca la API no cambia la huella y no le hace bajar nada a ningún teléfono. Lo
+prueba `npm run prueba:actualizacion`.
 
 ## 3. La API
 
@@ -95,7 +106,7 @@ que no es suyo (nunca 403, que confirmaría que existe).
 | 1 · Trazabilidad | `Trabajo`, `Numerador`, `Formulario`, `Conciliador`, `Desvios`, `Documento`, `Pdf` | `campo.js`, `supervisor.js` (Cierre, Documentos, Desvíos) |
 | 2 · Remito y certificación | `Remito`, `Certificacion`, `Firma`, `Qr`, `Ancla`, `Auditoria`, `Dump` | `supervisor.js` (Documentos, Auditoría), `verificar/verificar.js` |
 | 3 · Facturación | `Cliente`, `Tarifa`, `Facturacion`, `Exportacion` | `supervisor.js` (Clientes, Tarifas, Facturación) |
-| 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Flota, Indicadores), `cliente.js` |
+| 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Flota`, `Teselas`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Indicadores), `flota.js` con `mapa_calles.js` y `teselas.js` (Flota), `cliente.js` |
 | 5 · SGA e IA | `SgaDocumento`, `Ambiental`, `NoConformidad`, `Ocr` | `sga.js` (Gestión ambiental), `ocr.js` (Remitos en papel) |
 
 ## 6. Datos
@@ -121,6 +132,10 @@ no sólo en el código: las pruebas intentan romperlas por SQL directo.
   logs y en la auditoría.
 - Límites de tasa por identidad (R4); la IP es sólo un tope alto, porque con
   CGNAT una cuadrilla entera comparte IP.
+- El navegador no habla con terceros: ni con Wialon (lo consulta el cron y la
+  pantalla lee de la base) ni con el proveedor del mapa de calles (las teselas
+  se las pide el servidor, a demanda, y las guarda en `camca_priv/teselas`;
+  supuesto S7). `connect-src` e `img-src` siguen en `'self'`.
 - Los logs redactan campos sensibles (`lib/Log.php`).
 
 ## 8. Pruebas

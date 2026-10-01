@@ -90,4 +90,19 @@ return [
   'sitio' => [
     'url_publica' => 'https://camcasoluciones.com.ar',
   ],
+
+  // Mapa de calles del panel de oficina (pestaña Flota). OPCIONAL: sin esta
+  // sección se usan los valores de abajo. Las teselas se piden a demanda —la
+  // que alguien está mirando, nunca en bloque— y se guardan en
+  // camca_priv/teselas (supuesto S7). Con teselas_url vacía el panel dibuja la
+  // flota sobre fondo liso, sin calles.
+  // Para pasar a un proveedor pago, su dirección con {z}, {x}, {y} (y su
+  // clave, si la lleva) y la atribución que ese proveedor pida mostrar.
+  'mapa' => [
+    'teselas_url'    => 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    'atribucion'     => '© OpenStreetMap',
+    'atribucion_url' => 'https://www.openstreetmap.org/copyright',
+    'zoom_max'       => 18,
+    'cache_max_mb'   => 200,
+  ],
 ];
