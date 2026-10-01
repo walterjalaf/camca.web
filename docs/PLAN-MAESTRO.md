@@ -354,6 +354,7 @@ después del informe final y con qué se verificó cada cosa.
 | **Una versión nueva de la app ahora le llega a quien ya la tenía abierta** (deuda de la Fase 0). El build le escribe al service worker la huella del shell; en el campo la versión nueva entra al cerrar y reabrir la app, en la oficina sola o con un aviso | `3b6ecfa` | `npm run prueba:actualizacion`: 19 comprobaciones en Chromium, y la negativa: con el service worker anterior, 13 fallas. Está en la aceptación integral |
 | Simulador de Wialon para el ensayo local: la flota se mueve en tiempo real por la ruta del día, y las posiciones entran por el cron de verdad | `117f0b5` | `php tools/simulador_wialon.php --itinerario`; el panel local lo muestra «en vivo» |
 | Arnés: las pruebas de navegador corren con el Playwright global y con Node 24; `prueba_conciliacion` ya no depende del día en que se corre | `f549fbe`, `103f4d4` | `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.486 comprobaciones |
+| **Preprod: el camino correcto en hPanel y un despliegue ensayado de punta a punta.** La guía mandaba a crear el subdominio por «Dominios → Subdominios», que lo deja dentro del sitio real; va como sitio web aparte. `desplegar_preprod.mjs` ahora le pregunta al servidor antes de subir nada, termina limpio en Windows y no da una falla falsa por el 403 de `api/cli` | `96ca77d`, `2f52c89`, `5041a17` | Despliegue completo contra un servidor de mentira (`ssh` y `scp` reemplazados, la estructura de carpetas que deja hPanel): el prevuelo en sus cuatro casos, build, subida, instalación con el instalador real, configuración, sembrado con firma, las 15 pestañas y el portal sin errores de navegador, llegada del token y un segundo despliegue. `verificar()` contra producción, sólo con GET |
 
 **Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
 verificados en el código y sin tocar):
@@ -366,5 +367,10 @@ verificados en el código y sin tocar):
 - Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los
   indicadores quedan en «estimados». El recorrido de la pestaña Flota los
   calcula al vuelo, pero no los guarda.
+- El preprod todavía no está desplegado. Al 01/10/2026 el sitio
+  `preprod.camcasoluciones.com.ar` no existe en hPanel (H18), `sodium` no está
+  activa (H19) y el token de Wialon que se probó está vencido (H20). Con el
+  sitio y su base creados, lo que queda es un comando, el instalador web y el
+  sembrador (`docs/deploy/PREPROD.md`).
 - Con Wialon de verdad hay dos cosas por mirar la primera vez (`PREPROD.md`
   §5): en qué unidad viene el odómetro y cada cuánto queda una posición.

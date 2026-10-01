@@ -227,9 +227,10 @@ ssh camca
 cd ~/domains/preprod.camcasoluciones.com.ar
 mysqldump --single-transaction --default-character-set=utf8mb4 -u USUARIO -p BASE | gzip > ~/camca-preprod/antes-de-sembrar.sql.gz
 P=/opt/alt/php83/usr/bin/php
-$P camca_tools/sembrar_preprod.php --preprod --simular            # no escribe: dice si se puede y qué haría
-$P camca_tools/sembrar_preprod.php --preprod --mantenimiento      # sin sodium: hasta el remito
-$P -d extension=sodium camca_tools/sembrar_preprod.php --preprod --mantenimiento --con-firma   # con sodium y clave: completo
+# Con sodium y clave de firma (la genera el instalador): el circuito completo.
+$P camca_tools/sembrar_preprod.php --preprod --simular --con-firma        # no escribe: dice si se puede y qué haría
+$P camca_tools/sembrar_preprod.php --preprod --mantenimiento --con-firma
+# Sin sodium: las mismas dos líneas sin --con-firma, y se siembra hasta el remito.
 $P camca_tools/sembrar_preprod.php --preprod --informe            # conteos
 rm camca_tools/sembrar_preprod.php
 ```
@@ -239,7 +240,9 @@ Cuando la instalación puede firmar hay que elegir, con `--con-firma` o
 lo haya decidido, es peor que cualquiera de las dos. `--con-firma` sólo tiene
 sentido si el PHP del **sitio** tiene `sodium` (es cuando el instalador genera
 la clave): con la consola firmando y el sitio sin poder verificar, el papel
-diría «no verifica».
+diría «no verifica». Con `sodium` tildada en hPanel la consola también la
+carga, porque comparten el archivo de extensiones, y alcanza con `--con-firma`;
+`php -d extension=sodium` sólo hace falta si la consola no la tiene.
 
 Al terminar imprime, **una sola vez**, los usuarios que creó con su contraseña
 (al azar, salvo `--clave`) y los códigos para activar teléfonos. Si se corta a
