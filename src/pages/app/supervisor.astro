@@ -8,12 +8,11 @@
  *  1. CIERRE DEL DÍA — qué se hizo y, sobre todo, QUÉ FALTA. Un día con doce
  *     fotos todavía adentro de un teléfono no está cerrado, y la pantalla lo
  *     dice con todas las letras en vez de mostrar un tilde verde.
- *  2. FLOTA — última posición conocida, con la edad del dato. Una posición de
- *     hace media hora no dice dónde está el camión: dice dónde estaba.
+ *  2. FLOTA — dónde está cada camión ahora, con la edad del dato (una
+ *     posición de hace media hora no dice dónde está el camión: dice dónde
+ *     estaba), y por dónde anduvo un día entero, sobre el mapa de calles.
+ *     La pantalla vive en public/app/js/flota.js; acá están sus estilos.
  *  3. CONSULTAS DEL SITIO — existen acá porque hasta ahora se perdían todas.
- *
- * En Fase 0 el mapa de flota en vivo queda fuera de alcance: se muestra la
- * última posición como dato, con enlace a Google Maps.
  */
 import AppLayout from '@layouts/AppLayout.astro';
 ---
@@ -356,21 +355,88 @@ import AppLayout from '@layouts/AppLayout.astro';
   .ind-tip { position: absolute; z-index: 5; max-width: 260px; background: var(--ink); color: var(--app-txt-inv); font-size: 13px;
              padding: 6px 10px; border-radius: 6px; pointer-events: none; }
   @media (max-width: 720px) { .ind-tile--hero { grid-column: auto; } .ind-graficos { grid-template-columns: 1fr; } }
+  /* Flota (F3.8): la flota ahora y el recorrido de un día, sobre el mapa de
+     calles. Lo MEDIDO va en tinta llena (--ink, igual que --dato-medido); lo
+     que no se sabe, punteado y en --dato-nosabe. La terracota no aparece: acá
+     no hay nada que alguien tenga que decidir. */
   .flota-aviso { margin-bottom: 16px; }
-  .flota-cabeza { margin-bottom: 8px; }
-  .flota-mapa { width: 100%; height: auto; display: block; background: var(--app-sup-2); border-radius: var(--app-radio); }
-  .flota-base { fill: var(--app-txt-2); }
-  .flota-rastro { fill: none; stroke: var(--app-ok-borde); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; opacity: .5; }
-  .flota-unidad circle { fill: var(--app-ok-solido); stroke: var(--app-sup-1); stroke-width: 3; }
-  .flota-unidad text { font-family: var(--font-body); font-size: 22px; font-weight: 600; fill: var(--app-txt); paint-order: stroke;
-                       stroke: var(--app-sup-2); stroke-width: 5px; }
-  .flota-unidad--vieja circle { fill: var(--app-neutro-borde); }
+  .flota-cabeza { margin-bottom: 10px; align-items: center; }
+  .flota-vistas { display: flex; gap: 8px; flex-wrap: wrap; }
+  .flota-filtro { margin-bottom: 10px; }
+  .flota-filtro .app-btn { min-width: 0; }
+  .flota-dias { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 10px; font-size: 13.5px; color: var(--app-txt-2); }
+  .flota-dia { min-height: 36px; padding: 4px 12px; border-radius: 99px; border: 1px solid var(--app-borde-control); background: var(--app-sup-1);
+               color: var(--app-txt); font-family: var(--font-body); font-size: 13.5px; font-weight: 600; cursor: pointer;
+               font-variant-numeric: tabular-nums; }
+  .flota-dia[aria-pressed="true"] { background: var(--app-acento-fuerte); border-color: var(--app-acento-fuerte); color: var(--app-txt-inv); }
+  .flota-lienzo { height: clamp(360px, 62vh, 640px); }
+  .flota-jornada { margin: 12px 0 0; }
+  .flota-cursor-caja { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; margin-top: 14px; }
+  .flota-cursor-caja label { grid-column: 1 / -1; font-size: 13.5px; font-weight: 600; color: var(--app-txt-2); }
+  .flota-cursor-caja input { width: 100%; min-height: 32px; accent-color: var(--ink); }
+  .flota-cursor-hora { grid-column: 1 / -1; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  /* El mapa de calles (mapa_calles.js). */
+  .mc { position: relative; overflow: hidden; background: var(--app-sup-2); border: 1px solid var(--app-borde); border-radius: var(--app-radio);
+        touch-action: none; user-select: none; cursor: grab; outline: none; }
+  .mc:active { cursor: grabbing; }
+  .mc:focus-visible { box-shadow: var(--app-anillo); }
+  .mc-fondo, .mc-capa { position: absolute; inset: 0; }
+  .mc-fondo { pointer-events: none; }
+  .mc-fondo--viejo { opacity: .55; }
+  /* Las teselas van un poco apagadas: el mapa es el fondo, no el dato. */
+  .mc-tesela { position: absolute; left: 0; top: 0; width: 256px; height: 256px; max-width: none; opacity: 0;
+               transition: opacity var(--dur-ui); filter: saturate(.75); }
+  .mc-tesela--lista { opacity: 1; }
+  .mc-capa { display: block; overflow: visible; }
+  .mc-controles { position: absolute; top: 10px; left: 10px; display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+  .mc-btn { min-width: 44px; min-height: 44px; padding: 0 12px; border: 2px solid var(--app-acento-fuerte); border-radius: var(--app-radio);
+            background: var(--app-sup-1); color: var(--app-acento-fuerte); font-family: var(--font-body); font-size: 22px; font-weight: 600;
+            line-height: 1; cursor: pointer; }
+  .mc-btn--texto { font-size: 13.5px; }
+  .mc-btn:hover { background: var(--app-acento-fuerte); color: var(--app-txt-inv); }
+  .mc-atribucion { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px 8px; font-size: 11.5px;
+                   background: rgba(255, 255, 255, .85); border-top-left-radius: 6px; }
+  .mc-atribucion a { color: var(--app-txt-2); }
+  /* Lo que se dibuja encima del mapa. Todo lleva borde blanco: sobre las
+     calles, una marca sin borde se pierde. */
+  .flota-base { fill: var(--app-txt-2); stroke: var(--app-sup-1); stroke-width: 2; }
+  .flota-rastro { fill: none; stroke: var(--dato-fresco); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; opacity: .75; }
+  .flota-unidad { cursor: pointer; outline: none; }
+  .flota-unidad circle { fill: var(--dato-fresco); stroke: var(--app-sup-1); stroke-width: 3; }
+  .flota-unidad--vieja circle { fill: var(--dato-nosabe); }
+  .flota-unidad:focus-visible circle { stroke: var(--ink); }
+  .flota-rumbo { fill: var(--ink); stroke: var(--app-sup-1); stroke-width: 1.5; }
+  .flota-rotulo { font-family: var(--font-body); font-size: 13px; font-weight: 700; fill: var(--app-txt); paint-order: stroke;
+                  stroke: var(--app-sup-1); stroke-width: 4px; stroke-linejoin: round; pointer-events: none; }
+  .flota-traza-borde { fill: none; stroke: var(--app-sup-1); stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; opacity: .9; }
+  .flota-traza { fill: none; stroke: var(--dato-medido); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+  .flota-hueco { fill: none; stroke: var(--dato-nosabe); stroke-width: 3; stroke-dasharray: 2 8; stroke-linecap: round; }
+  .flota-flecha { fill: var(--dato-medido); stroke: var(--app-sup-1); stroke-width: 1.5; stroke-linejoin: round; pointer-events: none; }
+  .flota-det { fill: var(--ink); fill-opacity: .16; stroke: var(--ink); stroke-width: 2; }
+  .flota-parada circle, .flota-parada rect { stroke: var(--app-sup-1); stroke-width: 2; }
+  .flota-parada[data-estado="ejecutada"] circle { fill: var(--dato-hecho); }
+  .flota-parada[data-estado="no_ejecutada"] rect { fill: var(--dato-no-hecho); }
+  .flota-parada[data-estado="planificada"] circle { fill: var(--app-sup-1); stroke: var(--dato-pendiente-linea); }
+  .flota-parada text { font-family: var(--font-body); font-size: 11.5px; font-weight: 700; fill: var(--app-txt-inv); text-anchor: middle;
+                       pointer-events: none; }
+  .flota-parada[data-estado="planificada"] text { fill: var(--app-txt); }
+  .flota-extremo { fill: var(--app-sup-1); stroke: var(--ink); stroke-width: 3; }
+  .flota-cursor { pointer-events: none; }
+  .flota-cursor circle { fill: var(--app-sup-1); stroke: var(--ink); stroke-width: 3; }
+  .flota-cursor .flota-cursor-centro { fill: var(--ink); stroke: none; }
   .flota-leyenda { margin-top: 8px; }
-  .flota-m { display: inline-block; width: 12px; height: 12px; border-radius: 50%; }
-  .flota-m--unidad { background: var(--app-ok-solido); }
-  .flota-m--vieja { background: var(--app-neutro-borde); }
-  .flota-m--base { background: var(--app-txt-2); border-radius: 2px; }
-  .flota-m--rastro { background: var(--app-ok-borde); height: 3px; border-radius: 2px; opacity: .6; }
+  .leyenda i.flota-m { border-radius: 50%; }
+  .leyenda i.flota-m--unidad, .leyenda i.flota-m--hecha { background: var(--dato-fresco); }
+  .leyenda i.flota-m--vieja { background: var(--dato-nosabe); }
+  .leyenda i.flota-m--base { background: var(--app-txt-2); border-radius: 2px; }
+  .leyenda i.flota-m--nohecha { background: var(--dato-no-hecho); border-radius: 3px; }
+  .leyenda i.flota-m--pendiente { background: var(--app-sup-1); border-color: var(--dato-pendiente-linea); }
+  .leyenda i.flota-m--det { background: var(--app-ok-sup); border: 2px solid var(--ink); }
+  .leyenda i.flota-m--rastro, .leyenda i.flota-m--traza, .leyenda i.flota-m--hueco { width: 18px; height: 4px; border: 0; border-radius: 2px; }
+  .leyenda i.flota-m--rastro { background: var(--dato-fresco); opacity: .75; }
+  .leyenda i.flota-m--traza { background: var(--dato-medido); }
+  .leyenda i.flota-m--hueco { background: repeating-linear-gradient(90deg, var(--dato-nosabe) 0 3px, transparent 3px 8px); }
   .plan-dias { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
   .plan-dia { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 10px; background: var(--app-sup-1); }
   .plan-fecha { margin: 0 0 8px; font-weight: 600; text-transform: capitalize; }

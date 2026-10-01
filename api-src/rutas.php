@@ -43,6 +43,14 @@ return [
     // --- Supervisión ---
     'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
     'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],
+    // El recorrido de un día suma miles de posiciones y la pantalla lo pide
+    // cada 30 segundos mientras se mira el día de hoy: límite más bajo.
+    'GET /flota/recorrido' => ['handler' => 'flota', 'roles' => [Policy::SUPERVISOR],
+                               'limite' => ['usuario' => [600, 3600]]],
+    // Mapa de calles del panel: una pantalla son unas veinte teselas, y cada
+    // una que todavía no esté guardada es un pedido al proveedor del mapa.
+    'GET /tesela/{z}/{x}/{y}' => ['handler' => 'tesela', 'roles' => [Policy::SUPERVISOR],
+                                  'limite' => ['usuario' => [6000, 3600]]],
     'GET /consultas'     => ['handler' => 'consultas', 'roles' => [Policy::SUPERVISOR]],
     // Recorre hasta 92 días de paradas y lo calcula al vuelo: el límite es
     // más bajo que el del resto a propósito.

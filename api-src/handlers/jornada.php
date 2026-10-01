@@ -102,6 +102,8 @@ $jornadas = Db::todas(
     "SELECT j.id, j.fecha, j.estado, j.km_odo, j.km_hav, j.km_fuente, j.cerrada_utc,
             r.nombre AS ruta, r.km_estimado,
             u.nombre AS chofer,
+            ve.patente,
+            (SELECT gu.id FROM gps_unidad gu WHERE gu.vehiculo_id = j.vehiculo_id AND gu.activa = 1 ORDER BY gu.id LIMIT 1) AS unidad_id,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id) AS total,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id AND p.estado = 'ejecutada') AS hechas,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id AND p.estado = 'no_ejecutada') AS no_hechas,
@@ -112,6 +114,7 @@ $jornadas = Db::todas(
        FROM jornada j
        JOIN ruta_plantilla r ON r.id = j.ruta_id
        LEFT JOIN usuario u ON u.id = j.chofer_id
+       LEFT JOIN vehiculo ve ON ve.id = j.vehiculo_id
       WHERE j.fecha = :f
       ORDER BY r.dia_semana",
     [':f' => $fecha]
@@ -142,6 +145,10 @@ $salida = array_map(static function ($j) {
         'fecha'     => $j['fecha'],
         'ruta'      => $j['ruta'],
         'chofer'    => $j['chofer'],
+        // Con qué camión salió, y si ese camión reporta posición: es lo que
+        // deja pasar del cierre del día al recorrido en el mapa.
+        'vehiculo'  => $j['patente'],
+        'unidad_id' => $j['unidad_id'] === null ? null : (int) $j['unidad_id'],
         'estado'    => $j['estado'],
         'cerrada'   => $j['cerrada_utc'],
         'total'     => (int) $j['total'],

@@ -16,6 +16,7 @@ import * as fmt from './formato.js';
 import * as sga from './sga.js';
 import * as ocr from './ocr.js';
 import * as usuarios from './usuarios.js';
+import * as flota from './flota.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -125,7 +126,8 @@ function pintarJornadas(d) {
     return '<article class="app-tarjeta jornada">' +
       '<div class="jornada-cabeza">' +
         '<div><p class="app-titulo" style="margin:0">' + esc(j.ruta) + '</p>' +
-        '<p class="app-nota">' + esc(j.chofer || 'sin chofer asignado') + ' · ' + esc(ESTADOS[j.estado] ?? j.estado) + '</p></div>' +
+        '<p class="app-nota">' + esc(j.chofer || 'sin chofer asignado') + (j.vehiculo ? ' · ' + esc(j.vehiculo) : '') +
+          ' · ' + esc(ESTADOS[j.estado] ?? j.estado) + '</p></div>' +
         sello +
       '</div>' +
       barra +
@@ -150,120 +152,19 @@ function pintarJornadas(d) {
           // abre las paradas de ESTA jornada, en el mismo día.
           '<button class="app-btn jornada-ir" type="button" data-ir-jornada="' + j.id + '">Ver sus paradas en Documentos</button>'
         : '') +
+      // Del cierre al mapa: por dónde anduvo ese día el camión de esta ruta.
+      // Sólo si el camión tiene rastreo: sin unidad no hay recorrido que mostrar.
+      (j.unidad_id !== null && j.unidad_id !== undefined
+        ? ' <button class="app-btn jornada-ir" type="button" data-recorrido="' + j.unidad_id + '" data-fecha="' + esc(j.fecha) + '">Ver el recorrido del camión</button>'
+        : '') +
     '</article>';
   }).join('');
 }
 
 // ------------------------------------------------------------------
-// Flota
+// Flota (F3.8): vive en flota.js, con su mapa de calles (mapa_calles.js).
+// Acá sólo queda el pase desde el cierre del día al recorrido del camión.
 // ------------------------------------------------------------------
-// ------------------------------------------------------------------
-// Flota en vivo (F3.8)
-//
-// La pantalla pide /flota cada 30 segundos, sólo mientras la pestaña está a
-// la vista y la ventana no está minimizada: un panel abierto toda la noche
-// en otra pestaña no tiene por qué seguir preguntando. Wialon no aparece por
-// ningún lado: las posiciones salen de nuestra base, que llena el cron.
-// ------------------------------------------------------------------
-const FLOTA_CADA_MS = 30000;
-let flotaTimer = null;
-
-async function cargarFlota(silencioso = false) {
-  if (!silencioso) $('flota').innerHTML = '<p class="app-nota">Cargando…</p>';
-  try {
-    const d = await api.pedir('/flota');
-    marcarConexion(true, 'conectado');
-    pintarFlota(d);
-  } catch (e) {
-    if (!silencioso) error('flota', e);
-    else marcarConexion(false, 'sin conexión');
-  }
-  programarFlota();
-}
-
-function programarFlota() {
-  clearTimeout(flotaTimer);
-  const aLaVista = () => !$('flota').closest('[data-panel]').hidden && document.visibilityState === 'visible';
-  if (aLaVista()) flotaTimer = setTimeout(() => { if (aLaVista()) cargarFlota(true); }, FLOTA_CADA_MS);
-}
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !$('flota').closest('[data-panel]').hidden) cargarFlota(true);
-});
-
-/** Web Mercator normalizado: la misma proyección que el mapa del campo. */
-function proyectarFlota(lat, lon) {
-  const r = (lat * Math.PI) / 180;
-  return { x: (lon + 180) / 360, y: (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 };
-}
-
-function mapaFlota(d) {
-  const conPos = d.unidades.filter((u) => u.lat !== null);
-  if (!conPos.length) return '';
-  const pts = [...conPos.flatMap((u) => [[u.lat, u.lon], ...u.rastro]), ...d.bases.map((b) => [b.lat, b.lon])].map(([la, lo]) => proyectarFlota(la, lo));
-  const minX = Math.min(...pts.map((p) => p.x)), maxX = Math.max(...pts.map((p) => p.x));
-  const minY = Math.min(...pts.map((p) => p.y)), maxY = Math.max(...pts.map((p) => p.y));
-  const W = 1000, H = 560, MARGEN = 60;
-  // Una sola escala para los dos ejes (si no, las distancias mienten), la
-  // que haga entrar lo más extendido; y un mínimo, para que una sola unidad
-  // no quede con un zoom absurdo.
-  const esc2 = Math.min((W - 2 * MARGEN) / Math.max(maxX - minX, 0.00012), (H - 2 * MARGEN) / Math.max(maxY - minY, 0.00012));
-  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-  const px = (p) => W / 2 + (p.x - cx) * esc2;
-  const py = (p) => H / 2 + (p.y - cy) * esc2;
-  const xy = (la, lo) => { const p = proyectarFlota(la, lo); return [px(p).toFixed(1), py(p).toFixed(1)]; };
-  const bases = d.bases.map((b) => { const [x, y] = xy(b.lat, b.lon);
-    return '<rect class="flota-base" x="' + (x - 9) + '" y="' + (y - 9) + '" width="18" height="18" rx="3"><title>' + esc(b.nombre) + '</title></rect>'; }).join('');
-  const rastros = conPos.filter((u) => u.rastro.length > 1).map((u) =>
-    '<polyline class="flota-rastro" points="' + u.rastro.map(([la, lo]) => xy(la, lo).join(',')).join(' ') + '" />').join('');
-  const unidades = conPos.map((u) => { const [x, y] = xy(u.lat, u.lon);
-    return '<g class="flota-unidad' + (u.senial_vieja ? ' flota-unidad--vieja' : '') + '"><circle cx="' + x + '" cy="' + y + '" r="11" />' +
-      '<text x="' + (Number(x) + 16) + '" y="' + (Number(y) + 5) + '">' + esc(u.patente || u.nombre) + '</text>' +
-      '<title>' + esc((u.patente || u.nombre) + (u.asignado ? ' · ' + u.asignado : '') + ' · hace ' + u.edad_min + ' min') + '</title></g>'; }).join('');
-  return '<svg class="flota-mapa" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Mapa de la flota: ' + conPos.length + ' unidades con posición">' +
-    bases + rastros + unidades + '</svg>' +
-    '<ul class="leyenda flota-leyenda"><li><i class="flota-m flota-m--unidad"></i> al día</li><li><i class="flota-m flota-m--vieja"></i> señal de más de 15 min</li>' +
-    '<li><i class="flota-m flota-m--base"></i> base</li><li><i class="flota-m flota-m--rastro"></i> última hora</li></ul>';
-}
-
-function pintarFlota(d) {
-  // Si el enlace con Wialon está caído se dice, en vez de mostrar posiciones
-  // viejas como si fueran actuales.
-  const aviso = d.rastreo_vivo
-    ? ''
-    : '<div class="app-pendientes flota-aviso">El rastreo de flota no está respondiendo' +
-      (d.ultimo_error ? ': ' + esc(d.ultimo_error) : '') +
-      '. Las posiciones de abajo pueden estar viejas.</div>';
-  const cabeza = '<div class="tar-cabeza flota-cabeza"><p class="app-nota" id="flota-hora" role="status">Actualizado a las ' +
-    new Date(d.generado).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', timeZone: 'America/Argentina/Buenos_Aires' }) + ' · se actualiza sola cada 30 s</p>' +
-    '<button class="app-btn rec-mini" type="button" id="flota-actualizar">Actualizar ahora</button></div>';
-
-  if (!d.unidades.length) {
-    $('flota').innerHTML = aviso + '<div class="app-tarjeta"><p class="app-titulo">Sin unidades</p>' +
-      '<p class="app-nota">Todavía no se registró ninguna unidad. Revisá el token de Wialon en el servidor.</p></div>';
-    return;
-  }
-
-  $('flota').innerHTML = aviso + '<div class="app-tarjeta tarjeta-filtro">' + cabeza + mapaFlota(d) + '</div>' +
-    '<div class="app-tarjeta"><div class="tabla-envoltorio"><table class="tabla">' +
-    '<thead><tr><th>Unidad</th><th>Hoy</th><th>Última posición</th><th class="num">Antigüedad</th>' +
-    '<th class="num">Velocidad</th><th>Odómetro</th></tr></thead><tbody>' +
-    d.unidades.map((u) => {
-      const vieja = u.senial_vieja
-        ? '<span class="sello sello--aviso">' + u.edad_min + ' min</span>'
-        : (u.edad_min === null ? '—' : u.edad_min + ' min');
-      const pos = u.lat === null ? '—'
-        : '<a href="https://www.google.com/maps/search/?api=1&query=' + u.lat + ',' + u.lon +
-          '" target="_blank" rel="noopener">' + u.lat.toFixed(5) + ', ' + u.lon.toFixed(5) + '</a>';
-      const odo = u.reporta_odo === null ? 'sin datos aún' : (u.reporta_odo ? 'sí' : 'no reporta');
-      return '<tr data-unidad="' + u.id + '"><td><b>' + esc(u.patente || u.nombre) + '</b>' + (u.patente ? '<div class="cli-falta">' + esc(u.nombre) + '</div>' : '') + '</td>' +
-        '<td>' + esc(u.asignado ?? '—') + '</td>' +
-        '<td>' + pos + '</td><td class="num">' + vieja + '</td>' +
-        '<td class="num">' + (u.velocidad === null ? '—' : u.velocidad + ' km/h') + '</td>' +
-        '<td>' + odo + '</td></tr>';
-    }).join('') +
-    '</tbody></table></div></div>';
-  $('flota-actualizar').addEventListener('click', () => cargarFlota(true));
-}
 
 // ------------------------------------------------------------------
 // Consultas del sitio
@@ -1839,7 +1740,7 @@ function tipIndicadores(ev) {
 }
 
 const cargadores = {
-  jornadas: cargarJornadas, flota: cargarFlota, trabajos: cargarTrabajos,
+  jornadas: cargarJornadas, flota: () => flota.cargar(), trabajos: cargarTrabajos,
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
   planificacion: cargarPlanificacion, indicadores: cargarIndicadores, ambiente: () => sga.cargar(),
@@ -1861,7 +1762,7 @@ function mostrar(vista) {
     cargadores[vista]?.();
   } else if (vista === 'flota') {
     // Volver a la flota trae lo último; el refresco se había frenado al salir.
-    cargarFlota(true);
+    flota.cargar(true);
   }
   $('filtro-dia').hidden = !DEL_DIA.has(vista);
   history.replaceState(null, '', '#' + vista);
@@ -1912,6 +1813,12 @@ function destacarJornada() {
   $('dsv-tipo').addEventListener('change', cargarDesvios);
   $('btn-hoy').addEventListener('click', () => cambiarDia(fechaArt()));
   $('jornadas').addEventListener('click', (ev) => {
+    const r = ev.target.closest('button[data-recorrido]');
+    if (r) {
+      mostrar('flota');
+      flota.abrirRecorrido(Number(r.dataset.recorrido), r.dataset.fecha);
+      return;
+    }
     const b = ev.target.closest('button[data-ir-jornada]');
     if (!b) return;
     irAJornada = Number(b.dataset.irJornada);
@@ -1926,6 +1833,7 @@ function destacarJornada() {
   sga.iniciar({ soyAdmin, marcarConexion, error });
   ocr.iniciar({ marcarConexion, error });
   usuarios.iniciar({ soyAdmin, yo: u.id, marcarConexion, error });
+  flota.iniciar({ marcarConexion, error });
   for (const ev of ['pointermove', 'focusin']) $('indicadores').addEventListener(ev, tipIndicadores);
   $('indicadores').addEventListener('pointerleave', () => { if ($('ind-tip')) $('ind-tip').hidden = true; });
   $('ind-filtro').addEventListener('click', (ev) => {

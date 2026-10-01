@@ -128,6 +128,9 @@ final class Prueba
             'health_token' => 'h',
             'pepper_pin' => 'pepper-de-prueba',
             'wialon' => ['host' => 'https://hst-api.wialon.us', 'token' => 'invalido'],
+            // Sin proveedor de teselas: una prueba no le pide mapas a
+            // OpenStreetMap. La que prueba el mapa apunta a su propio simulado.
+            'mapa' => ['teselas_url' => ''],
         ];
         $cfg = array_replace_recursive($base, $extra);
         file_put_contents(self::$priv . '/config.php', '<?php return ' . var_export($cfg, true) . ";\n");

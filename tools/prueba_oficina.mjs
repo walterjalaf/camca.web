@@ -12,6 +12,7 @@
 //   CAMCA_PRIV=/ruta/a/camca_priv node tools/prueba_oficina.mjs
 // ============================================================
 
+import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
@@ -92,7 +93,18 @@ fs.mkdirSync(ocrDir, { recursive: true });
 fs.writeFileSync(path.join(ocrDir, 'clave.txt'), 'sk-ant-OFICINA-de-prueba');
 const ocrMock = spawn(PHP, ['-S', '127.0.0.1:' + PUERTO_OCR, 'tools/ocr_mock.php'],
   { env: { ...process.env, OCR_MOCK_DIR: ocrDir }, stdio: 'ignore' });
+// El proveedor del mapa de calles, simulado (Flota, §6f): una imagen de un
+// píxel, y la cuenta de qué se le pidió y quién dijo ser el que pedía. Una
+// prueba no le pide mapas a OpenStreetMap.
+const teselasPedidas = [];
+const mapaMock = http.createServer((req, res) => {
+  teselasPedidas.push(req.url + '|' + (req.headers['user-agent'] ?? ''));
+  res.writeHead(200, { 'Content-Type': 'image/png' });
+  res.end(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'));
+});
+await new Promise((r) => mapaMock.listen(0, '127.0.0.1', r));
 fs.writeFileSync(extraCfg, JSON.stringify({ sitio: { url_publica: URL_BASE },
+  mapa: { teselas_url: 'http://127.0.0.1:' + mapaMock.address().port + '/{z}/{x}/{y}.png' },
   ocr: { anthropic_api_key: 'sk-ant-OFICINA-de-prueba', url: 'http://127.0.0.1:' + PUERTO_OCR + '/v1/messages' } }));
 
 const sem = JSON.parse(execSync(
@@ -595,6 +607,11 @@ Db::q("INSERT INTO gps_estado (id, ultimo_ok_utc) VALUES (1, UTC_TIMESTAMP()) ON
 };
 posicion(-31.5401);
 await page.setViewportSize({ width: 1280, height: 900 });
+// Desde acá y hasta el final de la sección: todo pedido del navegador a un
+// origen que no sea el propio. Con el mapa de calles no tiene que haber ninguno.
+const ajenosFlota = [];
+const anotarAjeno = (r) => { if (/^https?:/.test(r.url()) && !r.url().startsWith(URL_BASE)) ajenosFlota.push(r.url()); };
+page.on('request', anotarAjeno);
 await page.click('.pestana[data-vista="flota"]');
 await page.click('#flota-actualizar').catch(() => {});
 await page.waitForSelector('#flota .flota-unidad', { timeout: 10000 });
@@ -606,6 +623,94 @@ posicion(-31.5300);
 await page.click('#flota-actualizar');
 await page.waitForFunction(() => /-31\.53000/.test(document.querySelector('#flota table')?.innerText ?? ''), null, { timeout: 8000 });
 ok(await page.locator('#flota .flota-rastro').count() === 1, 'la nueva posición llega sin recargar la página, con el rastro de la última hora');
+
+// --- El mapa de calles: las teselas llegan por el propio servidor.
+await page.waitForSelector('#flota-mapa .mc-tesela--lista', { timeout: 20000 }).catch(() => {});
+
+ok(await page.locator('#flota-mapa .mc-tesela--lista').count() > 0 && /OpenStreetMap/.test(await page.innerText('#flota-mapa .mc-atribucion')),
+   'el mapa tiene calles debajo, y dice de quién es el mapa');
+ok(teselasPedidas.length > 0 && teselasPedidas.every((t) => t.includes('|CAMCA-Plataforma/')),
+   'las teselas se las pide el servidor al proveedor, identificándose', teselasPedidas.length + ' teselas');
+
+// --- El recorrido de un día. Hoy: las dos posiciones de recién, con la ruta
+// que ese camión tiene asignada. Ayer: un viaje con una detención de doce
+// minutos en un sitio conocido, un día sin ruta.
+fs.writeFileSync(gps, `<?php require '${distFw}/api/lib/bootstrap.php';
+$u = (int) Db::col("SELECT id FROM gps_unidad WHERE wialon_id = 777");
+Db::q("UPDATE jornada SET vehiculo_id = (SELECT id FROM vehiculo WHERE patente = 'AH102HY') WHERE id = 800");
+$s = Db::una('SELECT s.nombre, s.lat, s.lon FROM parada_ejecucion pe JOIN sitio s ON s.id = pe.sitio_id WHERE pe.jornada_id = 800 ORDER BY pe.orden LIMIT 1');
+$b = Db::una('SELECT lat, lon FROM base_operativa ORDER BY id LIMIT 1');
+$t0 = strtotime(gmdate('Y-m-d', time() - 3 * 3600 - 86400) . ' 13:00:00');
+$en = static fn(float $f): array => [$b['lat'] + ($s['lat'] - $b['lat']) * $f, $b['lon'] + ($s['lon'] - $b['lon']) * $f];
+$pts = [[0, $en(0), 0], [2, $en(0.25), 40], [4, $en(0.5), 42], [6, $en(0.75), 38]];
+for ($k = 0; $k < 7; $k++) $pts[] = [10 + 2 * $k, $en(1), 0];
+array_push($pts, [26, $en(0.6), 41], [30, $en(0.2), 40], [34, $en(0), 0]);
+foreach ($pts as [$m, $c, $v]) {
+  Db::q('INSERT INTO gps_posicion (unidad_id, ts_utc, lat, lon, velocidad) VALUES (:u, FROM_UNIXTIME(:t), :la, :lo, :v)',
+        [':u' => $u, ':t' => $t0 + $m * 60, ':la' => $c[0], ':lo' => $c[1], ':v' => $v]);
+}
+echo json_encode(['unidad' => $u, 'sitio' => $s['nombre']]);`);
+const recFlota = JSON.parse(execSync(`"${PHP}" ${PHP_ARGS.join(' ')} "${gps}"`, { encoding: 'utf8', env: { ...process.env, CAMCA_PRIV: sem.priv } }).trim());
+
+await page.click('#flota button[data-flota="recorrido"][data-unidad="' + recFlota.unidad + '"]');
+await page.waitForFunction(() => /Recorrido de hoy/.test(document.getElementById('flota-hora')?.textContent ?? ''), null, { timeout: 10000 });
+ok(await page.locator('#flota .flota-parada').count() === sem.paradas.length && await page.locator('#flota .flota-traza').count() >= 1,
+   '«Ver recorrido» abre el de hoy de esa unidad, con las paradas de la ruta que tiene asignada', await page.locator('#flota .flota-parada').count() + ' paradas');
+ok(await page.locator('#flota-dias .flota-dia').count() === 2 && await page.inputValue('#flota-unidad') === String(recFlota.unidad),
+   'y ofrece los días que tienen recorrido, sin que haya que adivinarlos');
+
+await page.locator('#flota-dias .flota-dia').nth(1).click();
+await page.waitForFunction(() => /Recorrido del /.test(document.getElementById('flota-hora')?.textContent ?? ''), null, { timeout: 10000 });
+const detFlota = page.locator('#flota-detalle table tbody tr');
+ok(await detFlota.count() === 1 && (await detFlota.first().innerText()).includes(recFlota.sitio) && /12 min/.test(await detFlota.first().innerText()),
+   'el día anterior: una sola detención, de doce minutos, con el nombre del sitio', (await detFlota.first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 90));
+ok(await page.locator('#flota-resumen .conteos li').count() === 6 && /no tenía una ruta asignada/.test(await page.innerText('#flota-resumen'))
+   && /aproximado por posiciones/.test(await page.innerText('#flota-resumen')),
+   'con el resumen del día, que dice que los km son aproximados (esa unidad no reporta odómetro) y que no había ruta');
+
+// El deslizador corre el camión por el recorrido, y se puede reproducir.
+const marcaCursor = () => page.getAttribute('#flota-cursor-m', 'transform');
+const alFinal = { hora: await page.innerText('#flota-cursor-hora'), marca: await marcaCursor() };
+await page.$eval('#flota-cursor', (el) => { el.value = '2'; el.dispatchEvent(new Event('input', { bubbles: true })); });
+ok(/^10:04 · 4\d km\/h$/.test(await page.innerText('#flota-cursor-hora')) && await marcaCursor() !== alFinal.marca,
+   'al mover el deslizador la marca del camión va a ese punto, y dice la hora y la velocidad', await page.innerText('#flota-cursor-hora'));
+// El clic y la lectura van en el mismo paso: el recorrido de prueba es corto
+// y termina en medio segundo.
+const alReproducir = await page.$eval('#flota button[data-flota="reproducir"]', (b) => { b.click(); return b.textContent; });
+ok(alReproducir === 'Pausar', '«Reproducir el recorrido» lo pone en marcha', alReproducir);
+await page.waitForFunction(() => document.querySelector('#flota button[data-flota="reproducir"]')?.textContent === 'Reproducir el recorrido', null, { timeout: 10000 });
+ok(await page.innerText('#flota-cursor-hora') === alFinal.hora && await marcaCursor() === alFinal.marca,
+   'y termina solo, en la última posición del día', await page.innerText('#flota-cursor-hora'));
+
+// Del cierre del día al mapa: el camión de esa ruta, ese día.
+await page.click('.pestana[data-vista="jornadas"]');
+await page.click('#btn-hoy');
+await page.waitForSelector('#jornadas button[data-recorrido]', { timeout: 10000 });
+await page.click('#jornadas button[data-recorrido]');
+await page.waitForFunction(() => /Recorrido de hoy/.test(document.getElementById('flota-hora')?.textContent ?? ''), null, { timeout: 10000 });
+ok(await page.getAttribute('.pestana[data-vista="flota"]', 'aria-pressed') === 'true' && await page.inputValue('#flota-fecha') === sem.fecha
+   && await page.inputValue('#flota-unidad') === String(recFlota.unidad),
+   'desde el cierre del día, «Ver el recorrido del camión» abre el de esa unidad en esa fecha');
+
+// Cuando el rastreo no está en vivo, la pantalla dice por qué.
+const estadoGps = (sql) => {
+  fs.writeFileSync(gps, `<?php require '${distFw}/api/lib/bootstrap.php'; Db::q("${sql}");`);
+  execSync(`"${PHP}" ${PHP_ARGS.join(' ')} "${gps}"`, { env: { ...process.env, CAMCA_PRIV: sem.priv } });
+};
+estadoGps("UPDATE gps_estado SET ultimo_error = 'Wialon error 8: token invalido o vencido', backoff_hasta = UTC_TIMESTAMP() + INTERVAL 6 HOUR WHERE id = 1");
+await page.click('#flota button[data-vista="vivo"]');
+await page.click('#flota-actualizar');
+await page.waitForFunction(() => /no está respondiendo/.test(document.getElementById('flota-aviso')?.textContent ?? ''), null, { timeout: 10000 }).catch(() => {});
+const avisoFlota = await page.innerText('#flota-aviso');
+ok(/token invalido o vencido/.test(avisoFlota) && /Se vuelve a intentar el/.test(avisoFlota) && /hay que cargar uno nuevo/.test(avisoFlota),
+   'con Wialon rechazando el token, el aviso dice la causa, cuándo se reintenta y qué hay que hacer', avisoFlota.slice(0, 110));
+estadoGps("UPDATE gps_estado SET ultimo_error = NULL, backoff_hasta = NULL, ultimo_ok_utc = UTC_TIMESTAMP() WHERE id = 1");
+await page.click('#flota-actualizar');
+await page.waitForFunction(() => (document.getElementById('flota-aviso')?.textContent ?? '') === '', null, { timeout: 10000 }).catch(() => {});
+ok(await page.innerText('#flota-aviso') === '', 'y cuando vuelve a responder, el aviso se va');
+
+page.off('request', anotarAjeno);
+ok(ajenosFlota.length === 0, 'en toda la sección el navegador no le pidió nada a otro origen: ni a Wialon ni al proveedor del mapa', ajenosFlota.slice(0, 2).join(' '));
 await page.screenshot({ path: path.join(SALIDA, 'oficina-flota-1280.png'), fullPage: true });
 
 titulo('6g. Indicadores (F3.9)');
@@ -883,6 +988,7 @@ ok(e500 === 0, 'cero respuestas 500 del servidor', String(e500));
 
 await navegador.close();
 servidor.kill();
+mapaMock.close();
 console.log('\nCapturas en ' + SALIDA);
 console.log(fallas === 0 ? 'TODO VERDE' : fallas + ' FALLAS');
 process.exit(fallas === 0 ? 0 : 1);
