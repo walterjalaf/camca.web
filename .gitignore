@@ -35,3 +35,7 @@ backup_privada.pem
 
 # capturas que prueba_ui.mjs deja en la raiz cuando no se le pasa SALIDA_UI
 /campo-*.png
+
+# copias de trabajo y material privado: el repositorio es publico
+*.zip
+PRIVADO-no-subir/
