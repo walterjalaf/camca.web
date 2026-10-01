@@ -101,6 +101,7 @@ $lat1 = $u['AB123CD']['lat'] ?? null;
 
 // ===========================================================================
 $titulo('2. Las posiciones se actualizan');
+$sesion1 = Db::una('SELECT sid, sid_utc FROM gps_estado WHERE id = 1');
 sleep(1);
 $poll();
 $u2 = array_column($flota()['json']['datos']['unidades'] ?? [], null, 'nombre');
@@ -108,6 +109,16 @@ $ok($lat1 !== null && ($u2['AB123CD']['lat'] ?? null) !== $lat1 && abs(($u2['AB1
     'la camioneta que el Wialon movió aparece movida en el panel', $lat1 . ' → ' . ($u2['AB123CD']['lat'] ?? '?'));
 $ok(count($u2['AB123CD']['rastro'] ?? []) === 2, 'y su rastro de la última hora tiene los dos puntos');
 $ok(($u2['AC456EF']['velocidad'] ?? -1) === 0, 'la detenida figura a 0 km/h');
+
+// Wialon limita los logins por hora: el cron tiene que reusar la sesión, no
+// abrir una por corrida. El simulado anota cada pedido que recibe.
+$pedidos = array_count_values(array_filter(explode("\n", (string) @file_get_contents($mockDir . '/pedidos.log'))));
+$ok(($pedidos['token/login'] ?? 0) === 1 && !isset($pedidos['core/logout']),
+    'dos corridas seguidas del cron usan una sola sesión de Wialon: no hay un login por corrida',
+    ($pedidos['token/login'] ?? 0) . ' login, ' . ($pedidos['core/logout'] ?? 0) . ' logout');
+$sesion2 = Db::una('SELECT sid, sid_utc FROM gps_estado WHERE id = 1');
+$ok($sesion1 !== null && $sesion2 !== null && $sesion2['sid'] === $sesion1['sid'] && (string) $sesion2['sid_utc'] > (string) $sesion1['sid_utc'],
+    'y el reloj de la sesión corre desde el último uso, no desde el login', ($sesion1['sid_utc'] ?? '?') . ' → ' . ($sesion2['sid_utc'] ?? '?'));
 
 // ===========================================================================
 $titulo('3. El token no sale del servidor');

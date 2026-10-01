@@ -110,9 +110,11 @@ try {
 } catch (Throwable $e) {
     WialonClient::registrarFallo($e);
     Cli::decir('Fallo el muestreo: ' . $e->getMessage());
-} finally {
-    $cliente->desconectar();
 }
+// SIN logout, a proposito. conectar() reusa el sid mientras siga vivo, y un
+// core/logout al final de cada corrida lo mataba: habia un token/login cada 2
+// minutos, que es justo lo que agota la cuota de Wialon y termina bloqueando
+// la cuenta. La sesion ociosa la cierra Wialon sola a los ~5 minutos.
 
 Cli::latir('gps_poll', "$posiciones posiciones, $nuevas unidades nuevas");
 Cli::decir("Posiciones nuevas: $posiciones · unidades nuevas: $nuevas");

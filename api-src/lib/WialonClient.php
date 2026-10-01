@@ -89,6 +89,11 @@ final class WialonClient
             $this->sid = (string) $estado['sid'];
             try {
                 $this->llamar('core/get_account_data', ['type' => 1]);
+                // Sigue viva: los 240 s se cuentan desde el ULTIMO uso, no
+                // desde el login. Sin esto, con el cron cada 2 minutos la
+                // sesion se daba por vieja a la segunda corrida y se volvia a
+                // loguear aunque Wialon la tuviera abierta.
+                Db::q('UPDATE gps_estado SET sid_utc = UTC_TIMESTAMP() WHERE id = 1');
                 return;
             } catch (Throwable) {
                 $this->sid = null;   // caducado: se vuelve a loguear
