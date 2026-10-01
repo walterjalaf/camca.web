@@ -411,7 +411,13 @@ $ok((int) $d6['flota_segundos'] < 1000,
 
 // ===========================================================================
 $titulo('7. El cron');
-exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($api . '/cli/conciliar.php') . ' 3650 2>&1', $sal, $cod);
+// El cron mira los últimos días contados desde HOY, y las jornadas de esta
+// prueba tienen fecha fija. Pedía «3650 días», pero el cron acepta hasta 60 y
+// con cualquier otro valor vuelve a 7: la prueba dio verde hasta el
+// 28/09/2026 y rojo desde el día siguiente, sin que nadie tocara nada. La 901
+// se trae a ayer (sus horas, que es lo que usa el conciliador, quedan igual).
+Db::q('UPDATE jornada SET fecha = CURDATE() - INTERVAL 1 DAY WHERE id = 901');
+exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($api . '/cli/conciliar.php') . ' 7 2>&1', $sal, $cod);
 $texto = implode("\n", $sal);
 $ok($cod === 0, 'corre sin romper', 'código ' . $cod);
 $ok(str_contains($texto, 'Jornada 901'), 'concilia las jornadas recientes');
