@@ -19,8 +19,14 @@ interface Props {
   title: string;
   /** Oculta la barra superior (pantalla de PIN a pantalla completa). */
   sinBarra?: boolean;
+  /**
+   * Qué hace la pantalla cuando hay una versión nueva de la app: 'esperar'
+   * (el campo: entra cuando la app se cierra) o 'avisar' (la oficina: se
+   * aplica sola si todavía no se tocó nada, y si no, pregunta).
+   */
+  actualizacion?: 'esperar' | 'avisar';
 }
-const { title, sinBarra = false } = Astro.props;
+const { title, sinBarra = false, actualizacion = 'esperar' } = Astro.props;
 ---
 
 <!doctype html>
@@ -49,7 +55,7 @@ const { title, sinBarra = false } = Astro.props;
     <link rel="preload" href="/fonts/bigshoulders.woff2" as="font" type="font/woff2" crossorigin />
   </head>
 
-  <body>
+  <body data-actualizacion={actualizacion}>
     <div class="app-shell">
       {!sinBarra && (
         <header class="app-barra">
@@ -62,6 +68,12 @@ const { title, sinBarra = false } = Astro.props;
       )}
 
       <main class="app-main">
+        {actualizacion === 'avisar' && (
+          <div class="app-actualizacion" id="app-actualizacion" role="status" hidden>
+            <span>Hay una versión nueva de la plataforma.</span>
+            <button class="app-btn" type="button">Actualizar ahora</button>
+          </div>
+        )}
         <slot />
       </main>
 
@@ -77,22 +89,52 @@ const { title, sinBarra = false } = Astro.props;
     <script is:inline>
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
+          // CUÁNDO SE ACTIVA UNA VERSIÓN NUEVA.
+          //
+          // En el campo, nunca sola: cambiar la app abajo de los pies del
+          // chofer a mitad de jornada le hace perder el hilo. La versión nueva
+          // espera y entra cuando la app se cierra del todo y se vuelve a abrir.
+          //
+          // En la oficina es al revés: el panel queda abierto días enteros y
+          // con esa regla no se actualizaría jamás. Ahí (data-actualizacion=
+          // "avisar") se aplica sola si la pantalla recién se abrió y todavía
+          // no se tocó nada; si alguien ya está trabajando, se le avisa y elige
+          // cuándo, para no llevarle puesto un formulario a medio escribir.
+          const avisar = document.body.dataset.actualizacion === 'avisar';
+          let tocada = false;
+          let pedida = false;
+          if (avisar) {
+            for (const ev of ['pointerdown', 'keydown']) {
+              window.addEventListener(ev, () => { tocada = true; }, { once: true, capture: true });
+            }
+            // Sólo se recarga si la activación la pidió ESTA pantalla: la
+            // primera instalación también cambia de controlador, y recargar
+            // ahí sería un parpadeo sin motivo.
+            navigator.serviceWorker.addEventListener('controllerchange', () => { if (pedida) location.reload(); });
+          }
+          const aplicar = (reg) => {
+            if (!reg.waiting) return;
+            pedida = true;
+            reg.waiting.postMessage('activar-ahora');
+          };
+          const lista = (reg) => {
+            window.dispatchEvent(new CustomEvent('camca:actualizacion-lista'));
+            if (!avisar) return;
+            if (!tocada) { aplicar(reg); return; }
+            const barra = document.getElementById('app-actualizacion');
+            if (!barra) return;
+            barra.hidden = false;
+            barra.querySelector('button').addEventListener('click', () => aplicar(reg), { once: true });
+          };
           navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' })
             .then((reg) => {
-              // NO se activa la version nueva sola: cambiar la app abajo de los
-              // pies del chofer a mitad de jornada le hace perder el hilo. Se
-              // activa cuando la pantalla dice que es seguro.
               window.__camcaSW = reg;
-              if (reg.waiting) {
-                window.dispatchEvent(new CustomEvent('camca:actualizacion-lista'));
-              }
+              if (reg.waiting && navigator.serviceWorker.controller) lista(reg);
               reg.addEventListener('updatefound', () => {
                 const nuevo = reg.installing;
                 if (!nuevo) return;
                 nuevo.addEventListener('statechange', () => {
-                  if (nuevo.state === 'installed' && navigator.serviceWorker.controller) {
-                    window.dispatchEvent(new CustomEvent('camca:actualizacion-lista'));
-                  }
+                  if (nuevo.state === 'installed' && navigator.serviceWorker.controller) lista(reg);
                 });
               });
             })

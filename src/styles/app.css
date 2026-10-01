@@ -402,6 +402,24 @@ a { color: var(--app-acento); }
   color: var(--app-neutro-txt);
 }
 
+/* ---- Aviso de versión nueva (sólo en las pantallas de oficina) ----
+   Con el mismo tono que los pendientes: no es una alarma, es un dato. */
+.app-actualizacion {
+  display: flex;
+  gap: 10px 16px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: var(--app-neutro-sup);
+  border: 1px solid var(--dato-nosabe);
+  border-radius: var(--app-radio);
+  padding: 10px 14px;
+  margin-bottom: 16px;
+  font-size: 15px;
+  color: var(--app-texto);
+}
+.app-actualizacion .app-btn { width: auto; min-width: 0; min-height: 44px; padding: 6px 14px; font-size: 14.5px; }
+
 .app-pie {
   padding: 16px var(--app-gap) 24px;
   text-align: center;

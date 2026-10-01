@@ -54,6 +54,7 @@ const pasos = [
   ...BACKEND.map(([obj, p]) => [obj, p, [PHP, ...SODIO, `tools/prueba_${p}.php`]]),
   ['Interfaz', 'ui', [process.execPath, 'tools/prueba_ui.mjs']],
   ['Interfaz', 'csp', [process.execPath, 'tools/prueba_csp.mjs']],
+  ['Interfaz', 'actualizacion', [process.execPath, 'tools/prueba_actualizacion.mjs']],
   ['Aceptación', 'aceptacion_obj1', [process.execPath, 'tools/aceptacion_obj1.mjs']],
   ['Aceptación', 'oficina', [process.execPath, 'tools/prueba_oficina.mjs']],
   ['Aceptación', 'aceptacion_obj2', [process.execPath, 'tools/aceptacion_obj2.mjs']],

@@ -25,10 +25,25 @@
 //     descubren sin señal.
 // ============================================================
 
-const VERSION_FALLBACK = 'dev';
-
-let BUILD = VERSION_FALLBACK;
-let CACHE_SHELL = 'camca-shell-' + BUILD;
+// QUÉ VERSIÓN ES ESTA. La línea de BUILD la reescribe scripts/postbuild.mjs
+// con la huella del contenido del shell. NO se lee de build.json al instalar,
+// por dos fallas que eso tenía y que no se veían mirando la pantalla:
+//
+//  · El navegador sólo instala un service worker nuevo si ESTE archivo cambió
+//    de bytes. Sin la huella acá adentro era idéntico en todos los builds, así
+//    que quien ya había abierto la app se quedaba para siempre con el
+//    JavaScript del día en que la abrió por primera vez: ningún arreglo
+//    publicado le llegaba.
+//  · Lo que se asigna durante 'install' se pierde cuando el navegador duerme
+//    al service worker, y lo duerme a los 30 segundos sin uso. Al despertar,
+//    el nombre de la cache volvía a 'dev' y lo precacheado quedaba huérfano
+//    en otra cache: sin señal, la app abría sin lo que se había guardado
+//    justamente para eso.
+//
+// Con la huella escrita acá, el nombre de la cache es el mismo cada vez que el
+// service worker arranca, y cambia sólo cuando cambia el shell.
+const BUILD = 'dev';
+const CACHE_SHELL = 'camca-shell-' + BUILD;
 
 const OFFLINE = '/app/offline.html';
 
@@ -41,8 +56,6 @@ self.addEventListener('install', (ev) => {
     try {
       const res = await fetch('/app/build.json', { cache: 'no-store' });
       const manifiesto = await res.json();
-      BUILD = manifiesto.version || VERSION_FALLBACK;
-      CACHE_SHELL = 'camca-shell-' + BUILD;
       lista = manifiesto.precache || [];
     } catch (e) {
       console.warn('[sw] no se pudo leer build.json', e);

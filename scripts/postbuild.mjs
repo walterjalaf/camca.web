@@ -164,7 +164,32 @@ const pesoBytes = precache.reduce((a, u) => {
 
 // dist/app/ puede no existir todavia (la PWA llega en el paso 10).
 mkdirSync(join(dist, 'app'), { recursive: true });
-writeFileSync(join(dist, 'app', 'build.json'), JSON.stringify({ version, precache, bytes: pesoBytes }, null, 2));
+
+// La huella del shell: cambia si cambia CUALQUIER archivo que el service
+// worker guarda, y sólo entonces. Es lo que nombra su cache y lo que hace que
+// el navegador note que hay una versión nueva (ver el comentario de BUILD en
+// public/app/sw.js). No es el sha del commit a propósito: un cambio que sólo
+// toca la API no tiene por qué hacerle bajar la app de nuevo a cada teléfono.
+const huella = createHash('sha256');
+for (const u of [...precache].sort()) {
+  huella.update(u + '\n');
+  huella.update(readFileSync(join(dist, u.slice(1))));
+}
+const shell = huella.digest('hex').slice(0, 12);
+writeFileSync(join(dist, 'app', 'build.json'), JSON.stringify({ version, shell, precache, bytes: pesoBytes }, null, 2));
+
+const swRuta = join(dist, 'app', 'sw.js');
+if (existsSync(swRuta)) {
+  const MARCA = "const BUILD = 'dev';";
+  const sw = readFileSync(swRuta, 'utf8');
+  // Si la línea no está (o está dos veces), la huella no se escribiría y la
+  // app dejaría de actualizarse sin que nada lo avise. Mejor que no salga el build.
+  if (sw.split(MARCA).length !== 2) {
+    console.error('✖ postbuild: dist/app/sw.js no tiene exactamente una línea «' + MARCA + '»: no se le puede escribir la versión.');
+    process.exit(1);
+  }
+  writeFileSync(swRuta, sw.replace(MARCA, "const BUILD = '" + shell + "';"));
+}
 
 // Presupuesto del shell: si crece sin control, el chofer no lo baja en la base.
 const MAX_MB = 4;
@@ -184,4 +209,4 @@ if (faltan.length) {
 const nHandlers = existsSync(join(distApi, 'handlers')) ? readdirSync(join(distApi, 'handlers')).filter((f) => f.endsWith('.php')).length : 0;
 if (nHandlers === 0) { console.error('✖ postbuild: dist/api/handlers no tiene ningún handler.'); process.exit(1); }
 
-console.log(`✔ postbuild — api(${nHandlers} handlers) · migraciones(${Object.keys(manifiesto).length}) · precache(${precache.length} archivos, ${(pesoBytes / 1024).toFixed(0)} kB) · csp(${paginas} páginas, ${hashesTotales} hashes) · build ${version}`);
+console.log(`✔ postbuild — api(${nHandlers} handlers) · migraciones(${Object.keys(manifiesto).length}) · precache(${precache.length} archivos, ${(pesoBytes / 1024).toFixed(0)} kB) · csp(${paginas} páginas, ${hashesTotales} hashes) · build ${version} · shell ${shell}`);
