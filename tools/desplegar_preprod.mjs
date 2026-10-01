@@ -147,7 +147,11 @@ async function verificar(sha) {
   } else {
     // Sin instalar, lo único correcto es 503 CONFIG_AUSENTE. Un 200 acá querría
     // decir que el preprod encontró un camca_priv ajeno y está usando su base.
-    ok(salud.estado === 503 && json(salud)?.error?.codigo === 'CONFIG_AUSENTE', 'la API está desplegada y todavía sin instalar', `HTTP ${salud.estado} ${json(salud)?.error?.codigo ?? ''}`);
+    // Si el cuerpo del 503 no llega como JSON (una CDN puede reemplazarlo por
+    // su propia página), alcanza con el código: el instalador, que contesta
+    // 200, confirma abajo que no hay nada instalado.
+    const codigo = json(salud)?.error?.codigo;
+    ok(salud.estado === 503 && (codigo === 'CONFIG_AUSENTE' || json(salud) === null), 'la API está desplegada y todavía sin instalar', `HTTP ${salud.estado} ${codigo ?? '(sin cuerpo JSON)'}`);
     const d = json(instalar)?.datos;
     ok(instalar.estado === 200 && d?.instalado === false && d?.php_ok === true && d?.destino_escribible === true,
       'el instalador está listo', d ? `PHP ${d.php} · sodium ${d.extensiones?.sodium ? 'sí' : 'NO (sin certificación ni facturación)'} · carpeta privada ${d.destino_escribible ? 'escribible' : 'NO escribible'}` : 'HTTP ' + instalar.estado);
@@ -163,8 +167,12 @@ async function verificar(sha) {
   ok((await pedir(URL_PREPROD + '/sitemap-index.xml')).estado === 404, 'no hay sitemap');
   const build = json(await pedir(URL_PREPROD + '/app/build.json'));
   ok(build?.version === sha, 'la app es la del build desplegado', `build.json ${build?.version ?? '?'}`);
-  for (const ruta of ['/api/cli/gps_poll.php', '/api/instalar.sha256', '/api/migraciones/MANIFEST.json']) {
-    ok((await pedir(URL_PREPROD + ruta)).estado === 404, `${ruta} no se sirve`);
+  // 404 cuando contesta el front controller; 403 donde hay un «Require all
+  // denied» propio (api/cli y api/lib llevan el suyo, y así contesta
+  // producción). Las dos quieren decir lo mismo: no se sirve.
+  for (const ruta of ['/api/cli/gps_poll.php', '/api/lib/Config.php', '/api/instalar.sha256', '/api/migraciones/MANIFEST.json']) {
+    const r = await pedir(URL_PREPROD + ruta);
+    ok(r.estado === 404 || r.estado === 403, `${ruta} no se sirve`, 'HTTP ' + r.estado);
   }
 
   // Producción no se tocó: sólo se informa qué build tiene.
