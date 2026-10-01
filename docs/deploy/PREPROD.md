@@ -171,7 +171,10 @@ Con firma disponible suma la certificación y la facturación.
 
 Es **aditivo** (no borra ni crea la base) y se niega a correr si la base o la
 dirección pública no son de un entorno de prueba, si ya se sembró o si la
-instalación ya tiene trabajo cargado.
+instalación ya tiene trabajo cargado. Lo que hace la oficina (verificar, emitir
+remitos, certificar, facturar, y todo lo de recursos y del SGA) lo hace
+llamando a las mismas librerías que la API: lo sembrado pasa por las mismas
+reglas que lo real. Tarda unos 15 segundos.
 
 ```bash
 CAMCA_SSH=camca node tools/desplegar_preprod.mjs --sin-build --subir-sembrador   # lo deja en camca_tools/, no lo corre
@@ -179,17 +182,51 @@ ssh camca
 cd ~/domains/preprod.camcasoluciones.com.ar
 mysqldump --single-transaction --default-character-set=utf8mb4 -u USUARIO -p BASE | gzip > ~/camca-preprod/antes-de-sembrar.sql.gz
 P=/opt/alt/php83/usr/bin/php
-$P camca_tools/sembrar_preprod.php --preprod --simular            # no escribe: dice qué haría
-$P camca_tools/sembrar_preprod.php --preprod --mantenimiento      # sin firma
-$P -d extension=sodium camca_tools/sembrar_preprod.php --preprod --mantenimiento --con-firma   # con firma
+$P camca_tools/sembrar_preprod.php --preprod --simular            # no escribe: dice si se puede y qué haría
+$P camca_tools/sembrar_preprod.php --preprod --mantenimiento      # sin sodium: hasta el remito
+$P -d extension=sodium camca_tools/sembrar_preprod.php --preprod --mantenimiento --con-firma   # con sodium y clave: completo
 $P camca_tools/sembrar_preprod.php --preprod --informe            # conteos
 rm camca_tools/sembrar_preprod.php
 ```
 
+Cuando la instalación puede firmar hay que elegir, con `--con-firma` o
+`--sin-firma`: un mes con unos remitos certificados y otros no, sin que nadie
+lo haya decidido, es peor que cualquiera de las dos. `--con-firma` sólo tiene
+sentido si el PHP del **sitio** tiene `sodium` (es cuando el instalador genera
+la clave): con la consola firmando y el sitio sin poder verificar, el papel
+diría «no verifica».
+
 Al terminar imprime, **una sola vez**, los usuarios que creó con su contraseña
-y los códigos para activar teléfonos. Si se corta a mitad, se retoma con
-`--reanudar`. No tiene «deshacer»: para volver atrás se restaura el volcado, o
-se reinicia el preprod (punto 8).
+(al azar, salvo `--clave`) y los códigos para activar teléfonos. Si se corta a
+mitad, la fase en curso se deshace sola y se retoma con `--reanudar`. No tiene
+«deshacer»: para volver atrás se restaura el volcado, o se reinicia el preprod
+(punto 8).
+
+Qué deja, para saber qué mirar:
+
+| Dónde | Qué hay |
+|---|---|
+| Cierre del día | 24 jornadas cerradas (cuatro semanas, de lunes a sábado), más hoy y mañana planificadas |
+| Documentos | La última jornada está como llegó del campo (falta verificar); la anterior, verificada y sin remito; las más viejas, con remito y, con firma, certificadas. Hay remitos anulados y vueltos a emitir, y trabajos sin respaldo que la plataforma no deja verificar |
+| Flota | Dos unidades «SIMULADA …» con el rastro de 22 jornadas. Las dos jornadas más viejas no tienen rastro: muestran cómo queda un día sin la flota |
+| Desvíos | Paradas no hechas con y sin motivo, cantidades distintas, salidas antes de las 6 (los lunes), paradas fuera de orden (los miércoles), dos jornadas con kilómetros de más y contradicciones entre el teléfono y el camión |
+| Clientes | Los tres «Terusi» fusionados en uno; diez clientes con datos fiscales **de prueba** (CUIT con prefijo 55, razón social que lo dice); dos accesos al portal |
+| Tarifas y facturación | Lista general y tres contratos. Con firma: propuestas aprobadas, en borrador y una descartada, una nota de crédito y una de débito |
+| Recursos y planificación | 8 personas, 3 vehículos, 30 baños (instalados, en mantenimiento, uno de baja), vencimientos al día, por vencer, vencidos y uno que falta, 3 cuadrillas, las asignaciones del mes y una campaña futura |
+| Gestión ambiental | Documentos vigentes, obsoletos y en revisión; 2 plantas y las descargas del mes (una anulada, una fuera de plazo, una con volumen bajo); 4 no conformidades en distintos estados; 3 fotos de remitos en papel |
+
+Las paradas de sitios pegados entre sí (los «clusters» del dataset) quedan
+siempre como ambiguas y sin evidencia independiente: es lo que hace el
+Conciliador con dos sitios que comparten radio, también con datos reales.
+
+**Las unidades reales de Wialon.** El sondeo enlaza una unidad con su vehículo
+una sola vez, al verla por primera vez. Si Wialon se conecta después de sembrar,
+las unidades quedan sueltas; esto da de alta sus vehículos y las enlaza, y se
+puede correr las veces que haga falta:
+
+```bash
+$P camca_tools/sembrar_preprod.php --preprod --enlazar-flota
+```
 
 ## 7. Crons
 
