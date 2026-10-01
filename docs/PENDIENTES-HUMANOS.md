@@ -32,6 +32,14 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
 |---|---|---|---|
 | H17 | **Clave de la API de Claude** para el piloto de OCR, con un tope de gasto mensual | CIAF + CAMCA | Se crea en la consola de Anthropic y va en `camca_priv/config.php` (`ocr.anthropic_api_key`), **nunca** en el repositorio. Con la clave: `ANTHROPIC_API_KEY=… php tools/piloto_ocr.php` mide precisión por campo y costo por remito sobre el set etiquetado (menos de 1 USD la corrida) y escribe `docs/piloto-ocr/RESULTADOS.md`. Sin clave, la pantalla de remitos en papel funciona igual con transcripción manual |
 
+## Bloquean el preprod
+
+| # | Qué | Quién | Detalle |
+|---|---|---|---|
+| H18 | **Subdominio `preprod` y su base MySQL** | Quien tenga el acceso a hPanel | Los subdominios y las bases sólo se crean desde el panel. Con carpeta propia (no dentro del `public_html` del dominio principal) y base y usuario que no sean los de producción. `docs/deploy/PREPROD.md` §1 |
+| H19 | **Extensión `sodium` en el PHP 8.3 del sitio** (preprod y producción) | Ídem | El archivo de la extensión está en el servidor; sólo falta tildarla en la configuración de PHP. Sin ella no hay firma, sin firma no se certifica, y la plataforma sólo factura lo certificado (S10). Activarla **antes** de instalar: es cuando el instalador genera la clave (H16) |
+| H20 | **Token de Wialon vigente** | CAMCA (quien tenga el usuario de Wialon) | El que se probó el 01/10/2026 dio `INVALID_AUTH_TOKEN` en todos los centros de datos: vencido o revocado. Hace falta uno de sólo lectura y sin vencimiento; la dirección para emitirlo está en `PREPROD.md` §5. Completa H4. Un token inválido deja el rastreo en espera 6 horas: no cargarlo sin probarlo |
+
 ## Datos que sólo se corrigen en el terreno
 
 | # | Qué | Quién |
