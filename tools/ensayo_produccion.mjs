@@ -61,8 +61,9 @@ async function cargarChromium() {
   try { g = execSync('npm root -g').toString().trim(); } catch { /* sin npm global */ }
   for (const nombre of ['playwright', 'playwright-core']) {
     for (const base of [RAIZ, g, g && path.join(g, '@playwright', 'mcp')].filter(Boolean)) {
-      const p = path.join(base, 'node_modules', nombre, 'index.js');
-      if (fs.existsSync(p)) { const m = await import('file:///' + p.split(path.sep).join('/')); return (m.default ?? m).chromium; }
+      // `npm root -g` ya ES un node_modules: ahí el paquete está directo.
+      const p = [path.join(base, 'node_modules', nombre, 'index.js'), path.join(base, nombre, 'index.js')].find((c) => fs.existsSync(c));
+      if (p) { const m = await import('file:///' + p.split(path.sep).join('/')); return (m.default ?? m).chromium; }
     }
   }
   console.error('Falta Playwright.'); process.exit(1);
@@ -118,7 +119,13 @@ const logServidor = [];
 servidor.stdout.on('data', (d) => logServidor.push(String(d)));
 servidor.stderr.on('data', (d) => logServidor.push(String(d)));
 let vivo = false;
-for (let i = 0; i < 40 && !vivo; i++) { await esperar(250); try { vivo = (await fetch(URL_BASE + '/')).status === 200; } catch { /* todavía no */ } }
+// El cuerpo se lee hasta el final. Con sólo mirar el estado, la portada (que
+// pesa decenas de kB) queda a medio leer; `php -S` cierra la conexión, y Node
+// 24 se cae con un assert interno de su cliente HTTP en vez de seguir.
+for (let i = 0; i < 40 && !vivo; i++) {
+  await esperar(250);
+  try { const r = await fetch(URL_BASE + '/'); await r.arrayBuffer(); vivo = r.status === 200; } catch { /* todavía no */ }
+}
 ok(vivo, 'el servidor sirve dist/ como lo va a servir Hostinger', URL_BASE);
 if (!vivo) { console.log(logServidor.join('')); servidor.kill(); process.exit(1); }
 const php = (cuerpo) => {

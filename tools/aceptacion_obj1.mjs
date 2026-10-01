@@ -113,8 +113,9 @@ async function cargarChromium() {
   try { g = execSync('npm root -g').toString().trim(); } catch { /* sin npm global */ }
   for (const nombre of ['playwright', 'playwright-core']) {
     for (const base of [RAIZ, g, g && path.join(g, '@playwright', 'mcp')].filter(Boolean)) {
-      const p = path.join(base, 'node_modules', nombre, 'index.js');
-      if (!fs.existsSync(p)) continue;
+      // `npm root -g` ya ES un node_modules: ahí el paquete está directo.
+      const p = [path.join(base, 'node_modules', nombre, 'index.js'), path.join(base, nombre, 'index.js')].find((c) => fs.existsSync(c));
+      if (!p) continue;
       const m = await import('file:///' + p.split(path.sep).join('/'));
       return (m.default ?? m).chromium;
     }
