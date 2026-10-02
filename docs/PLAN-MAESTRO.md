@@ -216,6 +216,7 @@ Rama `plataforma-fase4`.
 | Después del cierre | **Ningún arreglo publicado le llegaba a quien ya había abierto la app.** El service worker era idéntico byte a byte en todos los builds, así que el navegador nunca instalaba uno nuevo: el HTML llegaba nuevo por la red y los módulos, los del primer día, por la cache. No lo veía ninguna prueba porque todas arrancan con un navegador limpio. Lo mostró el primer cambio que hubo que enseñarle a alguien que ya tenía el panel abierto |
 | Después del cierre | Dormido el service worker (el navegador lo hace a los 30 segundos sin uso), el nombre de su cache volvía a `dev` y lo precargado quedaba huérfano: **sin señal, la app no abría con lo que se había guardado para eso**. La prueba nueva lo duerme a mano y corta la red; con el service worker anterior da 13 fallas |
 | Después del cierre | `prueba_conciliacion` dio verde hasta el 28/09/2026 y rojo desde el día siguiente sin que nadie tocara nada: pedía conciliar «3650 días», el cron acepta hasta 60 y con cualquier otro valor vuelve a 7, y las jornadas de la prueba tienen fecha fija. **Una prueba con fechas fijas es una prueba con vencimiento** |
+| Después del cierre | **Ninguna pantalla de la app se desplazaba con la rueda del mouse ni con el dedo.** `html` y `body` compartían `overflow-x: hidden` y `overscroll-behavior: contain`; eso hace de `body` un contenedor de desplazamiento que no le pasa el gesto a la página, y Chromium empezó a aplicarlo también cuando el contenedor no tiene nada que desplazar. No lo veía ninguna prueba porque todas mueven la página por código, que seguía andando. Lo dijo un usuario en su primera hora con el panel: **lo que hace una persona con la mano hay que probarlo con la mano**, y desde entonces la rueda, el teclado y el dedo se prueban de verdad |
 
 > **Sobre el sistema visual** (commits `0be113b` y `df94797`, rama
 > `plataforma-fase0`): no suma horas propias porque corrige la Fase 0, que ya
@@ -355,6 +356,7 @@ después del informe final y con qué se verificó cada cosa.
 | Simulador de Wialon para el ensayo local: la flota se mueve en tiempo real por la ruta del día, y las posiciones entran por el cron de verdad | `117f0b5` | `php tools/simulador_wialon.php --itinerario`; el panel local lo muestra «en vivo» |
 | Arnés: las pruebas de navegador corren con el Playwright global y con Node 24; `prueba_conciliacion` ya no depende del día en que se corre | `f549fbe`, `103f4d4` | `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.486 comprobaciones |
 | **Preprod: el camino correcto en hPanel y un despliegue ensayado de punta a punta.** La guía mandaba a crear el subdominio por «Dominios → Subdominios», que lo deja dentro del sitio real; va como sitio web aparte. `desplegar_preprod.mjs` ahora le pregunta al servidor antes de subir nada, termina limpio en Windows y no da una falla falsa por el 403 de `api/cli` | `96ca77d`, `2f52c89`, `5041a17` | Despliegue completo contra un servidor de mentira (`ssh` y `scp` reemplazados, la estructura de carpetas que deja hPanel): el prevuelo en sus cuatro casos, build, subida, instalación con el instalador real, configuración, sembrado con firma, las 15 pestañas y el portal sin errores de navegador, llegada del token y un segundo despliegue. `verificar()` contra producción, sólo con GET |
+| **La app vuelve a desplazarse con la rueda, el teclado y el dedo.** `html` y `body` compartían dos reglas que dejaban a `body` como un contenedor que no le pasa el gesto a la página; quedan sólo en `html`. En el mapa de Flota la rueda es de la página: lo acerca después de un clic y mientras el puntero siga encima, o con Ctrl | `8c070b6` | `prueba_ui` (+6) mueve la hoja de ruta con la rueda, con AvPág y Fin y con el dedo en un contexto táctil; `prueba_oficina` (+6), el panel y el mapa. Con la hoja de estilos anterior: 4 fallas. `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.498 comprobaciones. Comparado sin escribir, con la rueda sobre la pantalla de entrada: producción no baja, el build nuevo sí |
 
 **Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
 verificados en el código y sin tocar):
@@ -367,6 +369,11 @@ verificados en el código y sin tocar):
 - Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los
   indicadores quedan en «estimados». El recorrido de la pestaña Flota los
   calcula al vuelo, pero no los guarda.
+- **Producción sigue con dos defectos que ya están corregidos acá** y que se
+  van con la próxima publicación: las pantallas de la app no se desplazan con
+  la rueda ni con el dedo en un navegador Chromium actual, y una versión nueva
+  no le llega a quien ya tenía la app abierta. Publicar necesita el OK del
+  usuario.
 - El preprod está desplegado, instalado y sembrado desde el 01/10/2026
   (`https://preprod.camcasoluciones.com.ar`, build `71d96c3`, con `sodium` y
   clave de firma). Le faltan dos cosas que dependen de personas: el token de
