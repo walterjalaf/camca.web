@@ -278,18 +278,27 @@ $P camca_tools/sembrar_preprod.php --preprod --enlazar-flota
 
 ## 7. Crons
 
-En hPanel → Avanzado → Trabajos cron. Los horarios van en UTC. Se cargan
-después de probar el token de Wialon.
+En hPanel, en el panel del sitio `preprod` → Avanzado → Trabajos cron, de tipo
+personalizado. Los horarios van en UTC.
 
 ```
-*/2 * * * *      /opt/alt/php83/usr/bin/php /home/u998159076/domains/preprod.camcasoluciones.com.ar/public_html/api/cli/gps_poll.php
-7-59/15 * * * *  /opt/alt/php83/usr/bin/php /home/u998159076/domains/preprod.camcasoluciones.com.ar/public_html/api/cli/migrar.php
 45 3 * * *       /opt/alt/php83/usr/bin/php /home/u998159076/domains/preprod.camcasoluciones.com.ar/public_html/api/cli/planificar_dia.php
+*/2 * * * *      /opt/alt/php83/usr/bin/php /home/u998159076/domains/preprod.camcasoluciones.com.ar/public_html/api/cli/gps_poll.php
 ```
 
-El de GPS va cada 2 minutos, igual que en producción, y no más espaciado: la
-sesión de Wialon se reusa mientras tenga menos de 4 minutos, así que con este
-intervalo hay un solo login y con uno de 5 minutos habría un login por corrida.
+`planificar_dia` es la que mantiene vivo el preprod: el sembrador deja
+planificados hoy y mañana, y sin esta tarea al tercer día no hay jornadas para
+probar la app de campo.
+
+`gps_poll` se puede cargar antes de tener el token: sin token no llama a
+Wialon, anota «No hay token de Wialon configurado» y espera 15 minutos. Por eso,
+al cargar el token hay que limpiar la espera (punto 5). Va cada 2 minutos,
+igual que en producción, y no más espaciado: la sesión de Wialon se reusa
+mientras tenga menos de 4 minutos, así que con este intervalo hay un solo login
+y con uno de 5 minutos habría un login por corrida.
+
+`migrar.php` no hace falta programarla: `desplegar_preprod.mjs` aplica las
+migraciones al final de cada despliegue.
 
 | No se programa | Motivo |
 |---|---|

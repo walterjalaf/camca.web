@@ -367,10 +367,11 @@ verificados en el código y sin tocar):
 - Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los
   indicadores quedan en «estimados». El recorrido de la pestaña Flota los
   calcula al vuelo, pero no los guarda.
-- El preprod todavía no está desplegado. Al 01/10/2026 el sitio
-  `preprod.camcasoluciones.com.ar` no existe en hPanel (H18), `sodium` no está
-  activa (H19) y el token de Wialon que se probó está vencido (H20). Con el
-  sitio y su base creados, lo que queda es un comando, el instalador web y el
-  sembrador (`docs/deploy/PREPROD.md`).
+- El preprod está desplegado, instalado y sembrado desde el 01/10/2026
+  (`https://preprod.camcasoluciones.com.ar`, build `71d96c3`, con `sodium` y
+  clave de firma). Le faltan dos cosas que dependen de personas: el token de
+  Wialon (H20; mientras tanto la pestaña Flota muestra el mapa, el recorrido
+  sembrado de dos camiones y el aviso de que falta el token) y sus dos tareas
+  programadas en hPanel (H21).
 - Con Wialon de verdad hay dos cosas por mirar la primera vez (`PREPROD.md`
   §5): en qué unidad viene el odómetro y cada cuánto queda una posición.
