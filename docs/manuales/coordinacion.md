@@ -43,9 +43,10 @@ paradas de esa jornada.
 
 Al recorrido también se llega desde **Cierre del día**, con «Ver el recorrido
 del camión» en la tarjeta de cada ruta. El mapa se arrastra, y se acerca con
-los botones o con doble clic. La rueda del mouse mueve la página, también
-cuando el puntero está sobre el mapa; lo acerca después de hacerle clic y
-mientras el puntero siga encima, o con la tecla Ctrl apretada.
+los botones o con doble clic. La rueda del mouse mueve siempre la página,
+también cuando el puntero está sobre el mapa; para acercarlo con la rueda hay
+que mantener apretada la tecla Ctrl, y el mapa lo recuerda abajo a la
+izquierda.
 
 Si arriba aparece un aviso de que el rastreo no está en vivo, dice por qué:
 todavía no está conectado (falta cargar el token de Wialon), Wialon lo

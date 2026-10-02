@@ -61,8 +61,6 @@ export class MapaCalles {
     this.arrastre = null;
     this.pellizco = null;
     this.rueda = 0;
-    /** La rueda acerca el mapa: se le hizo clic y el puntero todavía no salió (ver alRodar). */
-    this.ruedaActiva = false;
 
     cont.classList.add('mc');
     cont.tabIndex = 0;
@@ -84,6 +82,12 @@ export class MapaCalles {
       '<button class="mc-btn" type="button" data-mapa="menos" aria-label="Alejar el mapa">−</button>' +
       '<button class="mc-btn mc-btn--texto" type="button" data-mapa="todo">Ver todo</button>';
     cont.appendChild(controles);
+
+    // Cómo se acerca con la rueda no se adivina: la rueda sola es de la página.
+    const ayuda = document.createElement('p');
+    ayuda.className = 'mc-ayuda';
+    ayuda.textContent = 'Ctrl + rueda: acercar o alejar';
+    cont.appendChild(ayuda);
 
     if (op.teselas && op.atribucion?.texto) {
       const pie = document.createElement('p');
@@ -110,7 +114,6 @@ export class MapaCalles {
     cont.addEventListener('pointerup', (ev) => this.alSoltar(ev));
     cont.addEventListener('pointercancel', (ev) => this.alSoltar(ev));
     cont.addEventListener('wheel', (ev) => this.alRodar(ev), { passive: false });
-    cont.addEventListener('pointerleave', () => { this.ruedaActiva = false; this.rueda = 0; });
     cont.addEventListener('dblclick', (ev) => {
       if (ev.target.closest('.mc-controles, .mc-atribucion')) return;
       const r = cont.getBoundingClientRect();
@@ -133,9 +136,6 @@ export class MapaCalles {
   // ---------------------------------------------------------------- gestos
 
   alBajar(ev) {
-    // Un clic en cualquier parte del mapa, botones incluidos, dice «estoy
-    // trabajando con el mapa»: desde ahí la rueda lo acerca (ver alRodar).
-    if (ev.pointerType === 'mouse' && ev.button === 0 && !ev.target.closest('.mc-atribucion')) this.ruedaActiva = true;
     if (ev.target.closest('.mc-controles, .mc-atribucion')) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     this.cont.focus({ preventScroll: true });
@@ -196,23 +196,17 @@ export class MapaCalles {
   }
 
   alRodar(ev) {
-    // La rueda es, antes que nada, de la página. El mapa ocupa más de media
-    // pantalla: si se la quedara siempre, quien baja por la página quedaría
-    // atrapado apenas el puntero le pasa por encima. Acerca el mapa en dos
-    // casos, y en los demás no se toca el evento:
-    //   · después de un clic en el mapa y mientras el puntero no salga de él
-    //     (antes alcanzaba con que el mapa tuviera el foco, y el foco se
-    //     queda: se volvía a pasar por arriba y la página ya no bajaba);
-    //   · con Ctrl apretada, que no tiene otro uso sobre un mapa. Es también
-    //     como llega el gesto de pellizcar de un panel táctil.
-    // En el tope del zoom la rueda sola vuelve a ser de la página: una rueda
-    // que no hace nada es peor que una que baja.
-    if (!ev.deltaY || !(ev.ctrlKey || this.ruedaActiva)) return;
-    const dz = ev.deltaY < 0 ? 1 : -1;
-    const enTope = dz > 0 ? this.z >= this.zoomMax : this.z <= this.zoomMin;
-    if (enTope && !ev.ctrlKey) { this.rueda = 0; return; }
-    ev.preventDefault();          // con Ctrl, además, para que el navegador no agrande la página
-    if (enTope) return;
+    // La rueda es de la página, siempre. El mapa ocupa más de media pantalla:
+    // si se la quedara, quien baja por la página quedaría atrapado en él. Se
+    // probaron dos reglas más finas (que la tomara mientras tuviera el foco;
+    // después de un clic y hasta que el puntero saliera) y las dos atrapaban a
+    // alguien: el que toca un camión para ver su recorrido lo primero que
+    // hace es bajar a leerlo, con el puntero todavía sobre el mapa.
+    // Con Ctrl apretada sí lo acerca: no tiene otro uso sobre un mapa, y es
+    // como llega el gesto de pellizcar de un panel táctil. Lo dice el propio
+    // mapa, abajo a la izquierda (.mc-ayuda).
+    if (!ev.ctrlKey || !ev.deltaY) return;
+    ev.preventDefault();          // que el navegador no agrande la página entera
     if (this.rueda && Math.sign(this.rueda) !== Math.sign(ev.deltaY)) this.rueda = 0;
     this.rueda += ev.deltaY;
     if (Math.abs(this.rueda) < 60) return;

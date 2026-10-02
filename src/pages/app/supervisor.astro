@@ -398,6 +398,10 @@ import AppLayout from '@layouts/AppLayout.astro';
   .mc-atribucion { position: absolute; right: 0; bottom: 0; margin: 0; padding: 2px 8px; font-size: 11.5px;
                    background: rgba(255, 255, 255, .85); border-top-left-radius: 6px; }
   .mc-atribucion a { color: var(--app-txt-2); }
+  /* Cómo se acerca con la rueda. Sólo donde hay mouse: con el dedo se pellizca. */
+  .mc-ayuda { position: absolute; left: 0; bottom: 0; margin: 0; padding: 2px 8px; font-size: 11.5px; color: var(--app-txt-2);
+              background: rgba(255, 255, 255, .85); border-top-right-radius: 6px; pointer-events: none; }
+  @media (hover: none) { .mc-ayuda { display: none; } }
   /* Lo que se dibuja encima del mapa. Todo lleva borde blanco: sobre las
      calles, una marca sin borde se pierde. */
   .flota-base { fill: var(--app-txt-2); stroke: var(--app-sup-1); stroke-width: 2; }

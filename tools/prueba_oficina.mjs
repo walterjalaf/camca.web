@@ -632,9 +632,10 @@ ok(await page.locator('#flota-mapa .mc-tesela--lista').count() > 0 && /OpenStree
 ok(teselasPedidas.length > 0 && teselasPedidas.every((t) => t.includes('|CAMCA-Plataforma/')),
    'las teselas se las pide el servidor al proveedor, identificándose', teselasPedidas.length + ' teselas');
 
-// --- La rueda del mouse es de la página. El mapa mide más de media pantalla:
-// sólo la usa después de un clic y mientras el puntero siga adentro, o con
-// Ctrl. Con la rueda de verdad, que es lo que ninguna otra prueba hacía.
+// --- La rueda del mouse es de la página, siempre. El mapa mide más de media
+// pantalla: si se la quedara, quien baja por el panel quedaría atrapado en él.
+// Lo acerca sólo con Ctrl. Con la rueda de verdad, que es lo que ninguna otra
+// prueba hacía.
 await page.setViewportSize({ width: 1280, height: 620 });
 await esperar(300);
 const zoomMapa = () => page.$eval('#flota-mapa', (m) => Number(m.dataset.zoom));
@@ -658,41 +659,31 @@ const zoomAntes = await zoomMapa();
 await page.mouse.move(pm.x, pm.y);
 const sinClic = await rodar(-200);
 ok(sinClic <= -100 && await zoomMapa() === zoomAntes,
-   'con el puntero sobre el mapa, sin haberlo tocado, la rueda sigue moviendo la página', sinClic + ' px · zoom ' + await zoomMapa());
+   'con el puntero sobre el mapa la rueda sigue moviendo la página', sinClic + ' px · zoom ' + await zoomMapa());
 
+// El caso que atrapaba: se arrastra el mapa, o se le hace clic, y después se
+// quiere seguir bajando sin sacar el puntero de encima.
 pm = await mapaArriba();
-await page.mouse.click(pm.x, pm.y);
-const conClic = await rodar(-200);
-ok(conClic === 0 && await zoomMapa() === zoomAntes + 1,
-   'después de un clic en el mapa, la rueda lo acerca y la página queda quieta', conClic + ' px · zoom ' + zoomAntes + ' → ' + await zoomMapa());
-
-await page.mouse.move(5, 5);
 await page.mouse.move(pm.x, pm.y);
-const alVolver = await rodar(-200);
-ok(alVolver <= -100 && await zoomMapa() === zoomAntes + 1,
-   'si el puntero sale del mapa y vuelve, la rueda es otra vez de la página', alVolver + ' px · zoom ' + await zoomMapa());
+await page.mouse.down();
+await page.mouse.move(pm.x - 60, pm.y - 20, { steps: 4 });
+await page.mouse.up();
+const trasArrastrar = await rodar(-200);
+ok(trasArrastrar <= -100 && await zoomMapa() === zoomAntes,
+   'también después de arrastrarlo o de hacerle clic: la rueda no queda atrapada en el mapa', trasArrastrar + ' px · zoom ' + await zoomMapa());
 
 pm = await mapaArriba();
-await page.mouse.move(5, 5);
 await page.mouse.move(pm.x, pm.y);
 await page.keyboard.down('Control');
-const conCtrl = await rodar(200);
+const conCtrl = await rodar(-200);
+const acercado = await zoomMapa();
+const conCtrlVuelta = await rodar(200);
 await page.keyboard.up('Control');
-ok(conCtrl === 0 && await zoomMapa() === zoomAntes,
-   'con Ctrl la rueda mueve el mapa sin haberle hecho clic', conCtrl + ' px · zoom ' + await zoomMapa());
-
-// En el tope del zoom la rueda sola vuelve a ser de la página: se acerca
-// hasta que el mapa no da más, y esa vuelta de rueda tiene que subir la página.
-pm = await mapaArriba();
-await page.mouse.click(pm.x, pm.y);
-let enElTope = null;
-for (let i = 0; i < 24 && enElTope === null; i++) {
-  const z0 = await zoomMapa();
-  const dy = await rodar(-200);
-  if (await zoomMapa() === z0) enElTope = dy;
-}
-ok(enElTope !== null && enElTope <= -100 && await zoomMapa() > zoomAntes,
-   'y en el tope del zoom no se queda con la rueda: la página se mueve', enElTope + ' px · zoom ' + await zoomMapa());
+ok(conCtrl === 0 && acercado === zoomAntes + 1,
+   'con Ctrl apretada la rueda acerca el mapa y la página queda quieta', conCtrl + ' px · zoom ' + zoomAntes + ' → ' + acercado);
+ok(conCtrlVuelta === 0 && await zoomMapa() === zoomAntes, 'y hacia el otro lado lo aleja', 'zoom ' + await zoomMapa());
+const ayudaMapa = await page.$eval('#flota-mapa .mc-ayuda', (p) => ({ texto: p.textContent, visible: getComputedStyle(p).display !== 'none' && p.getBoundingClientRect().height > 0 }));
+ok(ayudaMapa.visible && /Ctrl/.test(ayudaMapa.texto), 'y el mapa lo dice, que no se adivina', ayudaMapa.texto);
 await page.click('#flota-mapa button[data-mapa="todo"]');
 await page.mouse.move(5, 5);
 await page.evaluate(() => window.scrollTo(0, 0));
