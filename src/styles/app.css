@@ -188,19 +188,42 @@ html, body {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  /* La app NUNCA hace scroll horizontal: con guantes, un desplazamiento
-     lateral accidental esconde media pantalla y el chofer no sabe por que. */
   max-width: 100%;
-  overflow-x: hidden;
   background: var(--app-fondo);
   color: var(--app-texto);
   font-family: var(--font-body);
   font-size: 17px;
   line-height: 1.45;
   -webkit-font-smoothing: antialiased;
-  /* El chofer no hace scroll horizontal ni zoom accidental con guantes. */
-  overscroll-behavior-y: contain;
   text-size-adjust: 100%;
+}
+
+/* QUIEN DESPLAZA LA PAGINA ES html, Y SOLO html.
+
+   La app NUNCA hace scroll horizontal (con guantes, un desplazamiento lateral
+   accidental esconde media pantalla y el chofer no sabe por que) y no rebota
+   ni se recarga al tirar hacia abajo. Las dos reglas van en el elemento raiz.
+
+   Antes estaban TAMBIEN en body, y eso dejo a la app sin poder desplazarse.
+   Con overflow-x:hidden en los dos, body pasa a ser un contenedor de
+   desplazamiento propio, aunque no tenga nada que desplazar. Y
+   overscroll-behavior:contain en un contenedor dice "lo que sobre de este
+   gesto no se le pasa a quien me contiene". Chromium empezo a aplicarlo
+   tambien a los contenedores que no tienen nada que desplazar: desde entonces
+   la rueda, AvPag y el dedo morian en body y ninguna pantalla de /app/ se
+   movia. Lo cubre tools/prueba_ui.mjs con la rueda, el teclado y el dedo de
+   verdad: desplazar por codigo (scrollTo, scrollIntoView) seguia andando, y
+   por eso ninguna prueba lo veia.
+
+   body recorta lo que sobra a lo ancho con clip, que recorta igual que hidden
+   pero NO lo convierte en contenedor. Donde clip no existe (Safari anterior
+   a 16) la regla se ignora y recorta html, que alcanza. */
+html {
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+}
+body {
+  overflow-x: clip;
 }
 
 img, svg { display: block; max-width: 100%; }
@@ -279,7 +302,7 @@ a { color: var(--app-acento); }
 /* Un hijo de grid trae min-width:auto, o sea que se ensancha hasta entrar su
    contenido. Con una tabla adentro eso gana sobre el overflow del envoltorio:
    la tarjeta crece, la tabla NO se desplaza, y el desborde termina recortado
-   por el overflow-x:hidden del body. El usuario no ve la ultima columna y no
+   por el overflow-x del body. El usuario no ve la ultima columna y no
    tiene forma de llegar a ella. */
 .app-main > *,
 .app-columnas > *,

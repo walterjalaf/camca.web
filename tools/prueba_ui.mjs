@@ -122,9 +122,9 @@ page.on('pageerror', (e) => { console.log('  ERROR DE PAGINA: ' + e.message); fa
 let dialogos = 0;
 page.on('dialog', async (d) => { dialogos++; console.log('  DIALOGO NATIVO: ' + d.message()); await d.dismiss(); });
 
-async function sembrar(j, ordenesEnCola) {
-  await page.goto(BASE + '/app/', { waitUntil: 'domcontentloaded' });
-  await page.evaluate(async ({ j, ordenesEnCola }) => {
+async function sembrar(j, ordenesEnCola, pg = page) {
+  await pg.goto(BASE + '/app/', { waitUntil: 'domcontentloaded' });
+  await pg.evaluate(async ({ j, ordenesEnCola }) => {
     const db = await import('/app/js/db.js');
     const cola = await import('/app/js/cola.js');
     // Se borra lo anterior para que cada escenario arranque limpio.
@@ -147,9 +147,9 @@ async function sembrar(j, ordenesEnCola) {
     }
   }, { j, ordenesEnCola });
 
-  await page.goto(BASE + '/app/campo/', { waitUntil: 'load' });
-  await page.waitForSelector('#resumen:not([hidden])', { timeout: 8000 });
-  await page.waitForTimeout(400);
+  await pg.goto(BASE + '/app/campo/', { waitUntil: 'load' });
+  await pg.waitForSelector('#resumen:not([hidden])', { timeout: 8000 });
+  await pg.waitForTimeout(400);
 }
 
 // ============================================================ ESCENARIO 1
@@ -608,6 +608,71 @@ ok(reab?.ronda === 0 && c1b?.conf === null,
    'la reapertura viaja en la ronda 0 y el segundo cierre en la 1, sin conformidad',
    'reabierta ' + reab?.ronda + ' · segundo cierre ' + c1b?.ronda);
 ok(dialogos === 0, 'sin dialogos nativos en la conformidad', dialogos + ' dialogos');
+await page.setViewportSize({ width: 1280, height: 1000 });
+
+// ============================================================ 9. La página se desplaza
+// Con la rueda, con el teclado y con el dedo DE VERDAD. Las demás pruebas
+// mueven la página por código (scrollIntoView, capturas de página entera), y
+// por código siempre anduvo: lo que se rompió fue lo que hace una persona.
+// html y body tenían los dos overflow-x:hidden y overscroll-behavior:contain;
+// eso convierte a body en un contenedor de desplazamiento que no le pasa el
+// gesto a la página, y ninguna pantalla de /app/ se movía (ver app.css).
+console.log('\n9. La hoja de ruta se desplaza con la rueda, el teclado y el dedo');
+const jLarga = jornada({ id: 96, total: 14, hechas: 3, motivo: 1, kmReal: null, kmFuente: null });
+await page.setViewportSize({ width: 1280, height: 620 });
+await sembrar(jLarga, []);
+const sobra = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+const alTope = (pg) => pg.evaluate(() => { document.activeElement?.blur?.(); window.scrollTo(0, 0); });
+const bajado = (pg) => pg.evaluate(() => Math.round(window.scrollY));
+await alTope(page);
+await page.mouse.move(640, 320);
+await page.mouse.wheel(0, 300);
+await page.waitForTimeout(500);
+const conRueda = await bajado(page);
+ok(sobra > 300 && conRueda >= 250, 'la rueda del mouse baja la hoja de ruta', conRueda + ' px de ' + sobra + ' que sobran');
+// Con el foco en un botón de adentro, que es como queda después de tocar algo:
+// sin foco el teclado mueve la página directo y el defecto no se veía.
+await alTope(page);
+await page.evaluate(() => document.querySelector('.app-main button')?.focus({ preventScroll: true }));
+await page.keyboard.press('PageDown');
+await page.waitForTimeout(500);
+const conTecla = await bajado(page);
+ok(conTecla >= 250, 'la tecla AvPág también', conTecla + ' px');
+await alTope(page);
+await page.keyboard.press('End');
+await page.waitForTimeout(500);
+ok(await bajado(page) >= sobra - 2, 'y Fin lleva hasta la última parada', await bajado(page) + ' de ' + sobra + ' px');
+
+// El dedo, en un teléfono: toque por toque, como llega de una pantalla táctil.
+const tactil = await navegador.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+const telefono = await tactil.newPage();
+telefono.on('pageerror', (e) => { console.log('  ERROR DE PAGINA: ' + e.message); fallas++; });
+await sembrar(jLarga, [], telefono);
+const dedo = await tactil.newCDPSession(telefono);
+const deslizar = async (x0, y0, x1, y1) => {
+  await dedo.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y: y0 }] });
+  for (let i = 1; i <= 14; i++) {
+    await dedo.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / 14, y: y0 + (y1 - y0) * i / 14 }] });
+    await telefono.waitForTimeout(16);
+  }
+  await dedo.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await telefono.waitForTimeout(700);
+};
+await alTope(telefono);
+await deslizar(195, 560, 195, 220);
+const conDedo = await bajado(telefono);
+ok(conDedo >= 200, 'en el teléfono, el dedo baja la hoja de ruta', conDedo + ' px');
+await deslizar(330, 400, 60, 400);
+const deLado = await telefono.evaluate(() => Math.round(window.scrollX));
+ok(deLado === 0 && await telefono.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1),
+   'y de costado la página no se mueve: sigue sin scroll horizontal', 'scrollX ' + deLado);
+const reglas = await telefono.evaluate(() => {
+  const h = getComputedStyle(document.documentElement), b = getComputedStyle(document.body);
+  return { html: h.overflowX + ' · ' + h.overscrollBehaviorY, body: b.overflowX + ' · ' + b.overscrollBehaviorY + ' · ' + b.overflowY };
+});
+ok(reglas.html === 'hidden · contain' && reglas.body === 'clip · auto · visible',
+   'la página la desplaza html; body recorta a lo ancho sin ser un contenedor de desplazamiento', 'html ' + reglas.html + ' | body ' + reglas.body);
+await tactil.close();
 await page.setViewportSize({ width: 1280, height: 1000 });
 
 // ---------------------------------------------------------------- capturas

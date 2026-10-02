@@ -61,6 +61,8 @@ export class MapaCalles {
     this.arrastre = null;
     this.pellizco = null;
     this.rueda = 0;
+    /** La rueda acerca el mapa: se le hizo clic y el puntero todavía no salió (ver alRodar). */
+    this.ruedaActiva = false;
 
     cont.classList.add('mc');
     cont.tabIndex = 0;
@@ -108,6 +110,7 @@ export class MapaCalles {
     cont.addEventListener('pointerup', (ev) => this.alSoltar(ev));
     cont.addEventListener('pointercancel', (ev) => this.alSoltar(ev));
     cont.addEventListener('wheel', (ev) => this.alRodar(ev), { passive: false });
+    cont.addEventListener('pointerleave', () => { this.ruedaActiva = false; this.rueda = 0; });
     cont.addEventListener('dblclick', (ev) => {
       if (ev.target.closest('.mc-controles, .mc-atribucion')) return;
       const r = cont.getBoundingClientRect();
@@ -130,6 +133,9 @@ export class MapaCalles {
   // ---------------------------------------------------------------- gestos
 
   alBajar(ev) {
+    // Un clic en cualquier parte del mapa, botones incluidos, dice «estoy
+    // trabajando con el mapa»: desde ahí la rueda lo acerca (ver alRodar).
+    if (ev.pointerType === 'mouse' && ev.button === 0 && !ev.target.closest('.mc-atribucion')) this.ruedaActiva = true;
     if (ev.target.closest('.mc-controles, .mc-atribucion')) return;
     if (ev.pointerType === 'mouse' && ev.button !== 0) return;
     this.cont.focus({ preventScroll: true });
@@ -190,11 +196,24 @@ export class MapaCalles {
   }
 
   alRodar(ev) {
-    // La rueda acerca el mapa sólo si el mapa tiene el foco (se le hizo clic).
-    // Si no, quien baja por la página con la rueda queda atrapado en el mapa
-    // apenas el puntero le pasa por encima.
-    if (document.activeElement !== this.cont) return;
-    ev.preventDefault();
+    // La rueda es, antes que nada, de la página. El mapa ocupa más de media
+    // pantalla: si se la quedara siempre, quien baja por la página quedaría
+    // atrapado apenas el puntero le pasa por encima. Acerca el mapa en dos
+    // casos, y en los demás no se toca el evento:
+    //   · después de un clic en el mapa y mientras el puntero no salga de él
+    //     (antes alcanzaba con que el mapa tuviera el foco, y el foco se
+    //     queda: se volvía a pasar por arriba y la página ya no bajaba);
+    //   · con Ctrl apretada, que no tiene otro uso sobre un mapa. Es también
+    //     como llega el gesto de pellizcar de un panel táctil.
+    // En el tope del zoom la rueda sola vuelve a ser de la página: una rueda
+    // que no hace nada es peor que una que baja.
+    if (!ev.deltaY || !(ev.ctrlKey || this.ruedaActiva)) return;
+    const dz = ev.deltaY < 0 ? 1 : -1;
+    const enTope = dz > 0 ? this.z >= this.zoomMax : this.z <= this.zoomMin;
+    if (enTope && !ev.ctrlKey) { this.rueda = 0; return; }
+    ev.preventDefault();          // con Ctrl, además, para que el navegador no agrande la página
+    if (enTope) return;
+    if (this.rueda && Math.sign(this.rueda) !== Math.sign(ev.deltaY)) this.rueda = 0;
     this.rueda += ev.deltaY;
     if (Math.abs(this.rueda) < 60) return;
     const r = this.cont.getBoundingClientRect();
@@ -352,6 +371,8 @@ export class MapaCalles {
       this.g.innerHTML = this.op.capa ? this.op.capa(ctx) : '';
     }
     this.g.setAttribute('transform', 'translate(' + (this.ref.x - ox) + ' ' + (this.ref.y - oy) + ')');
+    // El nivel de zoom, a la vista: lo leen las pruebas y sirve al depurar.
+    this.cont.dataset.zoom = String(this.z);
 
     if (!this.op.teselas) return;
     const x0 = Math.max(0, Math.floor(ox / TAM)), x1 = Math.min(n - 1, Math.floor((ox + this.w - 1) / TAM));
