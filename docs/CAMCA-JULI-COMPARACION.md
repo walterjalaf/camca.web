@@ -31,22 +31,28 @@ GPS de los camiones en vivo, la gestión ambiental (ISO 14001) y un portal para
 los clientes. Está al 92 % de su plan de trabajo (645 de 700 horas).
 
 **La app de Juli** («Informe de Turno — Los Azules») es una página web para el
-celular, hecha a medida para Los Azules. El chofer abre su turno (mañana, tarde
-o noche), registra cada baño atendido por su número con dos fotos (por fuera y
-por dentro) y cada cámara séptica con los litros que retiró, declara el
-kilometraje y el combustible, y al terminar se arma un PDF que se manda por
-WhatsApp. Los datos van a una base de datos en la nube (Supabase), separada de
-la plataforma.
+celular, hecha a medida para el trabajo en Los Azules. La usan los choferes y
+operarios de CAMCA; nadie de Los Azules la usa. El operario abre su turno
+(mañana, tarde o noche), registra cada baño atendido por su número con dos fotos
+(por fuera y por dentro) y cada cámara séptica con los litros que retiró,
+declara el kilometraje y el combustible, y al terminar se arma un PDF que se
+manda por WhatsApp. **Para qué sirve:** lo registrado es el respaldo con el que
+CAMCA certifica ante Los Azules el trabajo realizado. Los datos van a una base
+de datos en la nube (Supabase), separada de la plataforma.
 
-**En una frase:** la plataforma es el sistema completo de la empresa, pero hoy
-no registra lo que pasa en Los Azules turno por turno; la app de Juli registra
-justo eso, pero aislada y sin las protecciones de la plataforma.
+**En una frase:** la plataforma es el sistema completo de la empresa y ya tiene
+un circuito de certificación (remito firmado con QR que el cliente puede
+comprobar), pero hoy no registra lo que pasa en Los Azules unidad por unidad; la
+app de Juli registra justo eso, pero aislada, sin las protecciones de la
+plataforma y con un respaldo (un PDF por WhatsApp) que el cliente no puede
+verificar.
 
 ## Comparación rápida
 
 | | Plataforma CAMCA | App de Juli |
 |---|---|---|
-| Quién la usa | Choferes, oficina, dirección y clientes | El chofer de Los Azules |
+| Quién la usa | Choferes, oficina, dirección y clientes | Choferes y operarios de CAMCA en Los Azules (el cliente no la usa) |
+| Para qué sirve lo registrado | Verificar, emitir el remito, certificar y facturar | Respaldo para certificar ante Los Azules el trabajo hecho |
 | Cómo se entra | Teléfono habilitado por la oficina + PIN personal | Sin usuario: cualquiera con el link; el nombre se escribe a mano |
 | Sin señal | Funciona aunque el teléfono cierre y reabra la app | Funciona mientras la página siga abierta; si el teléfono la cierra, no vuelve a abrir hasta tener señal (lo cargado no se pierde) |
 | Planificación | Rutas semanales, campañas de varios días, cuadrillas y camiones | No hay: el chofer carga lo que va haciendo |
@@ -56,6 +62,7 @@ justo eso, pero aislada y sin las protecciones de la plataforma.
 | Kilómetros | Desde el GPS de los camiones; hoy quedan como «estimados» | El chofer carga el odómetro al empezar y al terminar el día (pero no se guarda en la base) |
 | Combustible | No existe | Litros cargados en el turno |
 | Informe del día | Texto por WhatsApp | PDF con fotos por WhatsApp |
+| Respaldo para certificar con el cliente | Remito firmado digitalmente, con QR que el cliente comprueba en línea; conformidad firmada en el sitio; portal | El PDF del turno: el cliente no puede comprobar que no se haya modificado |
 | Remitos con firma del cliente y QR | Sí | No |
 | Facturación | Sí | No |
 | GPS de la flota en vivo | Sí | No |
@@ -77,6 +84,10 @@ Seis cosas que la plataforma no tiene y que el trabajo en Los Azules necesita:
 5. **Cargas de combustible.**
 6. **Un PDF del turno con las fotos**, listo para mandar por WhatsApp.
 
+Juntas, esas seis cosas son **el respaldo que Los Azules necesita para aprobar
+el trabajo**: qué unidad se atendió, cuándo, dónde y con qué foto, y cuántos
+litros se retiraron.
+
 Además tiene una idea de diseño que vale copiar: guarda todo en el teléfono a
 cada toque, incluso las fotos del punto que se está cargando.
 
@@ -92,9 +103,12 @@ cada toque, incluso las fotos del punto que se está cargando.
 
 ## Riesgos de seguir con dos sistemas
 
+- **Una certificación más débil.** El PDF por WhatsApp no tiene firma digital
+  ni código de verificación: ante un reclamo de Los Azules, CAMCA no puede
+  probar que el informe no se modificó. El remito de la plataforma sí.
 - **Datos partidos.** Lo de Los Azules queda en Supabase y el resto en la
-  plataforma: no se cruza con remitos, facturación, flota ni el registro
-  ambiental.
+  plataforma: lo que se certifica no se cruza con los remitos, la facturación, la
+  flota ni el registro ambiental.
 - **Seguridad.** La app de Juli no pide usuario: cualquiera con el link puede
   cargar turnos con cualquier nombre. Qué tan expuesta está la base depende de
   permisos de Supabase que no pudimos revisar. Las fotos son públicas para quien
@@ -105,11 +119,13 @@ cada toque, incluso las fotos del punto que se está cargando.
 
 ## Recomendación
 
-Sumar las seis funciones de la app de Juli a la app del chofer de la plataforma y
-dar de baja la app de Juli después de dos semanas de prueba en paralelo. Se
-estima en **unas 166 horas** (154 sin pasar los turnos que ya están cargados en
-Supabase), en 16 pasos. Es trabajo nuevo, fuera de las 700 horas del plan
-actual: hay que aprobarlo como una ampliación.
+Sumar las seis funciones de la app de Juli a la app del chofer de la plataforma,
+de modo que **la certificación con Los Azules salga de la plataforma**: cada día
+de trabajo con su remito, que lleve el detalle por unidad (número, fotos, litros)
+y el QR que el cliente comprueba. La app de Juli se da de baja después de dos
+semanas de prueba en paralelo. Se estima en **unas 172 horas** (160 sin pasar los
+turnos que ya están cargados en Supabase), en 16 pasos. Es trabajo nuevo, fuera
+de las 700 horas del plan actual: hay que aprobarlo como una ampliación.
 
 Antes de sumar funciones hay que resolver en la plataforma algunas cosas que hoy
 impiden registrar Los Azules (por ejemplo, los días de campaña no generan hoja
@@ -124,6 +140,7 @@ si CAMCA no dice otra cosa, se usa esa (detalle en la sección F):
 
 | Pregunta | Respuesta por defecto |
 |---|---|
+| ¿Cómo se certifica hoy con Los Azules: por turno, por día o por mes, y quién firma del lado del cliente? | Por día: el remito de cada día de trabajo, con el detalle por unidad, firmado en el sitio por el responsable del cliente. Hace falta un ejemplo del documento que hoy acepta Los Azules |
 | ¿Los turnos se usan solo en campañas como Los Azules? | Sí |
 | Si el chofer carga un número de baño que no está en el inventario, ¿se acepta? | Sí, y la oficina lo corrige después |
 | ¿Cuántas fotos por baño? | Dos obligatorias (por fuera y por dentro) |
@@ -246,6 +263,10 @@ si CAMCA no dice otra cosa, se usa esa (detalle en la sección F):
 
 ### B.2 Cómo la usa el chofer
 
+La usan choferes y operarios de CAMCA; Los Azules no entra a la app. Lo que
+queda registrado (sobre todo el PDF del turno) es el respaldo con el que CAMCA
+certifica el trabajo ante el cliente.
+
 1. **Inicia el turno:** chofer (texto libre), patente (texto libre), fecha,
    turno (Mañana / Tarde / Noche) y km del odómetro al iniciar la jornada (solo
    en el primer turno de esa fecha).
@@ -316,6 +337,7 @@ pero la fila guardada no tenía ningún km (defecto 1).
 | Combustible | No existe | Litros por turno | Registro de cargas |
 | Cierre | Botón de cierre, pero el servidor ignora el evento | Finalizar turno | Procesar el cierre en el servidor |
 | Informe | Texto por WhatsApp | PDF con fotos por WhatsApp | PDF del servidor con imágenes y una forma de compartirlo |
+| Certificación con el cliente | R28 congelado → remito con firma Ed25519, cadena de hashes y QR (`/verificar/{codigo}`); conformidad firmada en el sitio; flujo verificado → certificado → facturable | El PDF del turno, sin firma ni verificación | Que el R28 y el remito de la jornada de campaña lleven el detalle por unidad (número, fotos, litros); hoy el R28 solo cuenta fotos |
 | Guardado local | Cola y adjuntos en IndexedDB; el diálogo abierto no se guarda | Todo, incluido el punto a medio cargar | Guardar el borrador del diálogo de cierre |
 | Sin señal | Garantizado (service worker) | Solo con la página abierta | Nada: la plataforma es mejor |
 | Base de datos | MariaDB propia | Supabase | Pasar los datos ya cargados (opcional) |
@@ -348,9 +370,15 @@ Estas brechas son previas a cualquier función nueva:
 
 ### E.1 Modelo: el turno es hijo de la jornada
 
+**El objetivo** es que lo que hoy hace el PDF de Juli —respaldar ante Los Azules
+el trabajo hecho— lo haga la cadena de certificación que la plataforma ya tiene:
+R28 congelado → remito firmado con QR → certificado → facturable. El PDF del
+turno se mantiene como comunicación diaria, pero lo que se certifica es el
+remito.
+
 No conviene convertir la jornada en turno. La jornada sigue siendo «la campaña
 ese día, con esa asignación», y de ella siguen colgando los desvíos, el registro
-ambiental, los R23/R28 y la facturación. El turno es un tramo de esa jornada con
+ambiental, los R23/R28, la certificación y la facturación. El turno es un tramo de esa jornada con
 su propio chofer: la cuadrilla de la asignación puede rotar. Las rutas semanales
 comunes no usan turnos.
 
@@ -371,13 +399,13 @@ cada paso se cierra con una prueba ejecutable que incluye un caso negativo.
 | FJ.8 | Odómetro declarado | Migración 0035: tabla `odometro_lectura` (vehículo, fecha, inicio o fin del día, km, foto optativa). `km_fuente` suma `declarado`. Se pide por vehículo y fecha; solo dígitos; fin ≥ inicio; inicio ≥ último fin; tope diario configurable. Escribe `jornada.km_odo`; desvío si no coincide con Wialon | 12 | 45820 → 46010: `km_odo` = 190 con fuente `declarado`. Fin menor que inicio → bloqueado en el teléfono y marcado en el servidor. Diferencia con el GPS mayor que la tolerancia → desvío |
 | FJ.9 | Combustible | Migración 0036: tabla `carga_combustible` (vehículo, jornada/turno, litros, km optativo, lugar, ticket como foto). Evento `combustible_cargado` | 10 | Dos cargas → suma correcta. 0 L o más del tope → rechazo. uuid repetido → 1 fila |
 | FJ.10 | Imágenes en los PDF | `Pdf.php` inserta JPEG (DCTDecode). El WebP se pasa a JPEG con GD si está, con caché por sha256; si no hay GD, un recuadro «foto no disponible» | 8 | PDF con 2 fotos → 2 imágenes y abre bien. Archivo dañado → recuadro, y el PDF sale igual |
-| FJ.11 | Informe del turno | PDF del servidor (encabezado, km, combustible, cantidades, litros y detalle con las 2 fotos lado a lado; las fotos que todavía no subieron figuran como «pendiente»). En el teléfono, dos toques: «Preparar» lo descarga y «Compartir» lo pasa a WhatsApp con un toque reciente, que evita el defecto 4 de Juli. Si no hay Web Share, link `wa.me` con un enlace firmado que vence | 14 | Turno con 3 baños y 1 cámara → 6 fotos y totales correctos. Otro chofer → 403. Enlace vencido → 410 |
+| FJ.11 | Respaldo de certificación e informe del turno | **Certificación:** nueva versión del R28 (los formularios ya son versionados, F1.2) con el detalle por unidad (número, hora, posición, litros y referencia a las 2 fotos), y el remito de la jornada de campaña que lo muestra con las fotos (usa FJ.10). Así lo que se certifica ante Los Azules sale firmado y con QR. **Informe del turno:** PDF del servidor (encabezado, km, combustible, cantidades, litros y detalle con las 2 fotos lado a lado; las fotos que todavía no subieron figuran como «pendiente»). En el teléfono, dos toques: «Preparar» lo descarga y «Compartir» lo pasa a WhatsApp con un toque reciente, que evita el defecto 4 de Juli. Si no hay Web Share, link `wa.me` con un enlace firmado que vence | 20 | R28 v2 de una jornada con 3 baños y 1 cámara → 3 unidades con sus fotos y 1 cámara con litros; los R28 v1 ya emitidos no cambian. Remito → 6 fotos, QR que verifica. Turno → totales correctos. Otro chofer → 403. Enlace vencido → 410 |
 | FJ.12 | Panel de oficina | Turnos por campaña y día; galería por unidad (filtro por `B-xxx`); conciliación de los números fuera del inventario; combustible con L/100 km por vehículo y mes; km declarado frente a GPS; historial de servicios por equipo | 16 | Conciliar un número fuera del inventario lo vincula al equipo. El rol chofer no entra (403) |
 | FJ.13 | Portal del cliente | Unidades atendidas por día, fotos e informe PDF, solo para el cliente de la campaña, con rate limit (R4) | 6 | Otro cliente → 404 |
 | FJ.14 | Importación desde Supabase (optativa) | `cli/importar_juli.php` (con guarda de SAPI, R7): lee `informes_turnos`, baja las fotos, asocia chofer y patente con una planilla y el número con el inventario. Idempotente. Los km no se pueden importar | 12 | Correrlo dos veces da los mismos conteos. Una fila sin puntos se informa; no se saltea en silencio |
 | FJ.15 | Documentación y aceptación | Manuales de chofer, coordinación y cliente; SUPUESTOS y PENDIENTES; tabla y §7 del plan; pruebas sumadas a `tools/aceptacion_integral.mjs` | 8 | Guard y aceptación integral en verde |
 | FJ.16 | Transición | Piloto en paralelo, criterio de corte y baja de la app de Juli (sección G) | 6 | Después del corte, un insert con la clave pública de Supabase → rechazado |
-| | **Total** | | **166** | 154 h sin FJ.14 |
+| | **Total** | | **172** | 160 h sin FJ.14 |
 
 **Orden:** FJ.1 a FJ.4 primero, porque bloquean todo lo demás. Después FJ.5 y
 FJ.6; FJ.7 a FJ.9 pueden ir en paralelo; luego FJ.10 y FJ.11; después FJ.12 y
@@ -403,6 +431,7 @@ allí recién cuando se apruebe la integración.
 | S25 | Vencimiento del enlace del informe por WhatsApp | 7 días | Clave de configuración |
 | S26 | Formato de las fotos | Se mantiene WebP; si Hostinger no tiene GD con WebP, JPEG calidad 0,62 solo para fotos de unidades | Cambiar la constante en `camara.js` |
 | S27 | Turnos ya cargados en la app de Juli | Se importan, sin km | No correr FJ.14 |
+| S28 | Cómo se certifica con Los Azules (por turno, día o mes) y quién firma del lado del cliente | Por día: el remito de la jornada de campaña con el detalle por unidad, firmado en el sitio por el responsable del cliente. El PDF del turno queda como comunicación diaria | Si se certifica por mes: un resumen del período que agrupe los remitos ya certificados (paso adicional, a estimar) |
 
 **Pendientes humanos** (se numeran desde H22, porque H21 ya existe):
 
@@ -411,6 +440,7 @@ allí recién cuando se apruebe la integración.
 | H22 | Confirmar que el PHP de Hostinger tiene GD con soporte WebP (`phpinfo`) | Walter |
 | H23 | Acceso de lectura al Supabase de Juli y una planilla chofer ↔ usuario y patente ↔ vehículo | Juli / Walter |
 | H24 | Que el cliente apruebe ver las fotos en su portal | CAMCA con el cliente |
+| H25 | Cómo certifica hoy CAMCA con Los Azules: cada cuánto, quién firma del lado del cliente y un ejemplo del documento (o PDF) que el cliente acepta | Walter |
 
 ## G. Transición
 
@@ -418,8 +448,8 @@ allí recién cuando se apruebe la integración.
 
 - Revisar las reglas de Supabase: que la clave pública solo pueda insertar
   turnos y subir fotos, sin leer ni modificar lo de otros.
-- Conservar los PDF que mandan los choferes: son el único lugar donde quedan los
-  km.
+- Conservar los PDF que mandan los choferes: son el respaldo de lo que ya se
+  certificó con Los Azules y el único lugar donde quedan los km.
 - Averiguar con Juli cuántos turnos hay cargados y desde cuándo.
 
 **Piloto (FJ.16):** dos semanas con una cuadrilla en la plataforma y otra en la
