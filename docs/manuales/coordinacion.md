@@ -6,6 +6,9 @@ papeles y mantiene la operación. Se entra en **camcasoluciones.com.ar/app/**
 arriba a la derecha). La contraseña inicial la da administración: cambiala
 por una propia en **Usuarios → Mi contraseña**.
 
+La sesión dura un día. Cuando vence, el panel vuelve solo a la entrada con el
+aviso «Tu sesión venció»: se vuelve a poner el email y la contraseña.
+
 La pantalla nunca muestra un día como cerrado si le falta algo: lo que falta
 lo dice con palabras.
 

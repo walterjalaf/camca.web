@@ -357,6 +357,7 @@ después del informe final y con qué se verificó cada cosa.
 | Arnés: las pruebas de navegador corren con el Playwright global y con Node 24; `prueba_conciliacion` ya no depende del día en que se corre | `f549fbe`, `103f4d4` | `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.486 comprobaciones |
 | **Preprod: el camino correcto en hPanel y un despliegue ensayado de punta a punta.** La guía mandaba a crear el subdominio por «Dominios → Subdominios», que lo deja dentro del sitio real; va como sitio web aparte. `desplegar_preprod.mjs` ahora le pregunta al servidor antes de subir nada, termina limpio en Windows y no da una falla falsa por el 403 de `api/cli` | `96ca77d`, `2f52c89`, `5041a17` | Despliegue completo contra un servidor de mentira (`ssh` y `scp` reemplazados, la estructura de carpetas que deja hPanel): el prevuelo en sus cuatro casos, build, subida, instalación con el instalador real, configuración, sembrado con firma, las 15 pestañas y el portal sin errores de navegador, llegada del token y un segundo despliegue. `verificar()` contra producción, sólo con GET |
 | **La app vuelve a desplazarse con la rueda, el teclado y el dedo.** `html` y `body` compartían dos reglas que dejaban a `body` como un contenedor que no le pasa el gesto a la página; quedan sólo en `html`. En el mapa de Flota la rueda es siempre de la página: el mapa se acerca con Ctrl + rueda, y lo dice (la primera regla, «después de un clic», atrapaba a quien tocaba un camión y quería bajar a leer su recorrido) | `8c070b6`, `05ed581` | `prueba_ui` (+6) mueve la hoja de ruta con la rueda, con AvPág y Fin y con el dedo en un contexto táctil; `prueba_oficina` (+6), el panel y el mapa. Con la hoja de estilos anterior: 4 fallas. `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.498 comprobaciones. Con la rueda de verdad contra los sitios: producción no baja; el preprod y el ensayo local, con el build nuevo, bajan en las 15 pestañas |
+| **Con la sesión vencida, el panel vuelve a la entrada.** La sesión de oficina dura un día; al vencer, el panel decía «Volvé a entrar» pero `/app/` veía la sesión guardada y devolvía al panel, y sólo se salía borrando los datos del sitio. Ahora borra la sesión local y abre el formulario de oficina con el aviso; el portal de clientes, igual | `5de28ca` | Prueba en Chromium contra el ensayo local, con la sesión vencida en la base: al cambiar de pestaña, al recargar, al abrir Flota y en el portal; vuelve al formulario con el aviso, sin sesión guardada, y se vuelve a entrar sin errores (36 comprobaciones). `prueba_ui`: 88, todo verde |
 
 **Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
 verificados en el código y sin tocar):
@@ -369,10 +370,11 @@ verificados en el código y sin tocar):
 - Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los
   indicadores quedan en «estimados». El recorrido de la pestaña Flota los
   calcula al vuelo, pero no los guarda.
-- **Producción sigue con dos defectos que ya están corregidos acá** y que se
+- **Producción sigue con tres defectos que ya están corregidos acá** y que se
   van con la próxima publicación: las pantallas de la app no se desplazan con
-  la rueda ni con el dedo en un navegador Chromium actual, y una versión nueva
-  no le llega a quien ya tenía la app abierta. Publicar necesita el OK del
+  la rueda ni con el dedo en un navegador Chromium actual, una versión nueva
+  no le llega a quien ya tenía la app abierta, y al día de entrar el panel de
+  oficina queda atrapado en «sesión vencida». Publicar necesita el OK del
   usuario.
 - El preprod está desplegado, instalado y sembrado desde el 01/10/2026
   (`https://preprod.camcasoluciones.com.ar`, build `71d96c3`, con `sodium` y
