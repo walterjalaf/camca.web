@@ -159,7 +159,8 @@ async function elegir(unidad, fecha, op = {}) {
     }
     ctx.marcarConexion(true, 'conectado');
   } catch (e) {
-    falla = e?.esAuth ? 'Tu sesión venció. Volvé a entrar.' : (e?.message || 'No se pudo cargar el recorrido.');
+    if (e?.esAuth) { ctx.error('flota', e); return; }   // de vuelta a la entrada
+    falla = e?.message || 'No se pudo cargar el recorrido.';
   }
   pintar();
   programar();

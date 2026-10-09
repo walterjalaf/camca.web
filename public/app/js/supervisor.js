@@ -46,13 +46,24 @@ function marcarConexion(ok, texto) {
   }));
 }
 
+// La sesión de oficina dura un día. Al vencer, avisarlo no alcanzaba: /app/
+// ve la sesión guardada y devuelve al panel, y quedaba un aviso de "volvé a
+// entrar" sin camino para hacerlo salvo borrar los datos del sitio. Se borra
+// la sesión local y se vuelve a la entrada, que abre el formulario de oficina.
+let saliendo = false;
+async function afuera() {
+  if (saliendo) return;
+  saliendo = true;
+  await sesion.cerrar();
+  location.replace('/app/?vencida');
+}
+
 function error(contenedor, e) {
-  marcarConexion(false, e?.esAuth ? 'sesión vencida' : 'sin conexión');
-  const msg = e?.esAuth
-    ? 'Tu sesión venció. Volvé a entrar.'
-    : e?.estado === 0
-      ? 'Sin conexión con el servidor.'
-      : (e?.message || 'No se pudo cargar.');
+  if (e?.esAuth) { afuera(); return; }
+  marcarConexion(false, 'sin conexión');
+  const msg = e?.estado === 0
+    ? 'Sin conexión con el servidor.'
+    : (e?.message || 'No se pudo cargar.');
   $(contenedor).innerHTML = '<div class="app-tarjeta"><p class="app-titulo">No se pudo cargar</p>' +
     '<p class="app-nota">' + esc(msg) + '</p></div>';
 }

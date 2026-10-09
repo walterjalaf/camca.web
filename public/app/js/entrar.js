@@ -285,6 +285,16 @@ $('btn-modo')?.addEventListener('click', () => {
 
     $('cambiar-modo').hidden = false;
 
+    // Viene del panel o del portal con la sesión vencida: directo al
+    // formulario de oficina diciendo por qué, no a la pantalla del chofer.
+    if (new URLSearchParams(location.search).has('vencida') && !(await sesion.hayDispositivo())) {
+      history.replaceState(null, '', '/app/');
+      alternarModo(true);
+      error('error-oficina', 'Tu sesión venció. Volvé a entrar.');
+      $('email')?.focus();
+      return;
+    }
+
     if (await sesion.hayDispositivo()) {
       const u = await sesion.usuario();
       if (u?.nombre) $('saludo').textContent = 'Hola, ' + u.nombre.split(' ')[0];

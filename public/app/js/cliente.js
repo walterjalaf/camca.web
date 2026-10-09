@@ -43,7 +43,7 @@ function pintar(d) {
 // sin un error que el cliente no puede resolver.
 async function afuera() {
   await sesion.cerrar();
-  location.replace('/app/');
+  location.replace('/app/?vencida');
 }
 
 async function abrir(b) {
