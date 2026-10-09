@@ -37,6 +37,27 @@ import AppLayout from '@layouts/AppLayout.astro';
         <p class="app-nota" id="resumen-banios" style="margin-top:8px">—</p>
       </section>
 
+      <!-- Turno (FJ.5). Sólo en las jornadas que usan turnos: las de campaña,
+           como Los Azules. Se abre y se cierra sin señal. -->
+      <section class="app-tarjeta" id="turno" hidden>
+        <p class="app-titulo">Turno</p>
+        <div class="aviso aviso--decision" id="turno-aviso" role="alert" hidden style="margin-bottom:10px"></div>
+        <div id="turno-abierto" hidden>
+          <p class="turno-actual"><b id="turno-nombre">—</b> <span class="app-nota" id="turno-desde">—</span></p>
+          <button class="app-btn app-btn--ancho" id="btn-cerrar-turno" type="button">Cerrar el turno</button>
+        </div>
+        <div id="turno-elegir">
+          <p class="app-nota" id="turno-ayuda" style="margin-bottom:10px">—</p>
+          <div class="conf-opciones" role="group" aria-label="Qué turno">
+            <button type="button" class="motivo-chip" data-turno="manana" aria-pressed="false">Mañana</button>
+            <button type="button" class="motivo-chip" data-turno="tarde" aria-pressed="false">Tarde</button>
+            <button type="button" class="motivo-chip" data-turno="noche" aria-pressed="false">Noche</button>
+          </div>
+          <button class="app-btn app-btn--principal app-btn--ancho" id="btn-abrir-turno" type="button">Abrir el turno</button>
+        </div>
+        <ul class="turnos-hechos" id="turnos-hechos"></ul>
+      </section>
+
       <!-- Aviso permanente de pendientes. No se puede descartar. -->
       <div class="app-pendientes" id="pendientes" hidden></div>
 
@@ -178,6 +199,35 @@ import AppLayout from '@layouts/AppLayout.astro';
   </div>
 
   <!-- ============================================================
+       Cierre del turno (FJ.5). Lo mismo que preguntaba la app de Juli al
+       terminar: si es el último turno del día. FJ.8 suma el odómetro y
+       FJ.9 el combustible.
+       ============================================================ -->
+  <div class="dialogo" id="dialogo-turno" hidden role="dialog" aria-modal="true" aria-labelledby="trn-titulo">
+    <div class="dialogo-caja" style="max-width:520px">
+      <div class="dialogo-cabeza">
+        <div>
+          <p class="app-titulo" id="trn-titulo" style="margin:0">Cerrar el turno</p>
+          <p class="app-nota" id="trn-sub">—</p>
+        </div>
+      </div>
+
+      <p class="app-titulo" id="trn-ultimo-titulo">¿Es el último turno del día?</p>
+      <div class="conf-opciones" role="group" aria-labelledby="trn-ultimo-titulo">
+        <button type="button" class="motivo-chip" data-ultimo="si" aria-pressed="false">Sí, el último</button>
+        <button type="button" class="motivo-chip" data-ultimo="no" aria-pressed="false">No, sigue otro</button>
+      </div>
+
+      <p class="app-nota" id="trn-error" role="alert" style="color:var(--app-error);margin-top:8px"></p>
+
+      <div class="dialogo-acciones">
+        <button class="app-btn" id="trn-cancelar" type="button">Cancelar</button>
+        <button class="app-btn app-btn--principal" id="trn-confirmar" type="button">Cerrar el turno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
        Diálogo de "no se hizo". El motivo es obligatorio: es el dato que
        después reclama el cliente cuando pregunta por qué no se pasó.
        Los motivos frecuentes van como botones porque escribir en una
@@ -217,6 +267,16 @@ import AppLayout from '@layouts/AppLayout.astro';
   .resumen-cifra span { font-size: 17px; color: var(--app-texto-suave); }
 
   .modos { display: flex; gap: 8px; margin-bottom: 14px; }
+
+  /* Turno (FJ.5) */
+  .turno-actual { font-size: 17px; margin: 0 0 10px; }
+  .turno-actual b { font-family: var(--font-display); }
+  .turnos-hechos { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 4px;
+                   font-size: 13.5px; color: var(--app-texto-suave); }
+  .turnos-hechos:empty { display: none; }
+  .turnos-hechos li { display: flex; align-items: center; gap: 6px; }
+  .turnos-hechos svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-ok); }
+  .motivo-chip:disabled { opacity: .45; cursor: not-allowed; }
 
   /* El mapa entra en la tarjeta y no se desborda. aspect-ratio 1 porque la
      proyección iguala los dos ejes: si el contenedor no fuera cuadrado, las

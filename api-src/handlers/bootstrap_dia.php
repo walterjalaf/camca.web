@@ -78,6 +78,8 @@ $paradas = Db::todas(
     $ids
 );
 
+$turnos = Turno::deJornadas($ids);
+
 $porJornada = [];
 foreach ($paradas as $p) {
     $porJornada[(int) $p['jornada_id']][] = [
@@ -133,6 +135,10 @@ foreach ($jornadas as $j) {
         // puntos en el momento (FJ.5, FJ.6).
         'campana'        => $j['campana_id'] !== null,
         'campana_id'     => $j['campana_id'] === null ? null : (int) $j['campana_id'],
+        // Turnos (FJ.5): si la jornada los usa y cuáles ya se abrieron, de
+        // este teléfono o de otro de la cuadrilla.
+        'usa_turnos'     => $j['campana_id'] !== null || (bool) Config::get('campo.turnos_en_rutas', false),
+        'turnos'         => $turnos[(int) $j['id']] ?? [],
         'color'          => $j['color'],
         'km_estimado'    => (float) $j['km_estimado'],
         'km_real'        => $j['km_odo'] !== null ? (float) $j['km_odo'] : ($j['km_hav'] !== null ? (float) $j['km_hav'] : null),

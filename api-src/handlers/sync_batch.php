@@ -150,6 +150,17 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
         return;
     }
 
+    // Turnos (FJ.5): son de la jornada, no de una parada.
+    if ($tipo === 'turno_iniciado' || $tipo === 'turno_cerrado') {
+        if ($jornadaId === null) throw new ErrorConflicto('El turno llegó sin jornada.', 'TURNO_INVALIDO');
+        if ($tipo === 'turno_iniciado') {
+            Turno::iniciar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc, $evento['dispositivo_id'] ?? null);
+        } else {
+            Turno::cerrar($jornadaId, $datos, $ocurridoUtc);
+        }
+        return;
+    }
+
     if ($jornadaId === null || $orden === null) return;
 
     $p = Db::una(

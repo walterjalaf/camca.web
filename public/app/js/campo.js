@@ -18,6 +18,7 @@ import { pedirMotivo, montarMotivo } from './motivo.js';
 import * as fmt from './formato.js';
 import { ico } from './iconos.js';
 import { Mapa } from './mapa.js';
+import { montarTurno, pintarTurno, turnoAbierto, fundirTurnos } from './turno.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -108,7 +109,6 @@ async function cargar() {
  */
 async function fusionarConPendientes(jornadasServidor) {
   const pendientes = await cola.pendientes();
-  if (!pendientes.length) return jornadasServidor;
 
   // Claves jornada|orden que todavia no llegaron al servidor.
   const enVuelo = new Set(
@@ -116,7 +116,6 @@ async function fusionarConPendientes(jornadasServidor) {
       .filter((r) => r.jornada_id != null && r.parada_orden != null)
       .map((r) => r.jornada_id + '|' + r.parada_orden)
   );
-  if (!enVuelo.size) return jornadasServidor;
 
   const localPorId = new Map((estado.jornadas || []).map((j) => [j.id, j]));
 
@@ -125,6 +124,9 @@ async function fusionarConPendientes(jornadasServidor) {
     if (!jl) return js;
     return {
       ...js,
+      // Un turno abierto sin señal todavía no está en el servidor: si se
+      // pisara, el chofer lo vería desaparecer y abriría otro (FJ.5).
+      turnos: fundirTurnos(js.turnos ?? [], jl.turnos ?? [], pendientes),
       paradas: js.paradas.map((ps) => {
         if (!enVuelo.has(js.id + '|' + ps.orden)) return ps;
         const pl = jl.paradas.find((x) => x.orden === ps.orden);
@@ -188,6 +190,7 @@ async function pintar() {
 
   pintarDias();
   pintarResumen(j, pend);
+  pintarTurno(j);
   pintarParadas(j);
   pintarCierre(j, pend);
   if (!$('mapa').hidden) mapa.dibujar({ ...j, base: estado.base });
@@ -393,6 +396,18 @@ async function manejar(accion, orden) {
   const p = j?.paradas.find((x) => x.orden === orden);
   if (!p) return;
 
+  // En una jornada con turnos, lo que se carga va a un turno (FJ.5): sin uno
+  // abierto no se cierra la parada. Marcar que no se hizo sí se puede.
+  const turno = turnoAbierto(j);
+  if (accion === 'hecha' && j.usa_turnos && !turno) {
+    const aviso = $('turno-aviso');
+    aviso.hidden = false;
+    aviso.innerHTML = ico('alerta') + '<span><b>Primero abrí el turno.</b>Todo lo que cargues queda en el turno abierto.</span>';
+    $('turno').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('btn-abrir-turno')?.focus();
+    return;
+  }
+
   if (accion === 'hecha') {
     // El diálogo encola las fotos y la firma por su cuenta: para cuando
     // vuelve, la evidencia ya está guardada en el teléfono.
@@ -417,6 +432,7 @@ async function manejar(accion, orden) {
       fotos: r.fotos,
       adjuntos: r.adjuntos.map((a) => a.uuid),
       conformidad: r.conformidad,
+      turno_uuid: turno?.uuid ?? null,
     }, { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda: p.ronda ?? 0 });
   }
 
@@ -457,6 +473,19 @@ async function alTildarAutomatico(parada, info) {
   const j = jornadaActual();
   const p = j?.paradas.find((x) => x.orden === parada.orden);
   if (!p || p.estado !== 'planificada') return;
+
+  // En una jornada con turnos el GPS sólo anota la llegada: lo que se hizo
+  // ahí lo carga el chofer, baño por baño (FJ.5, FJ.6). Cerrarla sola con la
+  // cantidad planificada sería afirmar un trabajo que nadie registró.
+  if (j.usa_turnos) {
+    if (p.arribo_utc) return;
+    await aplicarLocal(p, { arribo_utc: new Date(info.arribo_ms).toISOString().slice(0, 19), origen: 'telefono' });
+    await cola.encolar('arribo', { desde_ms: info.arribo_ms, precision_m: info.precision_m },
+      { jornada_id: j.id, sitio_id: p.sitio_id, parada_orden: p.orden, ronda: p.ronda ?? 0 });
+    pintar();
+    sincronizarAhora().catch(() => {});
+    return;
+  }
 
   await aplicarLocal(p, {
     estado: 'ejecutada',
@@ -559,6 +588,15 @@ $('btn-cerrar')?.addEventListener('click', async () => {
   const j = jornadaActual();
   if (!j) return;
 
+  // Con un turno abierto no se cierra el día: el turno quedaría sin fin.
+  if (turnoAbierto(j)) {
+    const el = $('cierre-error');
+    el.hidden = false;
+    el.innerHTML = ico('alerta') + '<span><b>Todavía no se puede cerrar.</b>Cerrá primero el turno que está abierto.</span>';
+    $('turno').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+
   const sinResolver = j.paradas.filter((p) => p.estado === 'planificada');
   if (sinResolver.length) {
     // Nada de alert(): bloquea el hilo, no se puede leer con el dedo encima y
@@ -603,6 +641,11 @@ $('btn-cerrar')?.addEventListener('click', async () => {
   await pedirPersistencia();
   montarDialogo();
   montarMotivo();
+  montarTurno({
+    jornada: jornadaActual,
+    guardar: guardarEstado,
+    repintar: () => { $('turno-aviso').hidden = true; pintar(); sincronizarAhora().catch(() => {}); },
+  });
   await cargar();
   gps.escuchar((pos) => geocerca.procesar(pos));
   gps.arrancar();
