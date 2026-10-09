@@ -199,13 +199,14 @@ adversarial al cerrar la fase (§1.9).
 | **Fase 3** | **225** | **225** | **32,1 %** |
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
-| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 4 | FJ.1 cerrado |
+| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 8 | FJ.1 y FJ.2 cerrados |
 
 ### Fase 5 — pasos cerrados
 
 | Paso | h | Commit | Verificación que lo respalda |
 |---|---|---|---|
-| FJ.1 | 4 | (este commit) | `node tools/prueba_ingreso.mjs`: el PIN entra con señal dos veces seguidas, sin señal, y rechaza uno equivocado; sin el arreglo, 6 fallas (la segunda entrada daba «PIN incorrecto»). `php tools/prueba_adjuntos.php`: 18 comprobaciones; JPEG → `.jpg`/`image/jpeg`, WebP, PNG, por trozos, y lo que no es imagen queda como binario con aviso, sin trabar el carril del teléfono |
+| FJ.2 | 4 | (este commit) | `php tools/prueba_cierre_jornada.php`: 25 comprobaciones. Con paradas sin resolver, el cierre se rechaza con el motivo y queda en la cola del teléfono; reintentado junto con las paradas entra, con la hora del teléfono. Tres reenvíos y un segundo toque: un solo eslabón. Con una foto a medio subir queda «cerrada», y la última foto la confirma sola. Otro chofer: rechazado por el lote y 404 por HTTP. El cierre por HTTP pasa por la misma función (`Jornada::cerrar`) |
+| FJ.1 | 4 | `d6dae17` | `node tools/prueba_ingreso.mjs`: el PIN entra con señal dos veces seguidas, sin señal, y rechaza uno equivocado; sin el arreglo, 6 fallas (la segunda entrada daba «PIN incorrecto»). `php tools/prueba_adjuntos.php`: 18 comprobaciones; JPEG → `.jpg`/`image/jpeg`, WebP, PNG, por trozos, y lo que no es imagen queda como binario con aviso, sin trabar el carril del teléfono |
 
 ### Pasos abiertos
 
@@ -425,9 +426,8 @@ después del informe final y con qué se verificó cada cosa.
 **Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
 verificados en el código y sin tocar):
 
-- La app del chofer no cierra la jornada en el servidor: `campo.js` encola un
-  evento `jornada_cerrada` que `sync_batch.php` no procesa, y nada llama a
-  `POST /jornada/cerrar`. En uso real las jornadas quedarían «en curso».
+- ~~La app del chofer no cierra la jornada en el servidor~~ — resuelto en FJ.2:
+  `sync_batch.php` aplica `jornada_cerrada` y la última foto confirma el día.
 - `cli/conciliar.php` no está en ninguna lista de crons (ni la del instalador
   ni la de `PRODUCCION.md`): la doble evidencia no se calcula sola.
 - Nada escribe `jornada.km_odo` ni `km_hav`: los km del cierre del día y de los

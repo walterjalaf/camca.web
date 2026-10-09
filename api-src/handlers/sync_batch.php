@@ -74,9 +74,12 @@ foreach ($eventos as $ev) {
     // papel que el cliente ve y que después se certifica. Misma regla que
     // jornada.php: la jornada sin dueño se acepta (el cron la crea sin chofer),
     // la de otro no. Se rechaza con motivo y el teléfono lo deja en su cola.
+    // La regla vive en Jornada::puedeEscribir (FJ.3: también la cuadrilla
+    // asignada ese día). Una jornada que no existe pasa como siempre: el
+    // evento se guarda y no tiene efecto.
     if ($jornadaId !== null) {
-        $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
-        if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+        $existe = Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+        if ($existe !== null && $existe !== false && !Jornada::puedeEscribir($jornadaId, (int) $u['id'])) {
             Log::aviso('sync_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
             $rechazados[] = ['uuid' => $uuid, 'motivo' => 'la jornada es de otro chofer'];
             continue;
@@ -84,7 +87,7 @@ foreach ($eventos as $ev) {
     }
 
     try {
-        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId) {
+        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId, $u) {
             Db::q(
                 'INSERT INTO evento_sync (uuid, jornada_id, sitio_id, parada_orden, ronda, dispositivo_id, tipo, payload, ocurrido_utc, recibido_utc, delta_reloj_ms)
                  VALUES (:u, :j, :s, :o, :r, :d, :t, :p, :oc, UTC_TIMESTAMP(), :dr)',
@@ -102,7 +105,7 @@ foreach ($eventos as $ev) {
                 ]
             );
             camca_aplicar_evento($tipo, $jornadaId, $orden, $ev['datos'] ?? [], $ocurridoUtc, [
-                'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId,
+                'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId, 'usuario_id' => (int) $u['id'],
             ]);
         });
         $aceptados[] = $uuid;
@@ -114,6 +117,11 @@ foreach ($eventos as $ev) {
             Log::error('sync_evento', ['uuid' => $uuid, 'sqlstate' => $e->getCode()]);
             $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al guardar'];
         }
+    } catch (ErrorConflicto $e) {
+        // Un conflicto de negocio se dice con su motivo y el teléfono lo deja
+        // en la cola: puede resolverse solo cuando llegue lo que falta (un
+        // cierre del día antes que el evento de una parada, por ejemplo).
+        $rechazados[] = ['uuid' => $uuid, 'motivo' => $e->getMessage(), 'codigo' => $e->codigo];
     } catch (Throwable $e) {
         Log::error('sync_evento', ['uuid' => $uuid, 'detalle' => $e->getMessage()]);
         $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al aplicar'];
@@ -131,6 +139,15 @@ foreach ($eventos as $ev) {
  */
 function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array $datos, string $ocurridoUtc, array $evento = []): void
 {
+    // El cierre del día es de la jornada, no de una parada (FJ.2). Antes se
+    // guardaba y no se aplicaba: las jornadas quedaban «en curso».
+    if ($tipo === 'jornada_cerrada') {
+        if ($jornadaId !== null && isset($evento['usuario_id'])) {
+            Jornada::cerrar($jornadaId, (int) $evento['usuario_id'], 'telefono', $ocurridoUtc);
+        }
+        return;
+    }
+
     if ($jornadaId === null || $orden === null) return;
 
     $p = Db::una(

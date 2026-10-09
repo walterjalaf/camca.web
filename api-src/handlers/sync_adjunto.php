@@ -48,8 +48,8 @@ $u = Policy::usuario();
 // jornada de otro chofer. Sin esto, un chofer podía poner su firma en la
 // parada ajena. 404 y no 403, como jornada.php: no se confirma que exista.
 if ($jornadaId !== null) {
-    $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
-    if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+    $existe = Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+    if ($existe !== null && $existe !== false && !Jornada::puedeEscribir($jornadaId, (int) $u['id'])) {
         Log::aviso('adjunto_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
         throw new ErrorNoEncontrado('No existe esa jornada.');
     }
@@ -194,6 +194,9 @@ if ($completa) {
     Hash::auditar('evidencia', (int) Db::col('SELECT id FROM evidencia WHERE uuid = :u', [':u' => $uuid]), 'recibida', [
         'uuid' => $uuid, 'tipo' => $tipo, 'bytes' => $offsetServidor, 'sha256' => $hashReal,
     ]);
+
+    // La última foto de un día cerrado sin señal lo confirma (FJ.2).
+    if ($jornadaId !== null) Jornada::confirmarSiCompleta($jornadaId);
 }
 
 Http::ok([

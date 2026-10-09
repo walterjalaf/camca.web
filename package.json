@@ -53,7 +53,8 @@
     "informe:anr": "node tools/informe_anr.mjs",
     "doc:tecnica": "node tools/doc_tecnica.mjs",
     "prueba:ingreso": "node tools/prueba_ingreso.mjs",
-    "prueba:adjuntos": "php tools/prueba_adjuntos.php"
+    "prueba:adjuntos": "php tools/prueba_adjuntos.php",
+    "prueba:cierre-jornada": "php tools/prueba_cierre_jornada.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

@@ -25,61 +25,31 @@ if ($metodo === 'POST') {
     $jornadaId = $v->entero('jornada_id', 1, 4294967295);
     $v->fin();
 
-    $j = Db::una('SELECT id, estado, fecha, chofer_id FROM jornada WHERE id = :id', [':id' => $jornadaId]);
-    if ($j === null) throw new ErrorNoEncontrado('No existe esa jornada.');
-
     // PERTENENCIA. Sin esto, cualquier chofer con una sesion valida podia
-    // enumerar ids y cerrar la jornada de otro; y como abajo se hace
+    // enumerar ids y cerrar la jornada de otro; y como el cierre hace
     // COALESCE(chofer_id, :c), ademas se la ADJUDICABA, y la cadena de
     // auditoria quedaba firmando que la habia cerrado el.
     //
     // La jornada la materializa el cron SIN chofer, y el chofer la toma al
     // trabajarla: por eso se acepta tambien la que no tiene dueño. Lo que no
-    // se acepta es tocar la de otro.
+    // se acepta es tocar la de otro. La regla vive en Jornada::puedeEscribir
+    // (FJ.3: también la cuadrilla asignada ese día) y es la misma para el
+    // evento del teléfono.
     //
     // Va 404 y no 403 a proposito: un 403 confirma que esa jornada existe, y
     // eso ya es informacion. Es la misma regla que aplica evidencia.php.
-    $duenio = $j['chofer_id'] === null ? null : (int) $j['chofer_id'];
-    if ($duenio !== null && $duenio !== Policy::id()) {
+    if (!Jornada::puedeEscribir($jornadaId, Policy::id())) {
         Log::aviso('jornada_ajena', ['jornada' => $jornadaId, 'quien' => Policy::id()]);
         throw new ErrorNoEncontrado('No existe esa jornada.');
     }
 
-    // No se puede cerrar con paradas sin resolver: cada una tiene que estar
-    // hecha o tener un motivo. Es el dato que despues reclama el cliente.
-    // Va DESPUES de la comprobacion de pertenencia: al reves, el mensaje
+    // Cada parada hecha o con motivo (si no, 409 PARADAS_SIN_RESOLVER). Va
+    // DESPUES de la comprobacion de pertenencia: al reves, el mensaje
     // "quedan N paradas sin resolver" contaba el estado de jornadas ajenas.
-    $sinResolver = (int) Db::col(
-        "SELECT COUNT(*) FROM parada_ejecucion WHERE jornada_id = :j AND estado = 'planificada'",
-        [':j' => $jornadaId]
-    );
-    if ($sinResolver > 0) {
-        throw new ErrorConflicto(
-            "Quedan $sinResolver paradas sin resolver. Cada una tiene que estar hecha o tener un motivo.",
-            'PARADAS_SIN_RESOLVER'
-        );
-    }
-
-    // Se cierra como 'cerrada', NO como 'cerrada_confirmada': todavia pueden
-    // faltar adjuntos por subir. La confirmacion la da el servidor cuando ya
-    // no queda ninguna evidencia incompleta.
-    $incompletas = (int) Db::col(
-        'SELECT COUNT(*) FROM evidencia WHERE jornada_id = :j AND completa = 0',
-        [':j' => $jornadaId]
-    );
-    $estado = $incompletas === 0 ? 'cerrada_confirmada' : 'cerrada';
-
-    Db::q(
-        'UPDATE jornada SET estado = :e, cerrada_utc = COALESCE(cerrada_utc, UTC_TIMESTAMP()),
-                            chofer_id = COALESCE(chofer_id, :c)
-          WHERE id = :id',
-        [':e' => $estado, ':c' => Policy::id(), ':id' => $jornadaId]
-    );
-
-    Hash::auditar('jornada', $jornadaId, 'cerrada', [
-        'chofer' => Policy::id(),
-        'evidencias_pendientes' => $incompletas,
-    ]);
+    // Queda 'cerrada' si faltan fotos por subir; la ultima la confirma.
+    $r = Db::tx(static fn() => Jornada::cerrar($jornadaId, Policy::id(), 'http'));
+    $estado = $r['estado'];
+    $incompletas = $r['evidencias_pendientes'];
 
     Http::ok([
         'estado' => $estado,
