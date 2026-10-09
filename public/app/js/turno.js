@@ -23,7 +23,8 @@ export const NOMBRES = { manana: 'Mañana', tarde: 'Tarde', noche: 'Noche' };
 let ctx = null;
 let eleccion = null;          // el turno elegido en la tarjeta, antes de abrirlo
 let ultimoDelDia = null;      // la respuesta del diálogo de cierre
-let fotoTablero = { inicio: null, fin: null };   // foto optativa del odómetro (S23)
+let fotoTablero = { inicio: null, fin: null, ticket: null };   // fotos optativas: tablero (S23) y ticket (FJ.9)
+let cargoCombustible = null;  // la respuesta del diálogo de cierre (FJ.9)
 let fotoPara = null;
 
 /**
@@ -38,6 +39,14 @@ export function leerKm(texto) {
 }
 
 const miles = (n) => fmt.entero(n) + ' km';
+const lts = (n) => Number(n).toLocaleString('es-AR', { maximumFractionDigits: 2 }) + ' L';
+
+/** «85», «85,5» y «85.5» son litros; «8,555» o «abc», no (FJ.9). */
+export function leerLitros(texto) {
+  const t = String(texto ?? '').trim();
+  if (!/^\d{1,4}([.,]\d{1,2})?$/.test(t)) return null;
+  return Number(t.replace(',', '.'));
+}
 const diaMes = (f) => f.slice(8, 10) + '/' + f.slice(5, 7);
 
 /** ¿Hay que pedir el odómetro de salida al abrir este turno? */
@@ -75,12 +84,24 @@ export function montarTurno(c) {
   $('btn-abrir-turno')?.addEventListener('click', abrir);
   $('btn-cerrar-turno')?.addEventListener('click', () => pedirCierre());
   $('turno-km-inicio')?.addEventListener('input', () => { $('turno-error').textContent = ''; });
-  $('trn-km-fin')?.addEventListener('input', () => { $('trn-error').textContent = ''; });
+  for (const id of ['trn-km-fin', 'trn-litros', 'trn-comb-km', 'trn-comb-lugar']) {
+    $(id)?.addEventListener('input', () => { $('trn-error').textContent = ''; });
+  }
 
   // La foto del tablero es optativa (S23): un solo input de archivo para
   // las dos, con capture para que en el teléfono abra la cámara.
   $('turno-odo-foto')?.addEventListener('click', () => { fotoPara = 'inicio'; $('odo-foto').click(); });
   $('trn-odo-foto')?.addEventListener('click', () => { fotoPara = 'fin'; $('odo-foto').click(); });
+  $('trn-ticket-foto')?.addEventListener('click', () => { fotoPara = 'ticket'; $('odo-foto').click(); });
+  for (const b of document.querySelectorAll('[data-combustible]')) {
+    b.addEventListener('click', () => {
+      cargoCombustible = b.dataset.combustible === 'si';
+      for (const x of document.querySelectorAll('[data-combustible]')) x.setAttribute('aria-pressed', String(x === b));
+      $('trn-comb').hidden = !cargoCombustible;
+      $('trn-error').textContent = '';
+      if (cargoCombustible) $('trn-litros').focus();
+    });
+  }
   $('odo-foto')?.addEventListener('change', async (ev) => {
     const archivo = ev.target.files?.[0];
     ev.target.value = '';
@@ -91,10 +112,12 @@ export function montarTurno(c) {
       const j = ctx.jornada();
       const ahora = new Date();
       fotoTablero[cual] = await camara.procesar(archivo, {
-        sitio: 'Odómetro · ' + (j?.odometro?.patente ?? '') + ' · ' + (cual === 'inicio' ? 'salida' : 'llegada'),
+        sitio: (cual === 'ticket' ? 'Ticket de combustible' : 'Odómetro') + ' · ' + (j?.odometro?.patente ?? '') +
+               (cual === 'ticket' ? '' : ' · ' + (cual === 'inicio' ? 'salida' : 'llegada')),
         linea2: ahora.toLocaleDateString('es-AR') + ' ' + ahora.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) + ' · CAMCA',
       }, camara.FOTO_UNIDAD);
-      $(cual === 'inicio' ? 'turno-odo-foto' : 'trn-odo-foto').textContent = 'Foto del tablero cargada';
+      $({ inicio: 'turno-odo-foto', fin: 'trn-odo-foto', ticket: 'trn-ticket-foto' }[cual]).textContent =
+        cual === 'ticket' ? 'Foto del ticket cargada' : 'Foto del tablero cargada';
     } catch (e) {
       $(cual === 'inicio' ? 'turno-error' : 'trn-error').textContent = 'No se pudo procesar la foto: ' + e.message;
     }
@@ -160,9 +183,11 @@ export function pintarTurno(j) {
   }
 
   const o = j.odometro;
-  $('turno-odo-dato').textContent = o?.inicio
-    ? 'Salida: ' + miles(o.inicio.km) + (o.fin ? ' · Llegada: ' + miles(o.fin.km) + ' · Recorrido: ' + miles(o.fin.km - o.inicio.km) : '')
-    : '';
+  const litros = (j.combustible ?? []).reduce((a, c) => a + Number(c.litros), 0);
+  $('turno-odo-dato').textContent = [
+    o?.inicio ? 'Salida: ' + miles(o.inicio.km) + (o.fin ? ' · Llegada: ' + miles(o.fin.km) + ' · Recorrido: ' + miles(o.fin.km - o.inicio.km) : '') : '',
+    litros ? 'Combustible hoy: ' + lts(litros) : '',
+  ].filter(Boolean).join(' · ');
 
   const cerrados = (j.turnos ?? []).filter((t) => t.estado === 'cerrado');
   $('turnos-hechos').innerHTML = cerrados.map((t) =>
@@ -218,6 +243,24 @@ async function abrir() {
   ctx.repintar();
 }
 
+/** La carga de combustible: al estado local, el ticket a la cola, el evento a la cola. */
+async function registrarCarga(j, carga, turnoUuid, ahora) {
+  const foto = fotoTablero.ticket;
+  let ticketUuid = null;
+  if (foto) {
+    ticketUuid = await cola.encolarAdjunto('foto', foto.blob, { jornada_id: j.id, sha256: foto.sha256, categoria: 'ticket' });
+    fotoTablero.ticket = null;
+    $('trn-ticket-foto').textContent = 'Foto del ticket (opcional)';
+  }
+  const uuid = cola.uuid();
+  j.combustible = [...(j.combustible ?? []), { uuid, ...carga, cargado_utc: new Date(ahora).toISOString().slice(0, 19), local: true }];
+  await ctx.guardar();
+  await cola.encolar('combustible_cargado', {
+    carga_uuid: uuid, litros: carga.litros, km: carga.km, lugar: carga.lugar, ticket_uuid: ticketUuid,
+    turno_uuid: turnoUuid, cargado_ms: ahora, vehiculo_id: j.odometro?.vehiculo_id ?? null,
+  }, { jornada_id: j.id });
+}
+
 /** La lectura del odómetro: al estado local, la foto a la cola, el evento a la cola. */
 async function declararKm(j, momento, km, turnoUuid, ahora) {
   const foto = fotoTablero[momento];
@@ -245,6 +288,12 @@ export function pedirCierre() {
   $('trn-error').textContent = '';
   $('trn-odo').hidden = true;
   $('trn-km-fin').value = '';
+  cargoCombustible = null;
+  for (const x of document.querySelectorAll('[data-combustible]')) x.setAttribute('aria-pressed', 'false');
+  $('trn-comb').hidden = true;
+  // Sin camioneta no hay a qué cargarle el combustible.
+  $('trn-comb-pregunta').hidden = !j.odometro;
+  for (const id of ['trn-litros', 'trn-comb-km', 'trn-comb-lugar']) $(id).value = '';
   $('trn-sub').textContent = 'Turno ' + NOMBRES[t.turno].toLowerCase() + ', desde las ' + horaLocal(t.inicio_utc);
   $('dialogo-turno').hidden = false;
 }
@@ -253,6 +302,8 @@ async function confirmarCierre() {
   const j = ctx.jornada();
   const t = turnoAbierto(j);
   if (!t) { $('dialogo-turno').hidden = true; return; }
+  // Un aviso viejo no se queda en pantalla mientras se guarda lo corregido.
+  $('trn-error').textContent = '';
   if (ultimoDelDia === null) {
     $('trn-error').textContent = 'Decí si es el último turno del día.';
     return;
@@ -275,6 +326,34 @@ async function confirmarCierre() {
       return;
     }
   }
+  // El combustible, como lo preguntaba la app de Juli al terminar (FJ.9).
+  let carga = null;
+  if (j.odometro) {
+    if (cargoCombustible === null) {
+      $('trn-error').textContent = 'Decí si cargaste combustible en este turno.';
+      return;
+    }
+    if (cargoCombustible) {
+      const litros = leerLitros($('trn-litros').value);
+      const tope = ctx.topeCombustible?.() ?? 400;
+      if (litros === null || litros <= 0) {
+        $('trn-error').textContent = 'Escribí los litros cargados (por ejemplo 85 o 85,5).';
+        $('trn-litros').focus();
+        return;
+      }
+      if (litros > tope) {
+        $('trn-error').textContent = 'Son ' + lts(litros) + ' en una carga: más de ' + tope + ' L no entra en el tanque. Revisá el número.';
+        return;
+      }
+      const kmTexto = $('trn-comb-km').value.trim();
+      const km = kmTexto === '' ? null : leerKm(kmTexto);
+      if (kmTexto !== '' && km === null) {
+        $('trn-error').textContent = 'El odómetro de la carga son sólo números, sin decimales.';
+        return;
+      }
+      carga = { litros, km, lugar: $('trn-comb-lugar').value.trim() || null };
+    }
+  }
   const ahora = Date.now();
   t.estado = 'cerrado';
   t.fin_utc = new Date(ahora).toISOString().slice(0, 19);
@@ -282,6 +361,7 @@ async function confirmarCierre() {
   await ctx.guardar();
   await cola.encolar('turno_cerrado', { turno_uuid: t.uuid, fin_ms: ahora, ultimo_del_dia: ultimoDelDia }, { jornada_id: j.id });
   if (kmFin !== null) await declararKm(j, 'fin', kmFin, t.uuid, ahora);
+  if (carga) await registrarCarga(j, carga, t.uuid, ahora);
   $('dialogo-turno').hidden = true;
   ctx.repintar();
   ctx.alCerrar?.(j, t);

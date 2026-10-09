@@ -173,6 +173,13 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
         return;
     }
 
+    // Combustible (FJ.9): de la camioneta, al cerrar el turno.
+    if ($tipo === 'combustible_cargado') {
+        if ($jornadaId === null) throw new ErrorConflicto('La carga llegó sin jornada.', 'COMBUSTIBLE_INVALIDO');
+        Combustible::registrar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc);
+        return;
+    }
+
     // Turnos (FJ.5): son de la jornada, no de una parada.
     if ($tipo === 'turno_iniciado' || $tipo === 'turno_cerrado') {
         if ($jornadaId === null) throw new ErrorConflicto('El turno llegó sin jornada.', 'TURNO_INVALIDO');

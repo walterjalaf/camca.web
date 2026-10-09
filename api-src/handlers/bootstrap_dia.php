@@ -159,6 +159,8 @@ foreach ($jornadas as $j) {
         // Odómetro de la camioneta ese día y el último fin anterior (FJ.8):
         // el teléfono valida con esto antes de mandar.
         'odometro'       => Odometro::paraJornada($j['vehiculo_id'] === null ? null : (int) $j['vehiculo_id'], (string) $j['fecha']),
+        // Lo cargado de combustible ese día en esa camioneta (FJ.9).
+        'combustible'    => Combustible::delDia($j['vehiculo_id'] === null ? null : (int) $j['vehiculo_id'], (string) $j['fecha']),
         // Puntos que el chofer agrega en el momento (FJ.6, supuesto S30).
         'agregar_paradas' => $j['campana_id'] !== null && (bool) Config::get('campo.agregar_paradas', true),
         'cliente_id'     => $j['campana_cliente'] === null ? null : (int) $j['campana_cliente'],
@@ -196,6 +198,8 @@ Http::ok([
     'puntos'   => $hayCampana ? Servicio::puntos($clienteCampana) : [],
     // Cuántas fotos pide el teléfono por baño (supuesto S22).
     'fotos_por_banio' => Servicio::fotosPorBanio(),
+    // Más litros que esto en una carga es un error de tipeo (FJ.9).
+    'combustible_tope' => Combustible::tope(),
     // La app calcula con esto el desfase del reloj del telefono: sin eso, un
     // telefono con la hora corrida hace que las horas de arribo mientan.
     'servidor_utc' => gmdate('c'),

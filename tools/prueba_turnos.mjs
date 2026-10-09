@@ -150,6 +150,8 @@ await page.click('#trn-confirmar');
 const errTurno = await page.textContent('#trn-error');
 ok(/último turno/.test(errTurno), 'cerrar sin decir si es el último: lo pide', errTurno);
 await page.click('[data-ultimo="no"]');
+// Desde FJ.9 el cierre pregunta si se cargó combustible.
+await page.click('[data-combustible="no"]');
 await page.click('#trn-confirmar');
 await esperar(200);
 s = await estadoTurno();

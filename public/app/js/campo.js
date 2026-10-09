@@ -29,6 +29,7 @@ let estado = {
   base: null,
   puntos: [],          // sitios para agregar en una jornada de campaña (FJ.6)
   fotosPorBanio: 2,    // supuesto S22
+  combustibleTope: 400,
 };
 
 const gps = new Gps();
@@ -85,6 +86,7 @@ async function cargar() {
     estado.base = datos.base;
     estado.puntos = datos.puntos ?? [];
     estado.fotosPorBanio = datos.fotos_por_banio ?? 2;
+    estado.combustibleTope = datos.combustible_tope ?? 400;
     // El servidor puede estar ATRASADO respecto del telefono: lo que el chofer
     // acaba de marcar todavia esta en la cola y no llego. Si se pisara sin
     // mirar, el chofer veria desaparecer de la pantalla paradas que ya cerro,
@@ -133,6 +135,12 @@ async function fusionarConPendientes(jornadasServidor) {
       turnos: fundirTurnos(js.turnos ?? [], jl.turnos ?? [], pendientes),
       // El odómetro declarado sin señal tampoco está en el servidor (FJ.8).
       odometro: fundirOdometro(js, jl, pendientes),
+      // Y las cargas de combustible (FJ.9).
+      combustible: [
+        ...(js.combustible ?? []),
+        ...(jl.combustible ?? []).filter((c) => !(js.combustible ?? []).some((x) => x.uuid === c.uuid)
+          && pendientes.some((r) => r.tipo === 'combustible_cargado' && r.datos?.carga_uuid === c.uuid)),
+      ],
       paradas: [
         ...js.paradas.map((ps) => {
           if (!enVuelo.has(js.id + '|' + ps.orden)) return ps;
@@ -161,7 +169,8 @@ function fundirOdometro(js, jl, pendientes) {
 function guardarEstado() {
   return guardar('jornada', {
     fecha: 'actual',
-    datos: { hoy: estado.hoy, jornadas: estado.jornadas, base: estado.base, puntos: estado.puntos, fotosPorBanio: estado.fotosPorBanio },
+    datos: { hoy: estado.hoy, jornadas: estado.jornadas, base: estado.base, puntos: estado.puntos, fotosPorBanio: estado.fotosPorBanio,
+             combustibleTope: estado.combustibleTope },
     guardado_ms: Date.now(),
   });
 }
@@ -772,6 +781,7 @@ $('btn-cerrar')?.addEventListener('click', async () => {
   montarTurno({
     jornada: jornadaActual,
     guardar: guardarEstado,
+    topeCombustible: () => estado.combustibleTope,
     repintar: () => { $('turno-aviso').hidden = true; pintar(); sincronizarAhora().catch(() => {}); },
   });
   await cargar();

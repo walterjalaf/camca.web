@@ -252,6 +252,29 @@ import AppLayout from '@layouts/AppLayout.astro';
         <p class="app-nota" id="trn-odo-nota"></p>
         <button type="button" class="app-btn odo-foto" id="trn-odo-foto">Foto del tablero (opcional)</button>
       </div>
+      <!-- Combustible (FJ.9): como lo preguntaba la app de Juli al terminar. -->
+      <div id="trn-comb-pregunta">
+        <p class="app-titulo" id="trn-comb-titulo">¿Cargaste combustible en este turno?</p>
+        <div class="conf-opciones" role="group" aria-labelledby="trn-comb-titulo">
+          <button type="button" class="motivo-chip" data-combustible="si" aria-pressed="false">Sí</button>
+          <button type="button" class="motivo-chip" data-combustible="no" aria-pressed="false">No</button>
+        </div>
+      </div>
+      <div class="comb-campos" id="trn-comb" hidden>
+        <div class="app-campo">
+          <label for="trn-litros">Litros cargados</label>
+          <input id="trn-litros" type="text" inputmode="decimal" autocomplete="off" maxlength="8" placeholder="Por ejemplo: 85,5" />
+        </div>
+        <div class="app-campo">
+          <label for="trn-comb-km">Odómetro al cargar <span class="conf-opcional">(opcional)</span></label>
+          <input id="trn-comb-km" type="text" inputmode="numeric" autocomplete="off" maxlength="11" />
+        </div>
+        <div class="app-campo">
+          <label for="trn-comb-lugar">Dónde <span class="conf-opcional">(opcional)</span></label>
+          <input id="trn-comb-lugar" type="text" autocomplete="off" maxlength="120" placeholder="Por ejemplo: YPF Calingasta" />
+        </div>
+        <button type="button" class="app-btn odo-foto" id="trn-ticket-foto">Foto del ticket (opcional)</button>
+      </div>
       <input type="file" id="odo-foto" accept="image/*" capture="environment" hidden />
 
       <p class="app-nota nota-error" id="trn-error" role="alert"></p>
@@ -344,6 +367,9 @@ import AppLayout from '@layouts/AppLayout.astro';
   .turnos-hechos li { display: flex; align-items: center; gap: 6px; }
   .turnos-hechos svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-ok); }
   .motivo-chip:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Combustible (FJ.9) */
+  .comb-campos { display: grid; gap: 8px; margin: 4px 0 10px; }
 
   /* Odómetro (FJ.8) */
   .odo-campo { margin: 6px 0 10px; }

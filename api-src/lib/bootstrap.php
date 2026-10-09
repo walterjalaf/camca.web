@@ -69,6 +69,7 @@ require_once __DIR__ . '/Jornada.php';
 require_once __DIR__ . '/Turno.php';
 require_once __DIR__ . '/Servicio.php';
 require_once __DIR__ . '/Odometro.php';
+require_once __DIR__ . '/Combustible.php';
 require_once __DIR__ . '/Indicadores.php';
 require_once __DIR__ . '/Flota.php';
 require_once __DIR__ . '/Teselas.php';

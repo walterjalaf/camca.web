@@ -142,6 +142,8 @@ await page.click('#btn-cerrar-turno');
 await page.waitForSelector('#dialogo-turno:not([hidden])');
 await page.click('[data-ultimo="si"]');
 await page.waitForSelector('#trn-odo:not([hidden])');
+// Desde FJ.9 el cierre pregunta si se cargó combustible.
+await page.click('[data-combustible="no"]');
 const cerrarCon = async (km) => {
   await page.fill('#trn-km-fin', km);
   await page.click('#trn-confirmar');
