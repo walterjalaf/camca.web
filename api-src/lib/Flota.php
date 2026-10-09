@@ -209,6 +209,32 @@ final class Flota
     }
 
     /**
+     * Los km que registró el GPS de una camioneta en un día, o null si no
+     * tiene unidad de rastreo o no hay posiciones (FJ.8: se comparan con los
+     * del odómetro declarado).
+     *
+     * @return array{km: float, fuente: string}|null
+     */
+    public static function kmDelDia(int $vehiculoId, string $fecha): ?array
+    {
+        $u = Db::col('SELECT id FROM gps_unidad WHERE vehiculo_id = :v AND activa = 1 ORDER BY id LIMIT 1', [':v' => $vehiculoId]);
+        if ($u === null) return null;
+        $desde = (int) strtotime($fecha . ' 03:00:00');
+        $pts = array_map(static fn($f) => [
+            'lat' => (float) $f['lat'], 'lon' => (float) $f['lon'], 't' => (int) $f['t'],
+            'v' => $f['velocidad'] === null ? null : (int) $f['velocidad'],
+            'odo' => $f['odo_m'] === null ? null : (int) $f['odo_m'],
+        ], Db::todas(
+            'SELECT UNIX_TIMESTAMP(ts_utc) AS t, lat, lon, velocidad, odo_m FROM gps_posicion
+              WHERE unidad_id = :u AND ts_utc >= :d AND ts_utc < :h ORDER BY ts_utc',
+            [':u' => (int) $u, ':d' => gmdate('Y-m-d H:i:s', $desde), ':h' => gmdate('Y-m-d H:i:s', $desde + 86400)]
+        ));
+        if ($pts === []) return null;
+        $r = self::resumen($pts, []);
+        return ['km' => (float) $r['km'], 'fuente' => (string) $r['km_fuente']];
+    }
+
+    /**
      * Los días con posiciones de esta unidad, del más nuevo al más viejo.
      * Sirve para no hacerle adivinar a nadie qué día tiene recorrido.
      *

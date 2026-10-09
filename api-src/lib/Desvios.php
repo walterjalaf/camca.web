@@ -85,7 +85,7 @@ final class Desvios
             'SELECT pe.id, pe.jornada_id, pe.orden, pe.estado, pe.motivo,
                     pe.cantidad_plan, pe.cantidad_real, pe.arribo_utc, pe.cierre_utc,
                     pe.conciliacion, pe.flujo, pe.agregada,
-                    j.fecha, j.estado AS jornada_estado, j.km_odo, j.km_hav,
+                    j.fecha, j.estado AS jornada_estado, j.km_odo, j.km_hav, j.km_fuente, j.vehiculo_id,
                     j.ruta_id AS ruta_id, COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.km_estimado, 0) AS km_estimado,
                     s.id AS sitio_id, s.nombre AS sitio,
                     c.id AS cliente_id, c.nombre AS cliente,
@@ -117,6 +117,8 @@ final class Desvios
         if (!$filtradoPorCliente) {
             foreach ($porJornada as $j) {
                 $d = self::deJornada($j);
+                if ($d !== null) $desvios[] = $d;
+                $d = self::deOdometro($j);
                 if ($d !== null) $desvios[] = $d;
             }
         }
@@ -330,6 +332,40 @@ final class Desvios
                             ' (' . ($dif > 0 ? '+' : '') . self::km($dif) . ')' .
                             ($porOdometro ? ' por odómetro.' : ' por posiciones, que inflan alrededor de un 9 % por ruido de GPS.'),
             'valores'    => ['estimado' => $estimado, 'real' => $real, 'diferencia' => $dif, 'por_odometro' => $porOdometro],
+        ];
+    }
+
+    /**
+     * El odómetro que declaró el chofer contra lo que registró el GPS del
+     * camión (FJ.8). No es un rechazo: es algo para que la oficina mire
+     * (supuesto S24). Se compara contra el mayor de los dos, así un 10 % es
+     * un 10 % para los dos lados.
+     */
+    private static function deOdometro(array $j): ?array
+    {
+        if (($j['km_fuente'] ?? null) !== 'declarado' || $j['km_odo'] === null || $j['vehiculo_id'] === null) return null;
+        $gps = Flota::kmDelDia((int) $j['vehiculo_id'], (string) $j['fecha']);
+        if ($gps === null || $gps['km'] <= 0) return null;
+        $declarado = (float) $j['km_odo'];
+        $dif = $declarado - $gps['km'];
+        if (abs($dif) / max($declarado, $gps['km']) <= Odometro::tolerancia()) return null;
+        return [
+            'jornada_id' => (int) $j['jornada_id'],
+            'parada_id'  => null,
+            'fecha'      => (string) $j['fecha'],
+            'ruta_id'    => (int) $j['ruta_id'],
+            'ruta'       => (string) $j['ruta'],
+            'sitio_id'   => null,
+            'sitio'      => null,
+            'cliente_id' => null,
+            'cliente'    => null,
+            'chofer'     => $j['chofer'],
+            'orden'      => null,
+            'tipo'       => 'km',
+            'severidad'  => 'media',
+            'detalle'    => 'El chofer declaró ' . self::km($declarado) . ' por el odómetro del tablero y el GPS registró ' . self::km($gps['km']) .
+                            ($gps['fuente'] === 'odometro' ? ' por odómetro.' : ' por posiciones, que inflan alrededor de un 9 % por ruido de GPS.'),
+            'valores'    => ['declarado' => $declarado, 'gps' => $gps['km'], 'gps_fuente' => $gps['fuente'], 'diferencia' => round($dif, 1)],
         ];
     }
 

@@ -33,7 +33,7 @@ $hoy = camca_fecha_art(0);
 // con un segundo camion cada chofer veia tambien la ruta del otro.
 [$visible, $pv] = Jornada::condicionVisible('j', (int) $u['id']);
 $jornadas = Db::todas(
-    "SELECT j.id, j.fecha, j.estado, j.chofer_id, j.km_odo, j.km_hav, j.km_fuente,
+    "SELECT j.id, j.fecha, j.estado, j.chofer_id, j.km_odo, j.km_hav, j.km_fuente, j.vehiculo_id,
             COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.color, '#8a5a2b') AS color,
             COALESCE(r.km_estimado, 0) AS km_estimado, r.dia_semana, j.campana_id, cj.cliente_id AS campana_cliente
        FROM jornada j
@@ -156,6 +156,9 @@ foreach ($jornadas as $j) {
         // este teléfono o de otro de la cuadrilla.
         'usa_turnos'     => $j['campana_id'] !== null || (bool) Config::get('campo.turnos_en_rutas', false),
         'turnos'         => $turnos[(int) $j['id']] ?? [],
+        // Odómetro de la camioneta ese día y el último fin anterior (FJ.8):
+        // el teléfono valida con esto antes de mandar.
+        'odometro'       => Odometro::paraJornada($j['vehiculo_id'] === null ? null : (int) $j['vehiculo_id'], (string) $j['fecha']),
         // Puntos que el chofer agrega en el momento (FJ.6, supuesto S30).
         'agregar_paradas' => $j['campana_id'] !== null && (bool) Config::get('campo.agregar_paradas', true),
         'cliente_id'     => $j['campana_cliente'] === null ? null : (int) $j['campana_cliente'],

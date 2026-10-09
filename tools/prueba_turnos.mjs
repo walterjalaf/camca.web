@@ -120,6 +120,9 @@ s = await estadoTurno();
 ok(s.aviso.includes('Primero abrí el turno') && !s.dialogo, 'sin turno abierto, «Hecha» no abre el diálogo y pide abrir el turno', s.aviso);
 
 await page.click('[data-turno="noche"]');
+// Desde FJ.8 el primer turno del día de la camioneta pide el odómetro de salida.
+ok(!(await page.isHidden('#turno-odo')), 'el primer turno del día pide el odómetro de salida (FJ.8)');
+await page.fill('#turno-km-inicio', '51763');
 await page.click('#btn-abrir-turno');
 await esperar(200);
 s = await estadoTurno();

@@ -131,6 +131,8 @@ async function fusionarConPendientes(jornadasServidor) {
       // Un turno abierto sin señal todavía no está en el servidor: si se
       // pisara, el chofer lo vería desaparecer y abriría otro (FJ.5).
       turnos: fundirTurnos(js.turnos ?? [], jl.turnos ?? [], pendientes),
+      // El odómetro declarado sin señal tampoco está en el servidor (FJ.8).
+      odometro: fundirOdometro(js, jl, pendientes),
       paradas: [
         ...js.paradas.map((ps) => {
           if (!enVuelo.has(js.id + '|' + ps.orden)) return ps;
@@ -144,6 +146,16 @@ async function fusionarConPendientes(jornadasServidor) {
       ],
     };
   });
+}
+
+function fundirOdometro(js, jl, pendientes) {
+  const o = js.odometro ? { ...js.odometro } : null;
+  if (!o) return o;
+  for (const m of ['inicio', 'fin']) {
+    const enVuelo = pendientes.some((r) => r.tipo === 'odometro_declarado' && r.jornada_id === js.id && r.datos?.momento === m);
+    if (!o[m] && enVuelo && jl.odometro?.[m]) o[m] = jl.odometro[m];
+  }
+  return o;
 }
 
 function guardarEstado() {

@@ -46,6 +46,7 @@ import AppLayout from '@layouts/AppLayout.astro';
           <p class="turno-actual"><b id="turno-nombre">—</b> <span class="app-nota" id="turno-desde">—</span></p>
           <button class="app-btn app-btn--ancho" id="btn-cerrar-turno" type="button">Cerrar el turno</button>
         </div>
+        <p class="app-nota odo-dato" id="turno-odo-dato"></p>
         <div id="turno-elegir">
           <p class="app-nota separado" id="turno-ayuda">—</p>
           <div class="conf-opciones" role="group" aria-label="Qué turno">
@@ -53,6 +54,14 @@ import AppLayout from '@layouts/AppLayout.astro';
             <button type="button" class="motivo-chip" data-turno="tarde" aria-pressed="false">Tarde</button>
             <button type="button" class="motivo-chip" data-turno="noche" aria-pressed="false">Noche</button>
           </div>
+          <!-- Odómetro de salida (FJ.8): la primera vez del día para esta camioneta. -->
+          <div class="app-campo odo-campo" id="turno-odo" hidden>
+            <label for="turno-km-inicio">Odómetro al salir (km)</label>
+            <input id="turno-km-inicio" type="text" inputmode="numeric" autocomplete="off" maxlength="11" placeholder="Por ejemplo: 51763" />
+            <p class="app-nota" id="turno-odo-nota"></p>
+            <button type="button" class="app-btn odo-foto" id="turno-odo-foto">Foto del tablero (opcional)</button>
+          </div>
+          <p class="app-nota nota-error" id="turno-error" role="alert"></p>
           <button class="app-btn app-btn--principal app-btn--ancho" id="btn-abrir-turno" type="button">Abrir el turno</button>
         </div>
         <ul class="turnos-hechos" id="turnos-hechos"></ul>
@@ -236,6 +245,15 @@ import AppLayout from '@layouts/AppLayout.astro';
         <button type="button" class="motivo-chip" data-ultimo="no" aria-pressed="false">No, sigue otro</button>
       </div>
 
+      <!-- Odómetro de llegada (FJ.8): en el último turno del día. -->
+      <div class="app-campo odo-campo" id="trn-odo" hidden>
+        <label for="trn-km-fin">Odómetro al llegar (km)</label>
+        <input id="trn-km-fin" type="text" inputmode="numeric" autocomplete="off" maxlength="11" />
+        <p class="app-nota" id="trn-odo-nota"></p>
+        <button type="button" class="app-btn odo-foto" id="trn-odo-foto">Foto del tablero (opcional)</button>
+      </div>
+      <input type="file" id="odo-foto" accept="image/*" capture="environment" hidden />
+
       <p class="app-nota nota-error" id="trn-error" role="alert"></p>
 
       <div class="dialogo-acciones">
@@ -326,6 +344,13 @@ import AppLayout from '@layouts/AppLayout.astro';
   .turnos-hechos li { display: flex; align-items: center; gap: 6px; }
   .turnos-hechos svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-ok); }
   .motivo-chip:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Odómetro (FJ.8) */
+  .odo-campo { margin: 6px 0 10px; }
+  .odo-campo input { font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+  .odo-foto { margin-top: 6px; font-size: 14px; }
+  .odo-dato:empty { display: none; }
+  .odo-dato { margin-top: 8px; font-variant-numeric: tabular-nums; }
 
   /* Baño por baño (FJ.6). Botones grandes: se usa con una mano y guantes. */
   .unidades { margin-bottom: 18px; }

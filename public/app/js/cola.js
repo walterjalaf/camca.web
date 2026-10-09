@@ -95,8 +95,17 @@ export async function encolarAdjunto(tipo, blob, meta = {}) {
   return registro.uuid;
 }
 
+/**
+ * Lo pendiente EN EL ORDEN EN QUE SE ENCOLÓ. El índice por estado devuelve
+ * las filas ordenadas por su clave, que es el uuid: al azar. El servidor
+ * aguanta el desorden (rechaza lo que todavía no puede aplicar y el teléfono
+ * lo reintenta), pero mandar la llegada del odómetro antes que la salida, o
+ * el cierre de un turno antes que su apertura, es pedir rechazos que el orden
+ * evita (FJ.8).
+ */
 export async function pendientes() {
-  return todos(ALMACEN, 'estado', 'pendiente');
+  const filas = await todos(ALMACEN, 'estado', 'pendiente');
+  return filas.sort((a, b) => (a.seq ?? 0) - (b.seq ?? 0));
 }
 
 export async function adjuntosPendientes() {
