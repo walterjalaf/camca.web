@@ -40,6 +40,10 @@ $offset = $v->entero('offset', 0, 12 * 1024 * 1024);
 $sha    = $v->texto('sha256', 64, 64, false);
 $jornadaId = $v->entero('jornada_id', 1, 4294967295, false);
 $orden     = $v->entero('parada_orden', 1, 999, false);
+// De qué baño o desagote es la foto y qué muestra (FJ.6). Por uuid: la foto
+// puede llegar antes o después del evento del servicio.
+$servicioUuid = $v->uuid('servicio_uuid', false);
+$categoria    = $v->enum('categoria', Servicio::CATEGORIAS, false);
 $v->fin();
 
 $u = Policy::usuario();
@@ -87,10 +91,12 @@ if (!is_dir(dirname($absoluta))) @mkdir(dirname($absoluta), 0700, true);
 
 if ($fila === null) {
     Db::q(
-        'INSERT INTO evidencia (uuid, parada_id, jornada_id, tipo, ruta_relativa, bytes_esperados, sha256, mime, offset_bytes, completa, creado_utc)
-         VALUES (:u, NULL, :j, :t, :r, :be, :s, :m, 0, 0, UTC_TIMESTAMP())',
+        'INSERT INTO evidencia (uuid, parada_id, servicio_uuid, jornada_id, tipo, categoria, ruta_relativa, bytes_esperados, sha256, mime, offset_bytes, completa, creado_utc)
+         VALUES (:u, NULL, :su, :j, :t, :ca, :r, :be, :s, :m, 0, 0, UTC_TIMESTAMP())',
         [
             ':u'  => $uuid,
+            ':su' => $servicioUuid,
+            ':ca' => $categoria,
             ':j'  => $jornadaId,
             ':t'  => $tipo,
             ':r'  => $relativa,

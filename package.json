@@ -57,7 +57,8 @@
     "prueba:cierre-jornada": "php tools/prueba_cierre_jornada.php",
     "prueba:hoja-por-chofer": "node tools/prueba_hoja_por_chofer.mjs",
     "prueba:jornadas-campana": "php tools/prueba_jornadas_campana.php",
-    "prueba:turnos": "node tools/prueba_turnos.mjs"
+    "prueba:turnos": "node tools/prueba_turnos.mjs",
+    "prueba:unidades": "node tools/prueba_unidades.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

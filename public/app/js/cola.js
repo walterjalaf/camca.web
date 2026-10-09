@@ -82,6 +82,9 @@ export async function encolarAdjunto(tipo, blob, meta = {}) {
     jornada_id: meta.jornada_id ?? null,
     parada_orden: meta.parada_orden ?? null,
     sha256: meta.sha256 ?? null,
+    // De qué baño o desagote es la foto y qué muestra (FJ.6).
+    servicio_uuid: meta.servicio_uuid ?? null,
+    categoria: meta.categoria ?? null,
     offset: 0,
     estado: 'pendiente',
     intentos: 0,

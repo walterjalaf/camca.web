@@ -23,6 +23,14 @@
 const ANCHO_MAX = 1600;
 const CALIDAD = 0.75;
 
+/**
+ * Las fotos de cada baño de Los Azules (FJ.6, supuesto S26): JPEG de 1000 px,
+ * como las de la app de Juli, que el cliente ya acepta. Van adentro del PDF
+ * del turno (FJ.11) y el PDF inserta JPEG tal cual; con WebP habría que
+ * depender de que el hosting lo convierta.
+ */
+export const FOTO_UNIDAD = { ladoMax: 1000, mime: 'image/jpeg', calidad: 0.7 };
+
 /** WebP pesa ~30% menos que JPEG a la misma calidad. Safari viejo no lo tiene. */
 function formatoSoportado() {
   const c = document.createElement('canvas');
@@ -42,9 +50,9 @@ async function aBitmap(origen) {
   }
 }
 
-function medidas(ancho, alto) {
-  if (ancho <= ANCHO_MAX && alto <= ANCHO_MAX) return { ancho, alto };
-  const escala = ANCHO_MAX / Math.max(ancho, alto);
+function medidas(ancho, alto, max = ANCHO_MAX) {
+  if (ancho <= max && alto <= max) return { ancho, alto };
+  const escala = max / Math.max(ancho, alto);
   return { ancho: Math.round(ancho * escala), alto: Math.round(alto * escala) };
 }
 
@@ -92,9 +100,9 @@ async function sha256(blob) {
  * Procesa una imagen (File, Blob o ImageBitmap) y devuelve el blob listo.
  * @param {object} sello {sitio, linea2}
  */
-export async function procesar(origen, sello = {}) {
+export async function procesar(origen, sello = {}, opciones = {}) {
   const bitmap = await aBitmap(origen);
-  const { ancho, alto } = medidas(bitmap.width, bitmap.height);
+  const { ancho, alto } = medidas(bitmap.width, bitmap.height, opciones.ladoMax ?? ANCHO_MAX);
 
   const canvas = document.createElement('canvas');
   canvas.width = ancho;
@@ -106,8 +114,8 @@ export async function procesar(origen, sello = {}) {
 
   sellar(ctx, ancho, alto, sello);
 
-  const { mime, ext } = formatoSoportado();
-  const blob = await new Promise((r) => canvas.toBlob(r, mime, CALIDAD));
+  const { mime, ext } = opciones.mime === 'image/jpeg' ? { mime: 'image/jpeg', ext: 'jpg' } : formatoSoportado();
+  const blob = await new Promise((r) => canvas.toBlob(r, mime, opciones.calidad ?? CALIDAD));
   if (!blob) throw new Error('No se pudo procesar la imagen.');
 
   return { blob, mime, ext, ancho, alto, sha256: await sha256(blob) };

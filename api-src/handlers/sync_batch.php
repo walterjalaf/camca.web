@@ -150,6 +150,22 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
         return;
     }
 
+    // Servicio por unidad (FJ.6): un baño o un desagote. Viaja sin
+    // parada_orden en el evento —son varios por parada y la clave de negocio
+    // del lote es una por parada y tipo— y lleva la parada en los datos.
+    if ($tipo === 'servicio_registrado') {
+        if ($jornadaId === null) throw new ErrorConflicto('El servicio llegó sin jornada.', 'SERVICIO_INVALIDO');
+        Servicio::registrar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc);
+        return;
+    }
+
+    // Un punto agregado en el campo (FJ.6): la parada todavía no existe.
+    if ($tipo === 'parada_agregada') {
+        if ($jornadaId === null || $orden === null) throw new ErrorConflicto('La parada llegó sin jornada o sin número.', 'PARADA_INVALIDA');
+        Servicio::agregarParada($jornadaId, $orden, $datos);
+        return;
+    }
+
     // Turnos (FJ.5): son de la jornada, no de una parada.
     if ($tipo === 'turno_iniciado' || $tipo === 'turno_cerrado') {
         if ($jornadaId === null) throw new ErrorConflicto('El turno llegó sin jornada.', 'TURNO_INVALIDO');
@@ -261,6 +277,8 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
             // de valer, pero queda: que un cliente haya firmado conforme sobre
             // una parada que después se reabrió es un hecho, no un error.
             Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $p['id']]);
+            // Lo mismo los baños y desagotes de ese cierre (FJ.6).
+            Servicio::anularDeParada((int) $p['id'], 'parada reabierta');
             break;
 
         case 'arribo':

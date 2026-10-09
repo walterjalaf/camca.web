@@ -84,7 +84,7 @@ final class Desvios
         $paradas = Db::todas(
             'SELECT pe.id, pe.jornada_id, pe.orden, pe.estado, pe.motivo,
                     pe.cantidad_plan, pe.cantidad_real, pe.arribo_utc, pe.cierre_utc,
-                    pe.conciliacion, pe.flujo,
+                    pe.conciliacion, pe.flujo, pe.agregada,
                     j.fecha, j.estado AS jornada_estado, j.km_odo, j.km_hav,
                     j.ruta_id AS ruta_id, COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.km_estimado, 0) AS km_estimado,
                     s.id AS sitio_id, s.nombre AS sitio,
@@ -248,7 +248,9 @@ final class Desvios
         }
 
         // --- Cantidad distinta --------------------------------------------
-        if ($p['estado'] === 'ejecutada' && $p['cantidad_real'] !== null
+        // Una parada agregada en el campo (FJ.6, S30) no tenía plan: cero
+        // planificados contra lo hecho no es una diferencia, es el punto.
+        if ($p['estado'] === 'ejecutada' && $p['cantidad_real'] !== null && (int) ($p['agregada'] ?? 0) === 0
             && (int) $p['cantidad_real'] !== (int) $p['cantidad_plan']) {
             $dif = (int) $p['cantidad_real'] - (int) $p['cantidad_plan'];
             $salida[] = $base + [
@@ -344,6 +346,8 @@ final class Desvios
         $porJornada = [];
         foreach ($paradas as $p) {
             if ($p['estado'] !== 'ejecutada' || $p['arribo_utc'] === null) continue;
+            // Las agregadas en el campo no tienen un lugar en el plan (S30).
+            if ((int) ($p['agregada'] ?? 0) === 1) continue;
             $porJornada[(int) $p['jornada_id']][] = $p;
         }
 

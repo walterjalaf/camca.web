@@ -41,13 +41,13 @@ import AppLayout from '@layouts/AppLayout.astro';
            como Los Azules. Se abre y se cierra sin señal. -->
       <section class="app-tarjeta" id="turno" hidden>
         <p class="app-titulo">Turno</p>
-        <div class="aviso aviso--decision" id="turno-aviso" role="alert" hidden style="margin-bottom:10px"></div>
+        <div class="aviso aviso--decision separado" id="turno-aviso" role="alert" hidden></div>
         <div id="turno-abierto" hidden>
           <p class="turno-actual"><b id="turno-nombre">—</b> <span class="app-nota" id="turno-desde">—</span></p>
           <button class="app-btn app-btn--ancho" id="btn-cerrar-turno" type="button">Cerrar el turno</button>
         </div>
         <div id="turno-elegir">
-          <p class="app-nota" id="turno-ayuda" style="margin-bottom:10px">—</p>
+          <p class="app-nota separado" id="turno-ayuda">—</p>
           <div class="conf-opciones" role="group" aria-label="Qué turno">
             <button type="button" class="motivo-chip" data-turno="manana" aria-pressed="false">Mañana</button>
             <button type="button" class="motivo-chip" data-turno="tarde" aria-pressed="false">Tarde</button>
@@ -145,10 +145,28 @@ import AppLayout from '@layouts/AppLayout.astro';
 
         <!-- Columna derecha: cantidad y firma -->
         <div>
-          <div class="app-campo" style="margin-bottom:18px">
+          <div class="app-campo" id="dlg-cantidad-campo" style="margin-bottom:18px">
             <label for="dlg-cantidad">¿Cuántos baños atendiste?</label>
             <input id="dlg-cantidad" type="number" inputmode="numeric" min="0" max="99" step="1" />
           </div>
+
+          <!-- Baño por baño (FJ.6). Para los clientes que lo piden (Los
+               Azules): cada baño con su número y sus dos fotos, cada desagote
+               con sus litros. Reemplaza a la cantidad. Se guarda en el
+               teléfono a cada cambio. -->
+          <section class="unidades" id="dlg-unidades" hidden>
+            <p class="app-titulo">Baños y desagotes <span class="app-nota titulo-cuenta" id="dlg-unidades-cuenta">Nada cargado</span></p>
+            <div class="aviso aviso--proceso separado" id="dlg-unidades-recuperado" hidden>
+              <span>Se recuperó lo que estabas cargando en esta parada.</span>
+            </div>
+            <div class="unidades-lista" id="dlg-unidades-lista"></div>
+            <div class="unidades-agregar">
+              <button class="app-btn" id="dlg-agregar-banio" type="button">+ Baño</button>
+              <button class="app-btn" id="dlg-agregar-desagote" type="button">+ Desagote</button>
+            </div>
+            <datalist id="dlg-numeros"></datalist>
+            <input type="file" id="dlg-foto-unidad" accept="image/*" capture="environment" hidden />
+          </section>
 
           <!-- Conformidad del cliente (F2.2). Lo que el cliente dice en el
                sitio, sin señal: conforme o no, quién es, y por qué no. Por
@@ -204,10 +222,10 @@ import AppLayout from '@layouts/AppLayout.astro';
        FJ.9 el combustible.
        ============================================================ -->
   <div class="dialogo" id="dialogo-turno" hidden role="dialog" aria-modal="true" aria-labelledby="trn-titulo">
-    <div class="dialogo-caja" style="max-width:520px">
+    <div class="dialogo-caja dialogo-caja--angosta">
       <div class="dialogo-cabeza">
         <div>
-          <p class="app-titulo" id="trn-titulo" style="margin:0">Cerrar el turno</p>
+          <p class="app-titulo dialogo-titulo" id="trn-titulo">Cerrar el turno</p>
           <p class="app-nota" id="trn-sub">—</p>
         </div>
       </div>
@@ -218,11 +236,35 @@ import AppLayout from '@layouts/AppLayout.astro';
         <button type="button" class="motivo-chip" data-ultimo="no" aria-pressed="false">No, sigue otro</button>
       </div>
 
-      <p class="app-nota" id="trn-error" role="alert" style="color:var(--app-error);margin-top:8px"></p>
+      <p class="app-nota nota-error" id="trn-error" role="alert"></p>
 
       <div class="dialogo-acciones">
         <button class="app-btn" id="trn-cancelar" type="button">Cancelar</button>
         <button class="app-btn app-btn--principal" id="trn-confirmar" type="button">Cerrar el turno</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
+       Agregar un punto (FJ.6). En una jornada de campaña el chofer
+       decide en el lugar qué puntos atiende: se elige de los sitios
+       cargados, primero los del cliente de la campaña.
+       ============================================================ -->
+  <div class="dialogo" id="dialogo-punto" hidden role="dialog" aria-modal="true" aria-labelledby="pto-titulo">
+    <div class="dialogo-caja dialogo-caja--angosta">
+      <div class="dialogo-cabeza">
+        <div>
+          <p class="app-titulo dialogo-titulo" id="pto-titulo">Agregar un punto</p>
+          <p class="app-nota">Elegí dónde estás trabajando: queda como una parada más del día.</p>
+        </div>
+      </div>
+      <div class="app-campo separado">
+        <label for="pto-buscar">Buscar</label>
+        <input id="pto-buscar" type="search" autocomplete="off" placeholder="Por ejemplo: Km 22" />
+      </div>
+      <div class="puntos-lista" id="pto-lista"></div>
+      <div class="dialogo-acciones">
+        <button class="app-btn" id="pto-cancelar" type="button">Cancelar</button>
       </div>
     </div>
   </div>
@@ -268,6 +310,13 @@ import AppLayout from '@layouts/AppLayout.astro';
 
   .modos { display: flex; gap: 8px; margin-bottom: 14px; }
 
+  /* Clases de la Fase 5 en vez de style= sueltos (guard: estilo-suelto). */
+  .separado { margin-bottom: 10px; }
+  .dialogo-caja--angosta { max-width: 540px; }
+  .dialogo-titulo { margin: 0; }
+  .nota-error { color: var(--app-error); margin-top: 8px; }
+  .titulo-cuenta { font-weight: 400; text-transform: none; letter-spacing: 0; }
+
   /* Turno (FJ.5) */
   .turno-actual { font-size: 17px; margin: 0 0 10px; }
   .turno-actual b { font-family: var(--font-display); }
@@ -277,6 +326,37 @@ import AppLayout from '@layouts/AppLayout.astro';
   .turnos-hechos li { display: flex; align-items: center; gap: 6px; }
   .turnos-hechos svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-ok); }
   .motivo-chip:disabled { opacity: .45; cursor: not-allowed; }
+
+  /* Baño por baño (FJ.6). Botones grandes: se usa con una mano y guantes. */
+  .unidades { margin-bottom: 18px; }
+  .unidades-lista { display: grid; gap: 10px; margin-bottom: 10px; }
+  .unidades-lista:empty { display: none; }
+  .unidad { border: 1px solid var(--app-linea); border-radius: var(--app-radio); padding: 10px; background: var(--app-sup-1); }
+  .unidad-cabeza { display: grid; grid-template-columns: auto 1fr 44px; gap: 8px; align-items: center; }
+  .unidad-tipo { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14.5px; white-space: nowrap; }
+  .unidad-tipo svg { width: 18px; height: 18px; }
+  .unidad-numero, .unidad-litros { min-height: 44px; font-size: 17px; padding: 8px 10px; width: 100%;
+                                   border: 2px solid var(--app-borde-control); border-radius: 8px; background: var(--app-superficie); }
+  .unidad-quitar { min-height: 44px; min-width: 44px; border: 1px solid var(--app-linea); border-radius: 8px;
+                   background: var(--app-superficie); font-size: 22px; line-height: 1; cursor: pointer; color: var(--app-texto-suave); }
+  .unidad-fotos { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+  .unidad-foto { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+                 min-height: 88px; border: 2px dashed var(--app-borde-control); border-radius: 8px;
+                 background: var(--app-superficie); cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--app-texto-suave); }
+  .unidad-foto[data-tiene="1"] { border-style: solid; border-color: var(--app-ok-borde); color: var(--app-texto); }
+  .unidad-foto img { width: 100%; max-height: 120px; object-fit: cover; border-radius: 6px; }
+  .unidad-foto svg { width: 26px; height: 26px; }
+  .unidades-agregar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .parada-servicios { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13.5px; margin: 0 0 8px; }
+  .parada-servicios svg { width: 16px; height: 16px; }
+  .parada-agregar { margin-top: 4px; }
+
+  .puntos-lista { display: grid; gap: 6px; max-height: 50vh; overflow-y: auto; }
+  .punto-op { display: grid; gap: 2px; text-align: left; min-height: 52px; padding: 8px 12px;
+              border: 1px solid var(--app-linea); border-radius: 8px; background: var(--app-sup-1); cursor: pointer; font: inherit; }
+  .punto-op span { font-size: 13px; color: var(--app-texto-suave); }
+  .punto-op:hover { border-color: var(--app-acento); }
 
   /* El mapa entra en la tarjeta y no se desborda. aspect-ratio 1 porque la
      proyección iguala los dos ejes: si el contenedor no fuera cuadrado, las

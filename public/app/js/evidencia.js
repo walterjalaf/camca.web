@@ -13,6 +13,7 @@
 import * as camara from './camara.js';
 import { PadFirma } from './firma.js';
 import * as cola from './cola.js';
+import * as unidades from './unidades.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -70,7 +71,12 @@ export function cerrarParada(parada, contexto = {}) {
     // la primera vez que ese bloque se muestra.
     elegirConformidad('nadie');
 
-    $('dlg-cantidad').focus();
+    // Registro baño por baño (FJ.6): si el cliente lo pide, el diálogo
+    // cambia la cantidad por la lista de baños y desagotes, y recupera el
+    // borrador si había uno a medio cargar.
+    unidades.preparar(parada, contexto).then((porUnidad) => {
+      if (!porUnidad) $('dlg-cantidad').focus();
+    });
   });
 }
 
@@ -126,6 +132,8 @@ function faltaEnConformidad() {
 
 function cerrarDialogo(resultado) {
   if (!estado) return;
+  // Cancelar no borra el borrador de los baños: lo cargado no se pierde.
+  if (resultado === null) unidades.soltar();
   estado.camaraViva?.cerrar();
   estado.pad?.destruir();
   $('dialogo').hidden = true;
@@ -203,6 +211,8 @@ function pintarMiniaturas() {
 // Conexion con la pantalla
 // ------------------------------------------------------------------
 export function montarDialogo() {
+  unidades.montarUnidades();
+
   // --- Cámara en vivo ---
   $('dlg-abrir-camara')?.addEventListener('click', async () => {
     if (!estado) return;
@@ -286,8 +296,15 @@ export function montarDialogo() {
   // --- Confirmar ---
   $('dlg-confirmar')?.addEventListener('click', async () => {
     if (!estado) return;
-    const cantidad = parseInt($('dlg-cantidad').value, 10);
-    if (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99) {
+    const porUnidad = unidades.activas();
+    const cantidad = porUnidad ? null : parseInt($('dlg-cantidad').value, 10);
+    if (porUnidad) {
+      const faltaUnidad = unidades.falta();
+      if (faltaUnidad) {
+        $('dlg-error').textContent = faltaUnidad;
+        return;
+      }
+    } else if (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99) {
       $('dlg-error').textContent = 'La cantidad tiene que ser un número entre 0 y 99.';
       return;
     }
@@ -341,13 +358,19 @@ export function montarDialogo() {
         firma_uuid: firmaUuid,
       };
 
+      // Los baños y desagotes: sus fotos a la cola, y los servicios para que
+      // campo.js los mande antes del cierre de la parada (FJ.6).
+      const u = porUnidad ? await unidades.encolar() : null;
+      if (porUnidad) await unidades.olvidarBorrador();
+
       cerrarDialogo({
-        cantidad_real: cantidad,
+        cantidad_real: porUnidad ? u.cantidad : cantidad,
         firmante: conformidad ? conformidad.receptor_nombre : null,
         firmada: !!firma,
-        fotos: estado?.fotos.length ?? 0,
-        adjuntos,
+        fotos: (estado?.fotos.length ?? 0) + (u?.fotos ?? 0),
+        adjuntos: [...adjuntos, ...(u?.adjuntos ?? [])],
         conformidad,
+        servicios: u?.servicios ?? [],
       });
     } catch (e) {
       $('dlg-error').textContent = 'No se pudo guardar: ' + e.message;

@@ -414,7 +414,7 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | | |
 |---|---|
 | **Falta decidir** | Qué pasa con un punto que no estaba planificado |
-| **Se asumió** | En las jornadas de campaña el chofer puede **agregar una parada** eligiendo un sitio cargado (primero los del cliente de la campaña). Queda marcada «agregada en el campo»: los desvíos la muestran como información, no como falta |
+| **Se asumió** | En las jornadas de campaña el chofer puede **agregar una parada** eligiendo un sitio cargado (primero los del cliente de la campaña). Queda marcada «agregada en el campo» y no genera desvío de cantidad ni de orden: no tenía plan contra el cual medirse |
 | **Por qué** | En Los Azules el chofer decide en el lugar qué puntos atiende; planificar los nueve todos los días llenaría el día de «no se hizo» falsos |
 | **Cómo se revierte** | `campo.agregar_paradas` = false |
 | **Lo introduce** | FJ.6 |

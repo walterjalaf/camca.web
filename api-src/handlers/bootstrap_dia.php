@@ -35,7 +35,7 @@ $hoy = camca_fecha_art(0);
 $jornadas = Db::todas(
     "SELECT j.id, j.fecha, j.estado, j.chofer_id, j.km_odo, j.km_hav, j.km_fuente,
             COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.color, '#8a5a2b') AS color,
-            COALESCE(r.km_estimado, 0) AS km_estimado, r.dia_semana, j.campana_id
+            COALESCE(r.km_estimado, 0) AS km_estimado, r.dia_semana, j.campana_id, cj.cliente_id AS campana_cliente
        FROM jornada j
        LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
        LEFT JOIN campana cj ON cj.id = j.campana_id
@@ -63,7 +63,7 @@ $paradas = Db::todas(
             pe.motivo, pe.arribo_utc, pe.origen, pe.ambiguo, pe.bloqueada, pe.cluster_id,
             s.id AS sitio_id, s.codigo, s.nombre, s.direccion, s.lat, s.lon,
             s.radio_m, s.permanencia_seg, s.geo_calidad, s.geo_nota,
-            c.nombre AS cliente,
+            c.nombre AS cliente, s.cliente_id, COALESCE(c.registro_por_unidad, 0) AS registro_por_unidad, pe.agregada,
             pp.responsable,
             (SELECT COUNT(*) FROM evento_sync es
               WHERE es.jornada_id = pe.jornada_id AND es.parada_orden = pe.orden
@@ -79,6 +79,18 @@ $paradas = Db::todas(
 );
 
 $turnos = Turno::deJornadas($ids);
+$servicios = Servicio::deJornadas($ids);
+$campanaDe = [];
+foreach ($jornadas as $j) $campanaDe[(int) $j['id']] = $j['campana_id'] === null ? null : (int) $j['campana_id'];
+// Los baños que el teléfono ofrece para elegir en cada parada con registro
+// por unidad (FJ.6): los instalados en el sitio y los reservados para la
+// campaña. Se arma una vez por jornada.
+$inventario = [];
+foreach ($jornadas as $j) {
+    $sitiosJ = array_values(array_unique(array_map(static fn($p) => (int) $p['sitio_id'],
+        array_filter($paradas, static fn($p) => (int) $p['jornada_id'] === (int) $j['id'] && (int) $p['registro_por_unidad'] === 1))));
+    if ($sitiosJ !== [] || $j['campana_id'] !== null) $inventario[(int) $j['id']] = Servicio::inventario($sitiosJ, $campanaDe[(int) $j['id']]);
+}
 
 $porJornada = [];
 foreach ($paradas as $p) {
@@ -110,6 +122,11 @@ foreach ($paradas as $p) {
         // Cuántas veces se reabrió. El teléfono la manda en cada evento de la
         // parada (ver 0017); un teléfono que se reinstala la retoma de acá.
         'ronda'           => (int) $p['ronda'],
+        // Registro baño por baño (FJ.6, supuesto S29): lo decide el cliente.
+        'registro_por_unidad' => (int) $p['registro_por_unidad'] === 1,
+        'agregada'        => (int) $p['agregada'] === 1,
+        'unidades'        => (int) $p['registro_por_unidad'] === 1 ? ($inventario[(int) $p['jornada_id']][(int) $p['sitio_id']] ?? []) : [],
+        'servicios'       => $servicios[(int) $p['jornada_id']][(int) $p['orden']] ?? [],
     ];
 }
 
@@ -139,6 +156,12 @@ foreach ($jornadas as $j) {
         // este teléfono o de otro de la cuadrilla.
         'usa_turnos'     => $j['campana_id'] !== null || (bool) Config::get('campo.turnos_en_rutas', false),
         'turnos'         => $turnos[(int) $j['id']] ?? [],
+        // Puntos que el chofer agrega en el momento (FJ.6, supuesto S30).
+        'agregar_paradas' => $j['campana_id'] !== null && (bool) Config::get('campo.agregar_paradas', true),
+        'cliente_id'     => $j['campana_cliente'] === null ? null : (int) $j['campana_cliente'],
+        // Los baños reservados para la campaña, para un punto agregado.
+        'unidades_campana' => $j['campana_id'] !== null ? array_values(array_reduce($inventario[(int) $j['id']] ?? [], static function ($acc, $l) {
+            foreach ($l as $b) $acc[$b['id']] = $b; return $acc; }, [])) : [],
         'color'          => $j['color'],
         'km_estimado'    => (float) $j['km_estimado'],
         'km_real'        => $j['km_odo'] !== null ? (float) $j['km_odo'] : ($j['km_hav'] !== null ? (float) $j['km_hav'] : null),
@@ -151,6 +174,12 @@ foreach ($jornadas as $j) {
 
 $base = Db::una('SELECT nombre, direccion, lat, lon FROM base_operativa ORDER BY id LIMIT 1');
 
+// Los puntos para agregar, una sola vez para toda la semana (FJ.6): primero
+// los del cliente de la campaña. Sólo si hay alguna jornada de campaña.
+$clienteCampana = null;
+foreach ($jornadas as $j) if ($j['campana_id'] !== null) { $clienteCampana = $j['campana_cliente'] === null ? null : (int) $j['campana_cliente']; break; }
+$hayCampana = array_filter($jornadas, static fn($j) => $j['campana_id'] !== null) !== [];
+
 Http::ok([
     'hoy'      => $hoy,
     'usuario'  => ['id' => $u['id'], 'nombre' => $u['nombre'], 'rol' => $u['rol']],
@@ -161,6 +190,9 @@ Http::ok([
         'lon'       => (float) $base['lon'],
     ] : null,
     'jornadas' => $salida,
+    'puntos'   => $hayCampana ? Servicio::puntos($clienteCampana) : [],
+    // Cuántas fotos pide el teléfono por baño (supuesto S22).
+    'fotos_por_banio' => Servicio::fotosPorBanio(),
     // La app calcula con esto el desfase del reloj del telefono: sin eso, un
     // telefono con la hora corrida hace que las horas de arribo mientan.
     'servidor_utc' => gmdate('c'),

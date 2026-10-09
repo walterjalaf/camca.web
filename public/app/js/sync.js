@@ -135,6 +135,10 @@ async function carrilAdjuntos() {
             sha256: a.sha256,
             jornada_id: a.jornada_id,
             parada_orden: a.parada_orden,
+            // Sólo si vienen: un adjunto encolado por una versión vieja de
+            // la app no los tiene, y el servidor los toma como optativos.
+            ...(a.servicio_uuid ? { servicio_uuid: a.servicio_uuid } : {}),
+            ...(a.categoria ? { categoria: a.categoria } : {}),
           }),
           'Content-Type': 'application/octet-stream',
         },
