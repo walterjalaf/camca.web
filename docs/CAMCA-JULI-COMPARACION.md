@@ -11,6 +11,14 @@ para quedarse con un solo sistema.
 > 08/10/2026 (fuera de git, en la carpeta `CAMCA-JULI/`). El plan de
 > integración de la sección E es una **propuesta**: nada está aprobado ni
 > empezado, y las horas son estimaciones.
+>
+> **Actualización 09/10/2026.** Walter aprobó unificar («dejar todo en una sola
+> plataforma»). El plan se ejecuta como **Fase 5** en la rama
+> `plataforma-fase5` y su versión vigente está en `docs/PLAN-MAESTRO.md` §5 bis.
+> Cambió una cosa de fondo: el REG 28 real muestra que la certificación con Los
+> Azules es **mensual**, no diaria (S28 resuelto, H25 resuelto), así que la
+> certificación pasa a ser un documento mensual por cliente (FJ.12) y el plan
+> queda en 17 pasos y 180 h.
 
 - **Parte 1 — Resumen para la dirección** (sin términos técnicos).
 - **Parte 2 — Anexo técnico**: A. Plataforma · B. App de Juli · C. Comparación

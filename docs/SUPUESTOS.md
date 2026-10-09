@@ -311,3 +311,118 @@ numeración. Se pueden abrir desde una alerta de la disposición de efluentes.
 Se habla con la API por HTTP (curl), no con el SDK de PHP: el hosting
 compartido no tiene Composer (S5). Sin clave configurada nada se rompe: la
 foto se guarda y se transcribe a mano en el mismo formulario.
+
+---
+
+# Fase 5 — Los Azules en la plataforma
+
+Vienen de la propuesta de `docs/CAMCA-JULI-COMPARACION.md` (sección F), con lo
+que cambió al ver el REG 28 real el 09/10/2026.
+
+## S20 · Turnos mañana, tarde y noche
+
+| | |
+|---|---|
+| **Falta decidir** | Si los turnos se usan en todas las jornadas o sólo en Los Azules |
+| **Se asumió** | Sólo en las **jornadas de campaña** (Los Azules es una campaña, F3.7). Las rutas semanales siguen como están |
+| **Por qué** | Es como se trabaja hoy: la app de Juli tiene turnos y las rutas de la ciudad no |
+| **Cómo se revierte** | `campo.turnos_en_rutas` = true en `camca_priv/config.php` |
+| **Lo introduce** | FJ.5 |
+
+## S21 · Un número de baño que no está en el inventario
+
+| | |
+|---|---|
+| **Falta decidir** | Qué pasa si el chofer escribe un número de baño que la plataforma no conoce |
+| **Se asumió** | Se acepta como **número declarado**, queda marcado «fuera del inventario» y la oficina lo concilia con el equipo correcto |
+| **Por qué** | Arriba del cerro no hay a quién preguntar; rechazarlo deja un baño atendido sin registrar, que es peor que un número para revisar |
+| **Cómo se revierte** | `unidades.aceptar_fuera_inventario` = false: el teléfono sólo deja elegir de la lista |
+| **Lo introduce** | FJ.6 |
+
+## S22 · Fotos por baño
+
+| | |
+|---|---|
+| **Falta decidir** | Cuántas fotos por baño y si son obligatorias |
+| **Se asumió** | **Dos obligatorias en el teléfono**, por fuera y por dentro, como en la app de Juli. El servidor no rechaza un baño sin fotos (R1: lo hecho no se pierde): lo marca «evidencia incompleta». Los desagotes, sin mínimo |
+| **Por qué** | Es lo que el cliente ya recibe hoy en el PDF del turno |
+| **Cómo se revierte** | `unidades.fotos_por_banio` en `camca_priv/config.php` |
+| **Lo introduce** | FJ.6 |
+
+## S23 · Foto del tablero al declarar el odómetro
+
+| | |
+|---|---|
+| **Se asumió** | Optativa |
+| **Cómo se revierte** | `odometro.foto_obligatoria` = true |
+| **Lo introduce** | FJ.8 |
+
+## S24 · Diferencia tolerada entre el km declarado y el del GPS
+
+| | |
+|---|---|
+| **Se asumió** | **10 %**. Más que eso es un desvío para la oficina, no un rechazo |
+| **Cómo se revierte** | `odometro.tolerancia` |
+| **Lo introduce** | FJ.8 |
+
+## S25 · Cuánto dura el enlace del informe del turno
+
+| | |
+|---|---|
+| **Se asumió** | **7 días**. El enlace va firmado; vencido, da 410 |
+| **Cómo se revierte** | `informe_turno.dias_enlace` |
+| **Lo introduce** | FJ.11 |
+
+## S26 · Formato de las fotos de cada baño
+
+| | |
+|---|---|
+| **Se asumió** | **JPEG de 1.000 px de lado mayor**, calidad 0,7, igual que las de la app de Juli, que el cliente ya acepta. Así el PDF del turno las inserta tal cual, sin depender de que el hosting convierta WebP. Las demás fotos siguen en WebP |
+| **Cómo se revierte** | La constante `FOTO_UNIDAD` de `public/app/js/camara.js` |
+| **Lo introduce** | FJ.6 y FJ.10 |
+| **Humano** | H22 |
+
+## S27 · Los turnos ya cargados en la app de Juli
+
+| | |
+|---|---|
+| **Se asumió** | Se importan con una herramienta de consola, **sin los km** (la app de Juli nunca los guardó en su base) |
+| **Cómo se revierte** | No correr `cli/importar_juli.php` |
+| **Lo introduce** | FJ.15 |
+| **Humano** | H23 |
+
+## S28 · Cómo se certifica con Los Azules — RESUELTO con el REG 28
+
+| | |
+|---|---|
+| **Se había asumido** | Por día, con el remito de cada jornada |
+| **Lo que mostró el REG 28** | **Por mes.** La hoja «CERTIFICACIÓN LOS AZULES» resume por punto de servicio las limpiezas y los desagotes, lista cada servicio con remito, disposición final y operador, y lleva las firmas de CAMCA y de Los Azules |
+| **Qué se hace** | La certificación mensual por cliente (FJ.12), emitida congelada y numerada desde los remitos que la plataforma ya hace por parada. El PDF del turno queda como comunicación del día |
+| **Lo introduce** | FJ.12 |
+
+## S29 · Qué clientes llevan registro baño por baño
+
+| | |
+|---|---|
+| **Falta decidir** | Si el detalle por unidad (número, dos fotos, desagotes) es sólo para Los Azules |
+| **Se asumió** | Se activa **por cliente** (`cliente.registro_por_unidad`). Los Azules sí; el resto sigue con la cantidad por parada |
+| **Cómo se revierte** | Activarlo o no desde la ficha del cliente |
+| **Lo introduce** | FJ.6 |
+
+## S30 · Puntos que el chofer agrega en el momento
+
+| | |
+|---|---|
+| **Falta decidir** | Qué pasa con un punto que no estaba planificado |
+| **Se asumió** | En las jornadas de campaña el chofer puede **agregar una parada** eligiendo un sitio cargado (primero los del cliente de la campaña). Queda marcada «agregada en el campo»: los desvíos la muestran como información, no como falta |
+| **Por qué** | En Los Azules el chofer decide en el lugar qué puntos atiende; planificar los nueve todos los días llenaría el día de «no se hizo» falsos |
+| **Cómo se revierte** | `campo.agregar_paradas` = false |
+| **Lo introduce** | FJ.6 |
+
+## S31 · Los desagotes y la facturación
+
+| | |
+|---|---|
+| **Se asumió** | El desagote se registra y se certifica como servicio aparte (como en el REG 28), pero **la facturación no cambia** (sigue por baño) hasta que haya una tarifa de desagote cargada |
+| **Cómo se revierte** | Cargar el servicio «desagote» en el tarifario |
+| **Lo introduce** | FJ.6 y FJ.12 |

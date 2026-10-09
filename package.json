@@ -51,7 +51,9 @@
     "ensayo:produccion": "node tools/ensayo_produccion.mjs",
     "aceptacion:integral": "node tools/aceptacion_integral.mjs",
     "informe:anr": "node tools/informe_anr.mjs",
-    "doc:tecnica": "node tools/doc_tecnica.mjs"
+    "doc:tecnica": "node tools/doc_tecnica.mjs",
+    "prueba:ingreso": "node tools/prueba_ingreso.mjs",
+    "prueba:adjuntos": "php tools/prueba_adjuntos.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

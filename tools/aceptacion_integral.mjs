@@ -45,7 +45,11 @@ const BACKEND = [
   ['Obj. 3', 'clientes'], ['Obj. 3', 'tarifas'], ['Obj. 3', 'facturacion'], ['Obj. 3', 'aprobacion'], ['Obj. 3', 'exportacion'],
   ['Obj. 4', 'recursos'], ['Obj. 4', 'asignacion'], ['Obj. 4', 'flota'], ['Obj. 4', 'indicadores'], ['Obj. 4', 'portal'],
   ['Obj. 5', 'sga_documentos'], ['Obj. 5', 'ambiental'], ['Obj. 5', 'no_conformidades'], ['Obj. 5', 'ocr'], ['Cierre', 'usuarios'], ['Cierre', 'instalar'],
+  // Fase 5 — Los Azules en la plataforma.
+  ['Fase 5', 'adjuntos'],
 ];
+// Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
+const FASE5 = ['ingreso'];
 const pasos = [
   ['Reglas duras', 'guard', [process.execPath, 'scripts/guard.mjs']],
   ...(process.argv.includes('--sin-build') ? [] : [['Build', 'build', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'run', 'build']]]),
@@ -59,6 +63,7 @@ const pasos = [
   ['Aceptación', 'oficina', [process.execPath, 'tools/prueba_oficina.mjs']],
   ['Aceptación', 'aceptacion_obj2', [process.execPath, 'tools/aceptacion_obj2.mjs']],
   ['Aceptación', 'ensayo_produccion', [process.execPath, 'tools/ensayo_produccion.mjs']],
+  ...FASE5.map((p) => ['Fase 5', p, [process.execPath, `tools/prueba_${p}.mjs`]]),
 ];
 
 const SALIDA = process.env.SALIDA_UI ?? path.join(RAIZ, 'node_modules', '.camca-capturas');

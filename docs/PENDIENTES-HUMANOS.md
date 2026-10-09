@@ -76,3 +76,14 @@ cambia algo que se había asumido por defecto, se actualiza `SUPUESTOS.md`.
   teléfono sin llamar a nadie. Si el teléfono lo robó alguien que también
   tiene acceso al sobre, además de revocarlo hay que **dar de baja y
   reactivar** al chofer, que sí vence todos sus códigos.
+
+## Fase 5 — Los Azules en la plataforma
+
+| # | Qué | Quién | Por qué no se puede hacer desde acá |
+|---|---|---|---|
+| H22 | Confirmar que el PHP de Hostinger tiene **GD con WebP** (hPanel → Avanzado → Configuración de PHP → Extensiones, o un `phpinfo`) | Walter | Sólo afecta a las fotos de parada viejas (WebP) dentro de un PDF: las fotos de cada baño ya salen en JPEG (S26). Sin GD, esas van como «foto no disponible» |
+| H23 | **Acceso de lectura al Supabase de Juli** y una planilla chofer ↔ usuario y patente ↔ vehículo, si se quieren pasar los turnos ya cargados (S27) | Juli / Walter | Es una credencial de un tercero |
+| H24 | Que **Los Azules** apruebe ver las fotos de sus baños en el portal | CAMCA con el cliente | Es una decisión del cliente |
+| H25 | ~~Cómo certifica hoy CAMCA con Los Azules~~ — **resuelto el 09/10/2026** con la hoja «CERTIFICACIÓN LOS AZULES» del REG 28: por mes, con firma de las dos partes (S28). Queda saber quién firma del lado del cliente, que va a mano en el papel | Walter | — |
+| H26 | **Cargar en la plataforma los puntos de Los Azules** (los nueve sitios del REG 28, con su coordenada) y **los baños con el número que tienen pintado** | Coordinación, desde el panel | Son datos reales de la operación. Sin los baños cargados, cada número entra como «fuera del inventario» y la oficina lo concilia después (S21): no frena el uso, pero suma trabajo |
+| H27 | **Cortar la app de Juli** cuando termine el piloto (FJ.17): redirigir el Worker a `/app/` y dejar el Supabase en sólo lectura | Juli (o quien tenga la cuenta de Cloudflare y de Supabase) | Son cuentas de un tercero |

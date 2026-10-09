@@ -160,7 +160,10 @@ $('form-pin')?.addEventListener('submit', async (ev) => {
   if (navigator.onLine) {
     try {
       const datos = await api.entrarConPin(secreto, pin);
-      await sesion.establecer(datos, pin);
+      // POST /auth/pin no devuelve el secreto del teléfono: se entrega una sola
+      // vez, al activarlo. Sin pasarlo acá se guardaba cifrada una cadena vacía
+      // y en la entrada siguiente el PIN correcto daba «PIN incorrecto» (FJ.1).
+      await sesion.establecer({ ...datos, dispositivo: secreto }, pin);
     } catch (e) {
       if (e.esAuth) {
         // El servidor rechazo el dispositivo (revocado desde el panel).

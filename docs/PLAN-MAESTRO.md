@@ -117,6 +117,62 @@ Rama `plataforma-fase4`.
 
 ---
 
+## 5 bis. Fase 5 — Los Azules en la plataforma (ampliación) · 180 h
+
+Rama `plataforma-fase5`. **Fuera de las 700 h del Presupuesto 2**: el 09/10/2026
+Walter pidió «dejar todo en una sola plataforma», es decir, que lo que hoy hace
+la app aparte de Juli para Los Azules (`docs/CAMCA-JULI-COMPARACION.md`) lo haga
+la plataforma, y que la app de Juli se dé de baja. Las horas se cuentan aparte
+(§7) y con trailer `Obj: 5bis`.
+
+**Lo que mostró el REG 28 real** (`docs/referencias/REG 28-REGISTRO DIARIO
+CAMCA .xlsx`, recibido el 09/10/2026, fuera de git): la hoja «CERTIFICACIÓN LOS
+AZULES» es el respaldo **mensual** con el que CAMCA certifica ante el cliente.
+Resume por **punto de servicio** (Predio Calingasta, Km 0, Km 14, Km 19, Km 22,
+Km 27, Candadito, La Virgencita, Barrealito) cuántas **limpiezas** y cuántos
+**desagotes** hubo, lista cada servicio con su número de remito, su disposición
+final y el operador, y lleva observaciones y las firmas de CAMCA y de Los
+Azules. Las observaciones de esa hoja son errores de carga a mano (un remito en
+dos desagotes, un número fuera de serie, un nombre de cliente mal escrito):
+exactamente lo que la plataforma evita por construcción. Por eso la propuesta
+original (certificar por día, supuesto S28) cambia: **se certifica por mes**
+(FJ.12), desde los remitos que la plataforma ya emite por parada.
+
+**El modelo.** Los puntos de servicio son **sitios** del cliente; los baños son
+**equipos** (`activo`) con su número. Una campaña (F3.7) genera la jornada de
+cada día (FJ.4). En esa jornada el chofer abre su **turno**, va agregando los
+puntos donde trabaja (paradas no planificadas, FJ.6) y en cada uno registra
+**cada baño por su número con dos fotos** (por fuera y por dentro) y cada
+**desagote con sus litros**. Odómetro y combustible van por vehículo. Lo que se
+certifica sale de lo mismo que ya se certifica: R28 → remito firmado con QR →
+certificación mensual.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| FJ.1 | **Correcciones previas**: el PIN dejaba afuera al chofer después de su primera entrada con señal (la sesión renovada guardaba cifrado un secreto vacío); las fotos JPEG quedaban guardadas como WebP | 4 | `node tools/prueba_ingreso.mjs`: dos entradas con señal seguidas, una sin señal y un PIN equivocado, en Chromium contra servidor y base reales (sin el arreglo: 6 fallas). `php tools/prueba_adjuntos.php`: JPEG, WebP y PNG por sus bytes, por trozos, y lo que no es imagen se guarda como binario sin trabar el carril del teléfono |
+| FJ.2 | **El cierre del día llega al servidor**: `sync_batch` aplica `jornada_cerrada` (idempotente, sólo desde «en curso» o «planificada», sólo el chofer de la jornada o de su asignación) | 4 | Mismo lote tres veces → una transición y un eslabón de auditoría; jornada ajena → rechazada con motivo; jornada ya confirmada por la oficina → no cambia |
+| FJ.3 | **Varias rutas y varios choferes por día**: `planificar_dia` materializa todas las rutas activas del día (hoy sólo una); `GET /dia` devuelve las jornadas del chofer (la suya, la de su cuadrilla asignada o una sin asignar); la app elige la jornada por id y no por fecha | 8 | Dos choferes el mismo día: cada uno ve sólo la suya; uno sin asignación no ve la asignada a otro; un tercero de la misma cuadrilla sí puede cargar |
+| FJ.4 | **Las campañas generan jornadas**: migración 0032 (`jornada.ruta_id` admite NULL, `campana_id`, `asignacion_id`); cada día de la campaña tiene su jornada, con una parada en el sitio de la campaña si lo tiene; los `JOIN ruta_plantilla` pasan a `LEFT JOIN` y la jornada se nombra por la campaña | 12 | Campaña de 4 días → 4 jornadas; repetir no duplica; cancelada → sin jornada; regresión: desvíos, facturación, indicadores, documentos y flota sin cambios |
+| FJ.5 | **Turnos** mañana / tarde / noche en las jornadas de campaña: migración 0033 (`turno`, único por jornada y turno), eventos `turno_iniciado` / `turno_cerrado`, pantalla de turno | 14 | Iniciar y cerrar con reenvíos → una fila; turno repetido → rechazo con motivo, nunca silencioso; chofer ajeno → rechazado; en Chromium, sin señal |
+| FJ.6 | **Servicio por unidad**: migración 0034 (`servicio_unidad`: limpieza de un baño o desagote, número declarado y equipo, posición, litros; `evidencia.servicio_id` y `categoria`). Baño por número con dos fotos obligatorias en el teléfono (el servidor nunca rechaza por fotos: marca «evidencia incompleta», R1); desagote con litros; puntos agregados en el momento; el diálogo guarda su borrador | 26 | Baño con 2 fotos → 2 evidencias con su categoría y su posición en el servidor; reenvío → 1 fila; número fuera del inventario → `fuera_inventario`; desagote sin litros → rechazado con motivo; en Chromium: cerrar el navegador a mitad de un baño y recuperarlo |
+| FJ.7 | **Desagotes en el módulo ambiental**: recolectado = litros reales de los desagotes + baños × litros por baño; el panel dice qué es dato y qué estimación | 6 | Desagote de 3.000 L + 10 baños → 5.000 L; uno anulado no suma |
+| FJ.8 | **Odómetro declarado** por vehículo y día: migración 0035, sólo dígitos, fin ≥ inicio, inicio ≥ último fin del vehículo, tope diario; escribe `jornada.km_odo` con fuente `declarado`; desvío si no coincide con el GPS | 12 | 45.820 → 46.010: 190 km declarados; «45.820» con punto se lee 45820; fin menor → bloqueado en el teléfono y marcado en el servidor; diferencia con el GPS mayor que la tolerancia → desvío |
+| FJ.9 | **Combustible**: migración 0036, cargas por vehículo y jornada (litros, km optativo, ticket como foto) | 10 | Dos cargas suman bien; 0 L o más del tope → rechazado; uuid repetido → 1 fila |
+| FJ.10 | **Imágenes en los PDF**: `Pdf.php` inserta JPEG; WebP → JPEG con GD si está, si no un recuadro «foto no disponible» | 8 | PDF con fotos válido (abre y las muestra); archivo dañado → recuadro y el PDF sale igual |
+| FJ.11 | **Informe del turno** (el PDF que hoy manda Juli, ahora del servidor): encabezado, km, combustible, baños y desagotes, detalle con las dos fotos lado a lado; lo que no subió figura «pendiente». En el teléfono, «Preparar» y «Compartir» con un toque reciente (evita el defecto 4 de Juli). El remito de la parada lleva los números de baño y los litros | 14 | Turno con 3 baños y 1 desagote → 6 fotos y los totales; otro chofer → 404; sin fotos subidas → «pendiente» |
+| FJ.12 | **Certificación mensual por cliente** (reemplaza la hoja «CERTIFICACIÓN LOS AZULES»): resumen por punto (limpiezas, desagotes, litros), detalle con fecha, remito, disposición final, operador y estado; observaciones automáticas; firmas de CAMCA y del cliente. Se emite congelada y numerada (`CERT-A-000001`), HTML y PDF | 14 | Un mes sembrado con los casos de la hoja real: los conteos por punto coinciden con SQL escrito aparte; corregir una jornada después deja la emitida igual byte a byte; un servicio sin remito o sin disposición aparece en observaciones |
+| FJ.13 | **Panel de oficina**: turnos por campaña y día, galería por baño, conciliación de números fuera del inventario, combustible (L/100 km por vehículo y mes), km declarado frente a GPS, certificaciones | 16 | Conciliar un número lo vincula al equipo; el chofer no entra (403); en Chromium |
+| FJ.14 | **Portal del cliente**: unidades atendidas por día y sus certificaciones | 6 | Otro cliente → 404 |
+| FJ.15 | **Importación desde Supabase** (optativa): `cli/importar_juli.php`, idempotente, contra un Supabase simulado | 12 | Dos corridas dan los mismos conteos; una fila sin puntos se informa |
+| FJ.16 | **Documentación y aceptación**: manuales, SUPUESTOS, PENDIENTES, técnica; aceptación de punta a punta de Los Azules sumada a la integral | 8 | `node tools/aceptacion_integral.mjs` en verde |
+| FJ.17 | **Transición**: piloto en paralelo, criterio de corte y baja de la app de Juli | 6 | Guía de corte y la redirección lista para que la aplique quien tiene la cuenta de Cloudflare |
+
+**Orden:** FJ.1 a FJ.4 primero (destraban todo lo demás), después FJ.5 y FJ.6,
+FJ.7 a FJ.9, FJ.10 a FJ.12, FJ.13 y FJ.14, y al final FJ.15 a FJ.17. Revisión
+adversarial al cerrar la fase (§1.9).
+
+---
+
 ## 6. Supuestos por defecto (se aplican sin frenar; todos reversibles)
 
 | # | Decisión que falta | Supuesto por defecto |
@@ -143,6 +199,13 @@ Rama `plataforma-fase4`.
 | **Fase 3** | **225** | **225** | **32,1 %** |
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
+| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 4 | FJ.1 cerrado |
+
+### Fase 5 — pasos cerrados
+
+| Paso | h | Commit | Verificación que lo respalda |
+|---|---|---|---|
+| FJ.1 | 4 | (este commit) | `node tools/prueba_ingreso.mjs`: el PIN entra con señal dos veces seguidas, sin señal, y rechaza uno equivocado; sin el arreglo, 6 fallas (la segunda entrada daba «PIN incorrecto»). `php tools/prueba_adjuntos.php`: 18 comprobaciones; JPEG → `.jpg`/`image/jpeg`, WebP, PNG, por trozos, y lo que no es imagen queda como binario con aviso, sin trabar el carril del teléfono |
 
 ### Pasos abiertos
 
