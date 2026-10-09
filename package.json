@@ -58,7 +58,8 @@
     "prueba:hoja-por-chofer": "node tools/prueba_hoja_por_chofer.mjs",
     "prueba:jornadas-campana": "php tools/prueba_jornadas_campana.php",
     "prueba:turnos": "node tools/prueba_turnos.mjs",
-    "prueba:unidades": "node tools/prueba_unidades.mjs"
+    "prueba:unidades": "node tools/prueba_unidades.mjs",
+    "prueba:desagotes-ambiental": "php tools/prueba_desagotes_ambiental.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",
