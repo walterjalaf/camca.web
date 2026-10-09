@@ -86,13 +86,14 @@ final class Desvios
                     pe.cantidad_plan, pe.cantidad_real, pe.arribo_utc, pe.cierre_utc,
                     pe.conciliacion, pe.flujo,
                     j.fecha, j.estado AS jornada_estado, j.km_odo, j.km_hav,
-                    r.id AS ruta_id, r.nombre AS ruta, r.km_estimado,
+                    j.ruta_id AS ruta_id, COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.km_estimado, 0) AS km_estimado,
                     s.id AS sitio_id, s.nombre AS sitio,
                     c.id AS cliente_id, c.nombre AS cliente,
                     u.nombre AS chofer
                FROM parada_ejecucion pe
                JOIN jornada j        ON j.id = pe.jornada_id
-               JOIN ruta_plantilla r ON r.id = j.ruta_id
+          LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+          LEFT JOIN campana cj       ON cj.id = j.campana_id
                JOIN sitio s          ON s.id = pe.sitio_id
           LEFT JOIN cliente c        ON c.id = s.cliente_id
           LEFT JOIN usuario u        ON u.id = j.chofer_id
@@ -159,6 +160,11 @@ final class Desvios
      * No salen de la consulta principal porque el JOIN es interno. Es el
      * síntoma de que el cron de planificación no corrió, y hasta ahora el día
      * quedaba fuera del informe en vez de encabezarlo.
+     *
+     * Sólo las de RUTA (JOIN interno a propósito): un día de campaña nace sin
+     * paradas cuando la campaña no tiene sitio, y el chofer agrega los
+     * puntos donde trabaja (FJ.6). Ahí «sin paradas» no dice que el cron
+     * falló.
      */
     private static function jornadasVacias(string $desde, string $hasta, array $filtros): array
     {

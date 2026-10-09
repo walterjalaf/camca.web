@@ -102,5 +102,16 @@ foreach ($dias as $fecha) {
     }
 }
 
+// Los dias de campaña (FJ.4). Las campañas nuevas ya crean sus jornadas al
+// planificarse; esto cubre las que se planificaron antes de que existiera, y
+// es idempotente: un dia que ya tiene su jornada no se toca.
+foreach (Db::todas("SELECT id, nombre FROM campana WHERE estado = 'planificada' AND hasta >= :h", [':h' => $dias[0]]) as $c) {
+    $nuevas = Db::tx(static fn() => Jornada::deCampana((int) $c['id']));
+    if ($nuevas !== []) {
+        $creadas += count($nuevas);
+        Cli::decir('Campaña ' . $c['nombre'] . ': ' . count($nuevas) . ' jornadas creadas.');
+    }
+}
+
 Cli::latir('planificar_dia', "$creadas jornadas, $paradas paradas");
 Cli::decir("Listo: $creadas jornadas nuevas, $paradas paradas planificadas.");

@@ -34,9 +34,11 @@ $hoy = camca_fecha_art(0);
 [$visible, $pv] = Jornada::condicionVisible('j', (int) $u['id']);
 $jornadas = Db::todas(
     "SELECT j.id, j.fecha, j.estado, j.chofer_id, j.km_odo, j.km_hav, j.km_fuente,
-            r.nombre AS ruta, r.color, r.km_estimado, r.dia_semana
+            COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.color, '#8a5a2b') AS color,
+            COALESCE(r.km_estimado, 0) AS km_estimado, r.dia_semana, j.campana_id
        FROM jornada j
-       JOIN ruta_plantilla r ON r.id = j.ruta_id
+       LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+       LEFT JOIN campana cj ON cj.id = j.campana_id
       WHERE j.fecha BETWEEN :d1 AND :d2 AND $visible
       ORDER BY j.fecha, j.id",
     [':d1' => $hoy, ':d2' => camca_fecha_art(6)] + $pv
@@ -127,6 +129,10 @@ foreach ($jornadas as $j) {
         'es_hoy'         => $j['fecha'] === $hoy,
         'estado'         => $j['estado'],
         'ruta'           => $j['ruta'],
+        // Un dia de campaña (FJ.4): la app le habilita turnos y agregar
+        // puntos en el momento (FJ.5, FJ.6).
+        'campana'        => $j['campana_id'] !== null,
+        'campana_id'     => $j['campana_id'] === null ? null : (int) $j['campana_id'],
         'color'          => $j['color'],
         'km_estimado'    => (float) $j['km_estimado'],
         'km_real'        => $j['km_odo'] !== null ? (float) $j['km_odo'] : ($j['km_hav'] !== null ? (float) $j['km_hav'] : null),

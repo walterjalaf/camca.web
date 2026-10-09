@@ -70,7 +70,7 @@ if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $fecha)) {
 
 $jornadas = Db::todas(
     "SELECT j.id, j.fecha, j.estado, j.km_odo, j.km_hav, j.km_fuente, j.cerrada_utc,
-            r.nombre AS ruta, r.km_estimado,
+            COALESCE(r.nombre, cj.nombre) AS ruta, COALESCE(r.km_estimado, 0) AS km_estimado,
             u.nombre AS chofer,
             ve.patente,
             (SELECT gu.id FROM gps_unidad gu WHERE gu.vehiculo_id = j.vehiculo_id AND gu.activa = 1 ORDER BY gu.id LIMIT 1) AS unidad_id,
@@ -82,11 +82,12 @@ $jornadas = Db::todas(
             (SELECT COUNT(*) FROM evidencia e WHERE e.jornada_id = j.id AND e.completa = 1) AS evidencias_ok,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id AND p.ambiguo = 1) AS ambiguas
        FROM jornada j
-       JOIN ruta_plantilla r ON r.id = j.ruta_id
+       LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+       LEFT JOIN campana cj ON cj.id = j.campana_id
        LEFT JOIN usuario u ON u.id = j.chofer_id
        LEFT JOIN vehiculo ve ON ve.id = j.vehiculo_id
       WHERE j.fecha = :f
-      ORDER BY r.dia_semana",
+      ORDER BY COALESCE(r.dia_semana, 9), j.id",
     [':f' => $fecha]
 );
 

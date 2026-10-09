@@ -230,9 +230,10 @@ final class Flota
     private static function jornadasDe(int $vehiculoId, string $fecha): array
     {
         $jornadas = Db::todas(
-            'SELECT j.id, j.estado, r.nombre AS ruta, u.nombre AS chofer
+            'SELECT j.id, j.estado, COALESCE(r.nombre, cj.nombre) AS ruta, u.nombre AS chofer
                FROM jornada j
-               JOIN ruta_plantilla r ON r.id = j.ruta_id
+               LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+               LEFT JOIN campana cj ON cj.id = j.campana_id
                LEFT JOIN usuario u ON u.id = j.chofer_id
               WHERE j.fecha = :f AND j.vehiculo_id = :v
               ORDER BY j.id',

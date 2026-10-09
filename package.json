@@ -55,7 +55,8 @@
     "prueba:ingreso": "node tools/prueba_ingreso.mjs",
     "prueba:adjuntos": "php tools/prueba_adjuntos.php",
     "prueba:cierre-jornada": "php tools/prueba_cierre_jornada.php",
-    "prueba:hoja-por-chofer": "node tools/prueba_hoja_por_chofer.mjs"
+    "prueba:hoja-por-chofer": "node tools/prueba_hoja_por_chofer.mjs",
+    "prueba:jornadas-campana": "php tools/prueba_jornadas_campana.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

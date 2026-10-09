@@ -216,9 +216,12 @@ final class Asignacion
                 foreach ($activos as $aid) Db::q('INSERT INTO campana_activo (campana_id, activo_id) VALUES (:c, :a)', [':c' => $id, ':a' => $aid]);
                 $asig = [];
                 foreach ($dias as $f) $asig[] = self::insertar($f, $cuadrilla, $vehiculo, null, $id, null, $personas, $usuarioId);
+                // Cada día con su jornada (FJ.4): sin ella el chofer no tiene
+                // hoja de ruta ni dónde cargar lo que hace.
+                $jornadas = Jornada::deCampana($id);
                 Hash::auditar('campana', $id, 'planificada', ['nombre' => $nombre, 'desde' => $desde, 'hasta' => $hasta,
-                    'cuadrilla' => $cuadrilla, 'vehiculo' => $vehiculo, 'activos' => $activos, 'dias' => count($dias)]);
-                return ['id' => $id, 'asignaciones' => $asig];
+                    'cuadrilla' => $cuadrilla, 'vehiculo' => $vehiculo, 'activos' => $activos, 'dias' => count($dias), 'jornadas' => $jornadas]);
+                return ['id' => $id, 'asignaciones' => $asig, 'jornadas' => $jornadas];
             });
         } catch (PDOException $e) {
             if (Db::esDuplicado($e)) throw new ErrorConflicto('Otra planificación tomó alguno de esos días en este momento. Volvé a mirar.', 'ASIGNACION_SIMULTANEA');
@@ -234,10 +237,16 @@ final class Asignacion
             if ($c === null) throw new ErrorNoEncontrado('No existe esa campaña.');
             if ($c['estado'] === 'cancelada') throw new ErrorConflicto('Ya estaba cancelada.', 'YA_CANCELADA');
             Db::q("UPDATE campana SET estado = 'cancelada', cancelada_motivo = :m WHERE id = :i", [':m' => mb_substr(trim($motivo), 0, 255), ':i' => $id]);
-            foreach (Db::todas("SELECT id FROM asignacion WHERE campana_id = :c AND estado = 'planificada'", [':c' => $id]) as $a) {
+            $jornadas = [];
+            foreach (Db::todas("SELECT id, jornada_id FROM asignacion WHERE campana_id = :c AND estado = 'planificada'", [':c' => $id]) as $a) {
                 self::apagar((int) $a['id'], 'Campaña cancelada: ' . $motivo);
+                if ($a['jornada_id'] !== null) $jornadas[] = (int) $a['jornada_id'];
             }
-            Hash::auditar('campana', $id, 'cancelada', ['motivo' => $motivo, 'por' => $usuarioId]);
+            // Los días que nadie trabajó pierden su jornada; los que tienen
+            // trabajo hecho la conservan (FJ.4).
+            $retiradas = array_values(array_filter($jornadas, static fn(int $j) => Jornada::retirarSiVacia($j)));
+            Hash::auditar('campana', $id, 'cancelada', ['motivo' => $motivo, 'por' => $usuarioId,
+                'jornadas_retiradas' => $retiradas, 'jornadas_con_trabajo' => array_values(array_diff($jornadas, $retiradas))]);
         });
     }
 

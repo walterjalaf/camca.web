@@ -150,6 +150,90 @@ final class Jornada
     }
 
     /**
+     * Las jornadas de una campaña (FJ.4): una por cada día con su asignación
+     * viva. Antes la campaña creaba las asignaciones y ninguna jornada, así
+     * que el chofer de Los Azules no tenía hoja de ruta ni dónde cargar nada.
+     *
+     * Idempotente: el día que ya tiene su jornada no se toca. Si la campaña
+     * tiene un sitio, la jornada nace con una parada ahí; si no, nace vacía y
+     * el chofer agrega los puntos donde trabaja (FJ.6).
+     *
+     * Va adentro de la transacción del que llama.
+     *
+     * @return int[] ids de las jornadas creadas en esta llamada
+     */
+    public static function deCampana(int $campanaId): array
+    {
+        $c = Db::una('SELECT id, sitio_id, estado FROM campana WHERE id = :c', [':c' => $campanaId]);
+        if ($c === null || $c['estado'] !== 'planificada') return [];
+
+        $creadas = [];
+        $dias = Db::todas(
+            "SELECT id, fecha, vehiculo_id FROM asignacion
+              WHERE campana_id = :c AND estado = 'planificada' AND jornada_id IS NULL ORDER BY fecha",
+            [':c' => $campanaId]
+        );
+        foreach ($dias as $a) {
+            // Si el día ya tuvo jornada (una asignación anterior cancelada con
+            // trabajo hecho), se reusa: la jornada de campaña es única por día.
+            $j = Db::col('SELECT id FROM jornada WHERE fecha = :f AND campana_id = :c', [':f' => $a['fecha'], ':c' => $campanaId]);
+            if ($j === null) {
+                Db::q(
+                    "INSERT INTO jornada (fecha, ruta_id, campana_id, vehiculo_id, estado, creado_utc)
+                     VALUES (:f, NULL, :c, :v, 'planificada', UTC_TIMESTAMP())",
+                    [':f' => $a['fecha'], ':c' => $campanaId, ':v' => $a['vehiculo_id']]
+                );
+                $j = Db::insertarId();
+                $creadas[] = $j;
+                if ($c['sitio_id'] !== null) {
+                    // Lo planificado en el sitio: los baños reservados para la
+                    // campaña, o uno si no se reservó ninguno.
+                    $banios = (int) Db::col(
+                        "SELECT COUNT(*) FROM campana_activo ca JOIN activo a ON a.id = ca.activo_id
+                          WHERE ca.campana_id = :c AND a.tipo = 'bano'", [':c' => $campanaId]);
+                    Db::q(
+                        "INSERT INTO parada_ejecucion (jornada_id, sitio_id, orden, cantidad_plan, estado, cluster_id)
+                         VALUES (:j, :s, 1, :n, 'planificada', (SELECT cluster_id FROM sitio WHERE id = :s2))",
+                        [':j' => $j, ':s' => $c['sitio_id'], ':n' => max(1, $banios), ':s2' => $c['sitio_id']]
+                    );
+                }
+            } else {
+                Db::q('UPDATE jornada SET vehiculo_id = COALESCE(vehiculo_id, :v) WHERE id = :j', [':v' => $a['vehiculo_id'], ':j' => $j]);
+            }
+            // El vínculo con la asignación es el mismo que tiene una ruta: de
+            // ahí sale quién de la cuadrilla puede ver y cargar (FJ.3).
+            Db::q('UPDATE asignacion SET jornada_id = :j, jornada_viva = :j2 WHERE id = :a', [':j' => $j, ':j2' => $j, ':a' => $a['id']]);
+        }
+        return $creadas;
+    }
+
+    /**
+     * Un día de campaña que se cancela pierde su jornada SÓLO si nadie la
+     * trabajó: sin eventos del teléfono, sin fotos y con todas sus paradas
+     * planificadas. Si hubo trabajo, la jornada queda —es trabajo hecho— y
+     * sólo se suelta de la asignación cancelada.
+     *
+     * @return bool true si la jornada se retiró
+     */
+    public static function retirarSiVacia(int $jornadaId): bool
+    {
+        $j = Db::una('SELECT id, estado, campana_id FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
+        if ($j === null || $j['campana_id'] === null) return false;
+        $vivas = (int) Db::col("SELECT COUNT(*) FROM asignacion WHERE jornada_id = :j AND estado = 'planificada'", [':j' => $jornadaId]);
+        $tocada = $j['estado'] !== 'planificada'
+            || (int) Db::col('SELECT COUNT(*) FROM evento_sync WHERE jornada_id = :j', [':j' => $jornadaId]) > 0
+            || (int) Db::col('SELECT COUNT(*) FROM evidencia WHERE jornada_id = :j', [':j' => $jornadaId]) > 0
+            || (int) Db::col("SELECT COUNT(*) FROM parada_ejecucion WHERE jornada_id = :j AND estado <> 'planificada'", [':j' => $jornadaId]) > 0;
+        // Con trabajo hecho, la asignación cancelada sigue diciendo de qué
+        // jornada era: es la historia de ese día.
+        if ($vivas > 0 || $tocada) return false;
+        Db::q("UPDATE asignacion SET jornada_id = NULL, jornada_viva = NULL WHERE jornada_id = :j AND estado = 'cancelada'", [':j' => $jornadaId]);
+        Db::q('DELETE FROM parada_ejecucion WHERE jornada_id = :j', [':j' => $jornadaId]);
+        Db::q('DELETE FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+        return true;
+    }
+
+    /**
      * Una jornada cerrada con fotos pendientes pasa a confirmada cuando sube
      * la última. Sin esto, «cerrada_confirmada» no lo alcanzaba nunca nadie
      * que hubiera cerrado sin señal, que es el caso normal arriba del cerro.

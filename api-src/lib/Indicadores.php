@@ -45,8 +45,8 @@ final class Indicadores
 
         // --- Km, por día ---------------------------------------------------------
         $km = array_fill_keys($dias, ['estimado' => 0.0, 'medido' => 0.0, 'jornadas' => 0, 'con_medicion' => 0]);
-        foreach (Db::todas('SELECT j.fecha, r.km_estimado, COALESCE(j.km_odo, j.km_hav) AS medido
-                              FROM jornada j JOIN ruta_plantilla r ON r.id = j.ruta_id WHERE j.fecha BETWEEN :d AND :h', $p) as $x) {
+        foreach (Db::todas('SELECT j.fecha, COALESCE(r.km_estimado, 0) AS km_estimado, COALESCE(j.km_odo, j.km_hav) AS medido
+                              FROM jornada j LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id WHERE j.fecha BETWEEN :d AND :h', $p) as $x) {
             $km[$x['fecha']]['estimado'] += (float) $x['km_estimado'];
             $km[$x['fecha']]['jornadas']++;
             if ($x['medido'] !== null) {

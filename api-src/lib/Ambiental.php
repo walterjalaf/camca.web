@@ -194,11 +194,12 @@ final class Ambiental
         $tol = self::tolerancia();
 
         $servicios = Db::todas(
-            "SELECT pe.id AS parada_id, pe.jornada_id, j.fecha, r.nombre AS ruta, s.nombre AS sitio, c.nombre AS cliente,
+            "SELECT pe.id AS parada_id, pe.jornada_id, j.fecha, COALESCE(r.nombre, cj.nombre) AS ruta, s.nombre AS sitio, c.nombre AS cliente,
                     COALESCE(pe.cantidad_real, pe.cantidad_plan) AS banos
                FROM parada_ejecucion pe
                JOIN jornada j         ON j.id = pe.jornada_id
-               JOIN ruta_plantilla r  ON r.id = j.ruta_id
+               LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+               LEFT JOIN campana cj   ON cj.id = j.campana_id
                JOIN sitio s           ON s.id = pe.sitio_id
                LEFT JOIN cliente c    ON c.id = s.cliente_id
               WHERE pe.estado = 'ejecutada' AND j.fecha BETWEEN :d AND :h
@@ -329,8 +330,9 @@ final class Ambiental
             'jornadas' => $d['jornadas'] ?? '',
         ], Db::todas(
             "SELECT d.*, p.nombre AS planta, v.patente,
-                    (SELECT GROUP_CONCAT(CONCAT(DATE_FORMAT(j.fecha, '%d/%m'), ' ', r.nombre) ORDER BY j.fecha SEPARATOR ' · ')
-                       FROM amb_disposicion_jornada dj JOIN jornada j ON j.id = dj.jornada_id JOIN ruta_plantilla r ON r.id = j.ruta_id
+                    (SELECT GROUP_CONCAT(CONCAT(DATE_FORMAT(j.fecha, '%d/%m'), ' ', COALESCE(r.nombre, cj.nombre)) ORDER BY j.fecha SEPARATOR ' · ')
+                       FROM amb_disposicion_jornada dj JOIN jornada j ON j.id = dj.jornada_id
+                       LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id LEFT JOIN campana cj ON cj.id = j.campana_id
                       WHERE dj.disposicion_id = d.id) AS jornadas
                FROM amb_disposicion d JOIN amb_planta p ON p.id = d.planta_id LEFT JOIN vehiculo v ON v.id = d.vehiculo_id
               WHERE d.fecha BETWEEN :d AND :h ORDER BY d.fecha DESC, d.id DESC",
