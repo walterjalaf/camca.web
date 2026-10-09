@@ -49,7 +49,7 @@ const BACKEND = [
   ['Fase 5', 'adjuntos'], ['Fase 5', 'cierre_jornada'],
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
-const FASE5 = ['ingreso'];
+const FASE5 = ['ingreso', 'hoja_por_chofer'];
 const pasos = [
   ['Reglas duras', 'guard', [process.execPath, 'scripts/guard.mjs']],
   ...(process.argv.includes('--sin-build') ? [] : [['Build', 'build', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'run', 'build']]]),

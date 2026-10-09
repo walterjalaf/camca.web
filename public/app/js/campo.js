@@ -145,9 +145,12 @@ function guardarEstado() {
 // ------------------------------------------------------------------
 // Pintado
 // ------------------------------------------------------------------
+// La jornada se elige por su id, no por la fecha (FJ.3): el mismo dia puede
+// haber dos (la ruta de la ciudad y un dia de campaña) y por fecha la segunda
+// no se podia abrir nunca.
 function jornadaActual() {
   if (!estado.jornadas.length) return null;
-  return estado.jornadas.find((j) => j.fecha === estado.seleccionada)
+  return estado.jornadas.find((j) => j.id === estado.seleccionada)
       ?? estado.jornadas.find((j) => j.es_hoy)
       ?? estado.jornadas[0];
 }
@@ -176,7 +179,7 @@ async function pintar() {
       '<p class="app-nota">No hay ruta planificada. Avisá a coordinación.</p></div>';
     return;
   }
-  estado.seleccionada = j.fecha;
+  estado.seleccionada = j.id;
 
   // Se consulta UNA vez y se reparte: el resumen y el cierre tienen que
   // contar lo mismo. Consultando cada uno por su cuenta pueden mostrar dos
@@ -204,9 +207,9 @@ function pintarDias() {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'dia-tab';
-    b.setAttribute('aria-pressed', String(j.fecha === estado.seleccionada));
-    b.textContent = j.ruta + (j.es_hoy ? ' (hoy)' : '');
-    b.onclick = () => { estado.seleccionada = j.fecha; pintar(); };
+    b.setAttribute('aria-pressed', String(j.id === estado.seleccionada));
+    b.textContent = j.ruta + (j.es_hoy ? ' (hoy)' : ' · ' + j.fecha.slice(8, 10) + '/' + j.fecha.slice(5, 7));
+    b.onclick = () => { estado.seleccionada = j.id; pintar(); };
     cont.appendChild(b);
   }
 }

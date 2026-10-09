@@ -42,6 +42,7 @@ $ahora = time();
 $aceptados = [];
 $duplicados = [];
 $rechazados = [];
+$jornadasTocadas = [];   // jornadas con algun evento aceptado en este lote
 
 foreach ($eventos as $ev) {
     $uuid = is_string($ev['uuid'] ?? null) ? strtolower($ev['uuid']) : null;
@@ -109,6 +110,7 @@ foreach ($eventos as $ev) {
             ]);
         });
         $aceptados[] = $uuid;
+        if ($jornadaId !== null) $jornadasTocadas[$jornadaId] = true;
     } catch (PDOException $e) {
         if (Db::esDuplicado($e)) {
             // Ya estaba: el cliente puede sacarlo de la cola con tranquilidad.
@@ -325,14 +327,14 @@ function camca_registrar_conformidad(int $paradaId, int $jornadaId, array $datos
     );
 }
 
-// Si la jornada quedo con todas sus paradas resueltas, se marca en curso o
-// cerrada segun corresponda. No se toca una jornada ya cerrada y confirmada.
-if ($aceptados !== []) {
-    $jornadas = array_values(array_unique(array_filter(array_map(
-        static fn($e) => isset($e['jornada_id']) ? (int) $e['jornada_id'] : null,
-        $eventos
-    ))));
-    foreach ($jornadas as $jid) {
+// La jornada con trabajo aceptado pasa a «en curso», y si no tenia dueño la
+// toma este chofer (FJ.3): desde ahi no le aparece a otro que no sea de la
+// cuadrilla. Solo las jornadas con algun evento ACEPTADO: antes se marcaban
+// todas las del lote, incluso una ajena cuyo evento se habia rechazado.
+if ($jornadasTocadas !== []) {
+    foreach (array_keys($jornadasTocadas) as $jid) {
+        if (Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jid]) === null) continue;
+        Jornada::tomar($jid, (int) $u['id']);
         Db::q(
             "UPDATE jornada SET estado = 'en_curso', abierta_utc = COALESCE(abierta_utc, UTC_TIMESTAMP())
               WHERE id = :j AND estado = 'planificada'",

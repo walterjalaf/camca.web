@@ -37,6 +37,37 @@ final class Jornada
         return !self::tieneAsignacion($jornadaId);
     }
 
+    /**
+     * La misma regla que puedeEscribir, como condición SQL para listar: las
+     * jornadas que el chofer ve en su hoja de ruta (FJ.3). Antes GET /dia
+     * devolvía todas las de la semana, de todos: con un segundo camión, cada
+     * chofer veía también la ruta del otro.
+     *
+     * Devuelve [sql, parámetros]. Los parámetros tienen nombres propios
+     * porque la conexión no emula los prepares y un nombre no se repite.
+     */
+    public static function condicionVisible(string $alias, int $usuarioId): array
+    {
+        $a = preg_replace('/[^a-z0-9_]/i', '', $alias);
+        $sql = "($a.chofer_id = :vis_u1
+                 OR EXISTS (SELECT 1 FROM asignacion vis_a
+                              JOIN asignacion_persona vis_ap ON vis_ap.asignacion_id = vis_a.id
+                              JOIN persona vis_pe ON vis_pe.id = vis_ap.persona_id
+                             WHERE vis_a.jornada_id = $a.id AND vis_a.estado = 'planificada' AND vis_pe.usuario_id = :vis_u2)
+                 OR ($a.chofer_id IS NULL AND NOT EXISTS (SELECT 1 FROM asignacion vis_b
+                                                          WHERE vis_b.jornada_id = $a.id AND vis_b.estado = 'planificada')))";
+        return [$sql, [':vis_u1' => $usuarioId, ':vis_u2' => $usuarioId]];
+    }
+
+    /**
+     * La jornada sin dueño la toma el primero que la trabaja. Desde ahí deja
+     * de aparecerle a otro chofer que no sea de la cuadrilla.
+     */
+    public static function tomar(int $jornadaId, int $usuarioId): void
+    {
+        Db::q('UPDATE jornada SET chofer_id = :u WHERE id = :j AND chofer_id IS NULL', [':u' => $usuarioId, ':j' => $jornadaId]);
+    }
+
     /** ¿El usuario es parte de la cuadrilla asignada a esa jornada? */
     public static function esDeLaCuadrilla(int $jornadaId, int $usuarioId): bool
     {

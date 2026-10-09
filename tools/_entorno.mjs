@@ -247,6 +247,49 @@ return true;
       echo json_encode(['chofer' => $u, 'supervisor' => $s, 'codigo' => $cod]);`);
   }
 
+  /** Código de activación para un usuario que ya existe. */
+  codigoPara(usuarioId, cuerpo) {
+    return this.phpJson(`
+      $s = (int) Db::col("SELECT id FROM usuario WHERE rol = 'supervisor' ORDER BY id LIMIT 1");
+      if ($s === 0) {
+        Db::q("INSERT INTO usuario (nombre, email, rol, activo, creado_utc) VALUES ('Coordinación', 'coord@camca.test', 'supervisor', 1, UTC_TIMESTAMP())");
+        $s = Db::insertarId();
+      }
+      $ALF = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+      $cuerpo = ${JSON.stringify(cuerpo)};
+      $suma = 0;
+      foreach (str_split($cuerpo) as $i => $c) $suma += strpos($ALF, $c) * ($i + 1);
+      $cod = substr($cuerpo, 0, 4) . '-' . substr($cuerpo, 4) . $ALF[$suma % strlen($ALF)];
+      Db::q("INSERT INTO codigo_enrolamiento (codigo, usuario_id, emitido_por, emitido_utc, expira_utc)
+             VALUES (:c, :u, :e, UTC_TIMESTAMP(), DATE_ADD(UTC_TIMESTAMP(), INTERVAL 7 DAY))",
+            [':c' => $cod, ':u' => ${Number(usuarioId)}, ':e' => $s]);
+      echo json_encode(['codigo' => $cod]);`).codigo;
+  }
+
+  /** Activa el teléfono en el navegador con un código y un PIN; queda en la hoja de ruta. */
+  async activar(page, codigo, pin = '246810') {
+    await page.goto(this.url + '/app/', { waitUntil: 'load' });
+    await page.waitForSelector('#pantalla-enrolar:not([hidden])', { timeout: 10000 });
+    await page.fill('#codigo', codigo);
+    await page.fill('#pin-nuevo', pin);
+    await page.fill('#pin-repetir', pin);
+    await page.click('#form-enrolar button[type=submit]');
+    await page.waitForURL('**/app/campo/**', { timeout: 15000 });
+  }
+
+  /** Pedido a la API con el token de una sesión. */
+  async api(metodo, ruta, token, cuerpo) {
+    const r = await fetch(this.url + '/api/v1' + ruta, {
+      method: metodo,
+      headers: { Accept: 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}),
+                 ...(cuerpo !== undefined ? { 'Content-Type': 'application/json' } : {}) },
+      body: cuerpo !== undefined ? JSON.stringify(cuerpo) : undefined,
+    });
+    let json = null;
+    try { json = await r.json(); } catch { /* no era JSON */ }
+    return { estado: r.status, json, datos: json?.datos ?? null };
+  }
+
   /** Eventos «excepcion» y «fatal» en el log de la API: los 500 de verdad. */
   errores500() {
     const dir = path.join(this.PRIV, 'logs');

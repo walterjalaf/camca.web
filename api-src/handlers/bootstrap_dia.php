@@ -28,15 +28,18 @@ function camca_fecha_art(int $dias = 0): string
 
 $hoy = camca_fecha_art(0);
 
-// Jornadas de hoy y de los proximos 6 dias.
+// Jornadas de hoy y de los proximos 6 dias QUE SON DE ESTE CHOFER (FJ.3): la
+// suya, la de su cuadrilla asignada o una sin asignar. Antes venian todas, y
+// con un segundo camion cada chofer veia tambien la ruta del otro.
+[$visible, $pv] = Jornada::condicionVisible('j', (int) $u['id']);
 $jornadas = Db::todas(
     "SELECT j.id, j.fecha, j.estado, j.chofer_id, j.km_odo, j.km_hav, j.km_fuente,
             r.nombre AS ruta, r.color, r.km_estimado, r.dia_semana
        FROM jornada j
        JOIN ruta_plantilla r ON r.id = j.ruta_id
-      WHERE j.fecha BETWEEN :d1 AND :d2
-      ORDER BY j.fecha",
-    [':d1' => $hoy, ':d2' => camca_fecha_art(6)]
+      WHERE j.fecha BETWEEN :d1 AND :d2 AND $visible
+      ORDER BY j.fecha, j.id",
+    [':d1' => $hoy, ':d2' => camca_fecha_art(6)] + $pv
 );
 
 if ($jornadas === []) {

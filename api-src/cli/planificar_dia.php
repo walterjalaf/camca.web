@@ -37,64 +37,68 @@ foreach ($dias as $fecha) {
     $diaSemana = (int) date('N', strtotime($fecha));
     if ($diaSemana === 7) continue;
 
-    $ruta = Db::una(
-        'SELECT id, nombre, km_estimado FROM ruta_plantilla WHERE dia_semana = :d AND activa = 1',
+    // TODAS las rutas activas del dia (FJ.3). Antes se tomaba una sola: con
+    // un segundo camion el mismo dia, su ruta no se planificaba nunca.
+    $rutas = Db::todas(
+        'SELECT id, nombre, km_estimado FROM ruta_plantilla WHERE dia_semana = :d AND activa = 1 ORDER BY id',
         [':d' => $diaSemana]
     );
-    if ($ruta === null) {
+    if ($rutas === []) {
         Cli::decir("Sin ruta activa para el dia $diaSemana ($fecha).");
         continue;
     }
 
-    $jornadaId = Db::col(
-        'SELECT id FROM jornada WHERE fecha = :f AND ruta_id = :r',
-        [':f' => $fecha, ':r' => $ruta['id']]
-    );
-
-    if ($jornadaId === null) {
-        Db::q(
-            'INSERT INTO jornada (fecha, ruta_id, estado, creado_utc)
-             VALUES (:f, :r, :e, UTC_TIMESTAMP())',
-            [':f' => $fecha, ':r' => $ruta['id'], ':e' => 'planificada']
+    foreach ($rutas as $ruta) {
+        $jornadaId = Db::col(
+            'SELECT id FROM jornada WHERE fecha = :f AND ruta_id = :r',
+            [':f' => $fecha, ':r' => $ruta['id']]
         );
-        $jornadaId = Db::insertarId();
-        $creadas++;
-        Cli::decir("Jornada creada: $fecha · {$ruta['nombre']}");
-    }
 
-    // Las paradas se insertan con INSERT IGNORE sobre (jornada_id, orden):
-    // si la plantilla cambio, las nuevas entran y las ya ejecutadas no se pisan.
-    $plantilla = Db::todas(
-        'SELECT orden, sitio_id, cantidad FROM parada_plantilla
-          WHERE ruta_id = :r AND activa = 1 ORDER BY orden',
-        [':r' => $ruta['id']]
-    );
+        if ($jornadaId === null) {
+            Db::q(
+                'INSERT INTO jornada (fecha, ruta_id, estado, creado_utc)
+                 VALUES (:f, :r, :e, UTC_TIMESTAMP())',
+                [':f' => $fecha, ':r' => $ruta['id'], ':e' => 'planificada']
+            );
+            $jornadaId = Db::insertarId();
+            $creadas++;
+            Cli::decir("Jornada creada: $fecha · {$ruta['nombre']}");
+        }
 
-    foreach ($plantilla as $p) {
-        $existe = Db::col(
-            'SELECT id FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',
-            [':j' => $jornadaId, ':o' => $p['orden']]
+        // Las paradas se insertan con INSERT IGNORE sobre (jornada_id, orden):
+        // si la plantilla cambio, las nuevas entran y las ya ejecutadas no se pisan.
+        $plantilla = Db::todas(
+            'SELECT orden, sitio_id, cantidad FROM parada_plantilla
+              WHERE ruta_id = :r AND activa = 1 ORDER BY orden',
+            [':r' => $ruta['id']]
         );
-        if ($existe !== null) continue;
 
-        // El cluster viaja a la parada para que la app sepa, sin consultar
-        // nada mas, que esta parada comparte coordenada con otra del dia y
-        // que hay que desambiguar a mano.
-        $cluster = Db::col('SELECT cluster_id FROM sitio WHERE id = :s', [':s' => $p['sitio_id']]);
+        foreach ($plantilla as $p) {
+            $existe = Db::col(
+                'SELECT id FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',
+                [':j' => $jornadaId, ':o' => $p['orden']]
+            );
+            if ($existe !== null) continue;
 
-        Db::q(
-            'INSERT INTO parada_ejecucion (jornada_id, sitio_id, orden, cantidad_plan, estado, cluster_id)
-             VALUES (:j, :s, :o, :c, :e, :cl)',
-            [
-                ':j'  => $jornadaId,
-                ':s'  => $p['sitio_id'],
-                ':o'  => $p['orden'],
-                ':c'  => $p['cantidad'],
-                ':e'  => 'planificada',
-                ':cl' => $cluster,
-            ]
-        );
-        $paradas++;
+            // El cluster viaja a la parada para que la app sepa, sin consultar
+            // nada mas, que esta parada comparte coordenada con otra del dia y
+            // que hay que desambiguar a mano.
+            $cluster = Db::col('SELECT cluster_id FROM sitio WHERE id = :s', [':s' => $p['sitio_id']]);
+
+            Db::q(
+                'INSERT INTO parada_ejecucion (jornada_id, sitio_id, orden, cantidad_plan, estado, cluster_id)
+                 VALUES (:j, :s, :o, :c, :e, :cl)',
+                [
+                    ':j'  => $jornadaId,
+                    ':s'  => $p['sitio_id'],
+                    ':o'  => $p['orden'],
+                    ':c'  => $p['cantidad'],
+                    ':e'  => 'planificada',
+                    ':cl' => $cluster,
+                ]
+            );
+            $paradas++;
+        }
     }
 }
 
