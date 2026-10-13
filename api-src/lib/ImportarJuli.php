@@ -68,6 +68,10 @@ final class ImportarJuli
         curl_setopt_array($c, [
             CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 10,
             CURLOPT_TIMEOUT => 60, CURLOPT_HTTPHEADER => $cabeceras,
+            // Con tope: un objeto enorme del bucket se cargaba entero en
+            // memoria y cortaba la corrida (revisión de la Fase 5).
+            CURLOPT_MAXFILESIZE => 25 * 1024 * 1024, CURLOPT_NOPROGRESS => false,
+            CURLOPT_XFERINFOFUNCTION => static fn($c, $total, $bajado) => $bajado > 25 * 1024 * 1024 ? 1 : 0,
         ]);
         $cuerpo = curl_exec($c);
         $estado = (int) curl_getinfo($c, CURLINFO_RESPONSE_CODE);
@@ -103,7 +107,14 @@ final class ImportarJuli
             if (!is_array($f) || !isset($f['id'])) { $r['omitidas']++; $r['avisos'][] = 'Una fila sin id: no se puede importar.'; continue; }
             $id = (string) $f['id'];
             $turnoUuid = self::uuid('turno', $id);
-            if (Db::col('SELECT id FROM turno WHERE uuid = :u', [':u' => $turnoUuid]) !== null) { $r['ya_estaban']++; continue; }
+            if (Db::col('SELECT id FROM turno WHERE uuid = :u', [':u' => $turnoUuid]) !== null) {
+                $r['ya_estaban']++;
+                // Las fotos que no bajaron la primera vez (sin --url, un corte)
+                // se buscan de nuevo: el turno se saltea, sus fotos no
+                // (revisión de la Fase 5).
+                if (!$simular) $r['fotos'] += self::recuperarFotos($f, $id, $hostFotos, $clave, $avisar);
+                continue;
+            }
 
             $fecha = is_string($f['fecha'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $f['fecha']) ? $f['fecha'] : null;
             $turno = self::TURNOS[self::normal((string) ($f['turno'] ?? ''))] ?? null;
@@ -127,8 +138,12 @@ final class ImportarJuli
             $puntos = is_array($f['puntos_atendidos'] ?? null) ? $f['puntos_atendidos'] : [];
             if ($puntos === []) $avisar($f, 'no tiene puntos atendidos: entra el turno solo.');
             $servicios = [];
+            $vistos = [];
             foreach ($puntos as $k => $p) {
                 $orden = (string) ($p['orden'] ?? $k + 1);
+                // Dos puntos con el mismo orden daban el mismo uuid y cortaban la corrida.
+                if (isset($vistos[$orden])) $orden .= '-' . $k;
+                $vistos[$orden] = true;
                 $tipo = ($p['tipo'] ?? '') === 'camara' ? 'desagote' : (($p['tipo'] ?? '') === 'bano' ? 'limpieza' : null);
                 $hora = is_string($p['hora'] ?? null) && strtotime($p['hora']) !== false ? gmdate('Y-m-d H:i:s', (int) strtotime($p['hora'])) : $inicio;
                 [$sitio, $exacto] = self::sitio((string) ($p['ubicacion'] ?? ''), $mapa['ubicacion'] ?? [], $campana);
@@ -151,7 +166,8 @@ final class ImportarJuli
                 }
                 $servicios[] = ['uuid' => self::uuid('servicio', $id, $orden), 'orden' => $orden, 'tipo' => $tipo, 'sitio' => $sitio,
                                 'numero' => $tipo === 'limpieza' ? mb_substr($numero, 0, 20) : null, 'litros' => $tipo === 'desagote' ? $litros : null,
-                                'lat' => is_numeric($p['lat'] ?? null) ? (float) $p['lat'] : null, 'lon' => is_numeric($p['lon'] ?? null) ? (float) $p['lon'] : null,
+                                'lat' => is_numeric($p['lat'] ?? null) && abs((float) $p['lat']) <= 90 ? (float) $p['lat'] : null,
+                                'lon' => is_numeric($p['lon'] ?? null) && abs((float) $p['lon']) <= 180 ? (float) $p['lon'] : null,
                                 'hora' => $hora, 'fotos' => $fotos];
             }
             $litrosComb = is_numeric($f['combustible'] ?? null) ? round((float) $f['combustible'], 2) : 0.0;
@@ -186,6 +202,8 @@ final class ImportarJuli
                         $j = Db::insertarId();
                     }
                     $j = (int) $j;
+                    // Sin chofer, cualquier chofer veía sus fotos (revisión de la Fase 5).
+                    Db::q('UPDATE jornada SET chofer_id = COALESCE(chofer_id, :c) WHERE id = :j', [':c' => $chofer, ':j' => $j]);
                     if (Db::col('SELECT id FROM turno WHERE jornada_id = :j AND turno = :t', [':j' => $j, ':t' => $turno]) !== null) {
                         throw new ErrorConflicto('ya hay un turno ' . $turno . ' ese día en la plataforma: no se pisa.', 'TURNO_REPETIDO');
                     }
@@ -240,6 +258,12 @@ final class ImportarJuli
                 $r['omitidas']++;
                 $avisar($f, $e->getMessage());
                 continue;
+            } catch (PDOException $e) {
+                // Una fila rara no corta la corrida ni la deja trabada en ésa
+                // para siempre (revisión de la Fase 5).
+                $r['omitidas']++;
+                $avisar($f, 'no se pudo guardar (' . substr($e->getMessage(), 0, 120) . ').');
+                continue;
             }
             $r['turnos']++;
             foreach ($servicios as $s) $r[$s['tipo'] === 'limpieza' ? 'banios' : 'desagotes']++;
@@ -261,6 +285,7 @@ final class ImportarJuli
      */
     private static function foto(string $url, ?string $host, ?string $clave, string $uuid): array|string
     {
+        $p = parse_url($url);
         if (str_starts_with($url, 'data:')) {
             // Un turno rescatado de un teléfono en el corte (FJ.17) trae las
             // fotos adentro: no se baja nada.
@@ -270,12 +295,14 @@ final class ImportarJuli
             if ($bytes === false) return 'no se pudo leer';
         } else {
             if ($host === null) return 'no se indicó de dónde bajar las fotos';
-            $p = parse_url($url);
-            if (strtolower((string) ($p['host'] ?? '')) !== $host || !in_array($p['scheme'] ?? '', ['http', 'https'], true)) {
+            $local = in_array($host, ['localhost', '127.0.0.1'], true);
+            if (strtolower((string) ($p['host'] ?? '')) !== $host || !in_array($p['scheme'] ?? '', $local ? ['http', 'https'] : ['https'], true)) {
                 return 'la dirección no es del Supabase de la app';
             }
+            // La clave no viaja a las fotos públicas del bucket: no la necesitan.
+            $publica = str_contains((string) ($p['path'] ?? ''), '/object/public/');
             try {
-                $bytes = self::bajar($url, $clave === null ? [] : ['apikey: ' . $clave, 'Authorization: Bearer ' . $clave]);
+                $bytes = self::bajar($url, $clave === null || $publica ? [] : ['apikey: ' . $clave, 'Authorization: Bearer ' . $clave]);
             } catch (RuntimeException $e) {
                 return $e->getMessage();
             }
@@ -319,8 +346,11 @@ final class ImportarJuli
 
     private static function chofer(string $texto, array $mapa): ?int
     {
+        $delMapa = isset($mapa[self::normal($texto)]);
         $buscado = $mapa[self::normal($texto)] ?? $texto;
-        if (ctype_digit($buscado)) {
+        // Un número es un id sólo si lo puso la oficina en el mapa (revisión de
+        // la Fase 5): escrito por el chofer, «3» no es el usuario 3.
+        if ($delMapa && ctype_digit($buscado)) {
             $id = Db::col("SELECT id FROM usuario WHERE id = :i AND rol = 'chofer'", [':i' => (int) $buscado]);
             return $id === null ? null : (int) $id;
         }
@@ -343,9 +373,14 @@ final class ImportarJuli
     /** @return array{0: ?int, 1: bool} el sitio, y si se reconoció o es el de la campaña */
     private static function sitio(string $texto, array $mapa, array $campana): array
     {
+        $delMapa = isset($mapa[self::normal($texto)]);
         $buscado = $mapa[self::normal($texto)] ?? $texto;
-        if (ctype_digit($buscado)) {
-            $id = Db::col('SELECT id FROM sitio WHERE id = :i', [':i' => (int) $buscado]);
+        // Un número es un sitio sólo si lo puso la oficina en el mapa, y del
+        // cliente de la campaña (revisión de la Fase 5): «3» escrito por el
+        // chofer caía en el sitio 3 de otro cliente y entraba en su certificación.
+        if ($delMapa && ctype_digit($buscado)) {
+            $id = Db::col('SELECT id FROM sitio WHERE id = :i AND (:c1 IS NULL OR cliente_id = :c2)',
+                          [':i' => (int) $buscado, ':c1' => $campana['cliente_id'], ':c2' => $campana['cliente_id']]);
             if ($id !== null) return [(int) $id, true];
         }
         if ($campana['cliente_id'] !== null) {
@@ -355,6 +390,37 @@ final class ImportarJuli
             if (count($iguales) === 1) return [(int) $iguales[0]['id'], true];
         }
         return [$campana['sitio_id'] === null ? null : (int) $campana['sitio_id'], false];
+    }
+
+    /**
+     * Las fotos de un turno ya importado que todavía no están: se bajan y se
+     * guardan como la primera vez, con el mismo uuid. Devuelve cuántas entraron.
+     */
+    private static function recuperarFotos(array $f, string $id, ?string $hostFotos, ?string $clave, callable $avisar): int
+    {
+        $n = 0;
+        $vistos = [];
+        foreach (is_array($f['puntos_atendidos'] ?? null) ? $f['puntos_atendidos'] : [] as $k => $p) {
+            $orden = (string) ($p['orden'] ?? $k + 1);
+            if (isset($vistos[$orden])) $orden .= '-' . $k;
+            $vistos[$orden] = true;
+            $s = Db::una('SELECT uuid, parada_id, jornada_id FROM servicio_unidad WHERE uuid = :u', [':u' => self::uuid('servicio', $id, $orden)]);
+            if ($s === null) continue;
+            foreach (['exterior' => 'foto_exterior', 'interior' => 'foto_interior'] as $cat => $campo) {
+                if (!is_string($p[$campo] ?? null) || $p[$campo] === '') continue;
+                $uuidFoto = self::uuid('foto', $id, $orden, $cat);
+                if (Db::col('SELECT id FROM evidencia WHERE uuid = :u', [':u' => $uuidFoto]) !== null) continue;
+                $foto = self::foto($p[$campo], $hostFotos, $clave, $uuidFoto);
+                if (is_string($foto)) { $avisar($f, 'la foto ' . $cat . ' del punto ' . $orden . ' sigue sin bajar (' . $foto . ').'); continue; }
+                Db::q("INSERT INTO evidencia (uuid, parada_id, servicio_uuid, jornada_id, tipo, categoria, ruta_relativa, sha256, bytes,
+                                              bytes_esperados, mime, offset_bytes, completa, creado_utc)
+                       VALUES (:u, :p, :s, :j, 'foto', :c, :r, :h, :b, :b2, :m, :b3, 1, UTC_TIMESTAMP())",
+                      [':u' => $foto['uuid'], ':p' => $s['parada_id'], ':s' => $s['uuid'], ':j' => $s['jornada_id'], ':c' => $cat, ':r' => $foto['ruta'],
+                       ':h' => $foto['sha256'], ':b' => $foto['bytes'], ':b2' => $foto['bytes'], ':m' => $foto['mime'], ':b3' => $foto['bytes']]);
+                $n++;
+            }
+        }
+        return $n;
     }
 
     /** Un uuid que sale siempre igual de lo mismo: la idempotencia. */

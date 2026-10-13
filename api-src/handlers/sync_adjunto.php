@@ -44,7 +44,19 @@ $orden     = $v->entero('parada_orden', 1, 999, false);
 // puede llegar antes o después del evento del servicio.
 $servicioUuid = $v->uuid('servicio_uuid', false);
 $categoria    = $v->enum('categoria', Servicio::CATEGORIAS, false);
+// La foto o la firma de un punto agregado en el campo: por su uuid, como sus
+// eventos (revisión de la Fase 5).
+$paradaUuid   = $v->uuid('parada_uuid', false);
 $v->fin();
+
+// La foto de un baño va con la jornada de ese baño (revisión de la Fase 5):
+// con el uuid de un servicio ajeno se le podía cambiar la foto al informe.
+if ($servicioUuid !== null) {
+    $deServicio = Db::col('SELECT jornada_id FROM servicio_unidad WHERE uuid = :u', [':u' => $servicioUuid]);
+    if ($deServicio !== null && ($jornadaId === null || (int) $deServicio !== $jornadaId)) {
+        throw new ErrorNoEncontrado('No existe ese servicio.');
+    }
+}
 
 $u = Policy::usuario();
 
@@ -185,6 +197,10 @@ if ($completa) {
 
     // Se enlaza con la parada, si vino identificada.
     $paradaId = null;
+    if ($jornadaId !== null && $paradaUuid !== null) {
+        $real = Servicio::ordenDePunto($jornadaId, $paradaUuid);
+        if ($real !== null) $orden = $real;
+    }
     if ($jornadaId !== null && $orden !== null) {
         $paradaId = Db::col(
             'SELECT id FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',

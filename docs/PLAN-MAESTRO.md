@@ -171,6 +171,53 @@ certificación mensual.
 FJ.7 a FJ.9, FJ.10 a FJ.12, FJ.13 y FJ.14, y al final FJ.15 a FJ.17. Revisión
 adversarial al cerrar la fase (§1.9).
 
+### Revisión adversarial de la Fase 5 (13/10/2026)
+
+Cuatro revisiones en paralelo (sincronización y datos; documentos y portal;
+el teléfono; panel, importación y corte) sobre `fca0606..2872eb2`. Lo
+confirmado se arregló antes de cerrar la fase; las pruebas nuevas son
+`prueba_revision_fase5.mjs` (el campo, con dos teléfonos de la misma
+cuadrilla) y `prueba_revision_fase5_servidor.php`. Con los arreglos, `node tools/aceptacion_integral.mjs`:
+57 de 57, 2.070 comprobaciones. La batería guarda ahora lo que falla en un
+primer intento: así apareció que `prueba_numeracion` (Objetivo 1) suponía que
+el R28 número 1 era el de una parada fija, y con las emisiones en paralelo a
+veces no lo era. Se corrigió la prueba.
+
+| Gravedad | Hallazgo | Cómo quedó |
+|---|---|---|
+| Alta | **Dos teléfonos de la misma cuadrilla sin señal que agregaban un punto elegían el mismo número**: el segundo se tomaba por un reenvío del primero y sus baños, fotos y cierre quedaban en el punto del otro (lo encontraron dos revisiones por separado) | El punto agregado lleva su uuid (0040); el servidor le asigna el número (el pedido si está libre, si no el siguiente) y resuelve por el uuid todo lo que el teléfono manda de ese punto, antes de guardar el evento |
+| Alta | **«Deshacer» una parada anulaba los baños de todos los turnos**; y en una campaña, para cargar los de la tarde había que deshacer los de la mañana | «Sumar baños» en una parada hecha; «Deshacer» anula sólo lo del turno que la deshace; la cantidad de una parada baño por baño son sus baños vigentes |
+| Alta | **Con dos turnos abiertos a la vez, el teléfono de la tarde tomaba el turno de la mañana** y le cargaba (y le deshacía) los baños (lo mostró la prueba nueva) | El turno abierto de un teléfono es el de su chofer, o uno abierto ahí que todavía no llegó |
+| Alta | **«Hoy» era el del día en que se bajó la hoja de ruta**: abierta al otro día sin señal, el teléfono trabajaba sobre la jornada de ayer | El teléfono calcula «hoy» cada vez que pinta |
+| Media | **El turno noche desaparecía a la medianoche**, sin poder cerrarse | `/dia` manda la jornada de ayer mientras tenga un turno abierto, y el teléfono conserva la que tiene algo sin mandar |
+| Media | **La salida del odómetro desde el segundo teléfono de la cuadrilla** (que no sabía de la primera) se rechazaba para siempre y le trababa la cola | La salida del día es la primera y la de otro turno se acepta sin pisarla; la llegada es la última |
+| Media | **El borrador de los baños se borraba antes de encolar el cierre**, y un error a mitad de camino cerraba el diálogo sin aviso | Se borra con el cierre ya en la cola; el error se muestra en la pantalla |
+| Media | **«3.000» litros eran 3** (el campo numérico del navegador) | Se leen como el odómetro: 3.000 son tres mil |
+| Media | **«Preparar el informe» armaba el PDF con las fotos todavía subiendo** | Espera la sincronización en curso y dice cuántas fotos faltan |
+| Media | **Una salida menor que la última de la camioneta no dejaba abrir el turno**, y sin turno no se cierra ninguna parada | Se avisa; si el chofer insiste, va y el servidor la deja observada |
+| Media | **Cancelar una campaña borraba el día de hoy y los pasados** si todavía no había llegado nada del teléfono | Sólo se retiran los días que no empezaron |
+| Media | **El día cerrado sin señal quedaba «confirmado» antes de que subiera la primera foto** | El teléfono dice al cerrar qué adjuntos tiene en la cola y el servidor los espera |
+| Media | **El informe del turno, que se le manda a Los Azules, mostraba los puntos de otro cliente** atendidos en el mismo viaje | En una campaña, sólo los puntos del cliente |
+| Media | **El motivo libre del chofer iba a la certificación** que firma el cliente | Sólo los motivos de la lista habitual, como en el portal (S15) |
+| Media | **Importación**: una foto que fallaba no se volvía a intentar; un número escrito como lugar caía en el sitio de otro cliente; un error de base cortaba la corrida | Las fotos que faltan se recuperan en la corrida siguiente; un número es un sitio sólo desde el mapa y del mismo cliente; cada fila se informa por separado |
+| Media | **El consumo dividía los litros del mes por los km de los días con odómetro** | Cuenta las cargas de esos mismos días |
+| Baja | Un duplicado al aplicar un evento se tomaba por un reenvío; el odómetro aceptaba otra camioneta; un chofer de otra cuadrilla veía las fotos de una jornada de campaña sin chofer; una foto podía colgarse del baño de otra jornada; un servicio podía decir que era de un turno de otra jornada | Cada uno rechazado con su motivo o filtrado por la jornada |
+| Baja | PDF: el caché de JPEG podía quedar a medias; una imagen chica en bytes y enorme en píxeles tiraba el informe; una fila de tabla más alta que la hoja se dibujaba fuera del papel | Caché atómico y verificado; tope de 25 millones de píxeles; la fila se recorta y lo dice |
+| Baja | Portal con `formato[]=` daba 500; el informe no lo podía abrir el chofer de un turno importado; doble toque en «Agregar un punto»; diálogos sin foco; borradores de baños que nunca se borraban; la galería seguía bajando fotos de un día repintado; la página de corte ignoraba un turno ya enviado, el punto a medio cargar y los km | Arreglados |
+
+**Riesgos que quedan anotados:**
+
+- Un evento que el servidor rechaza para siempre (por ejemplo, un segundo
+  «mañana» en la misma jornada) sigue en la cola del teléfono con su motivo:
+  el chofer lo ve, pero la oficina no. Mostrar en el panel los rechazos que
+  no se van a resolver solos es trabajo aparte.
+- Dos teléfonos que cierran la misma parada en el mismo turno de cierre: el
+  segundo cierre (y su conformidad) se toma por un reenvío. Los baños de los
+  dos sí quedan.
+- El borrador de los baños guarda las fotos dentro del registro: con muchos
+  baños por parada cada guardado reescribe varios MB. Se guarda medio segundo
+  después de la última tecla y se borra al cerrar la parada.
+
 ---
 
 ## 6. Supuestos por defecto (se aplican sin frenar; todos reversibles)
@@ -199,7 +246,7 @@ adversarial al cerrar la fase (§1.9).
 | **Fase 3** | **225** | **225** | **32,1 %** |
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
-| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados; falta la revisión adversarial de la fase (§1.9) |
+| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada** (falta publicarla, con el OK de Walter) |
 
 ### Fase 5 — pasos cerrados
 

@@ -456,3 +456,13 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | **Cómo se revierte** | Volver a pegar el código del Worker guardado el día del corte (§5 de la guía) |
 | **Lo introduce** | FJ.17 |
 | **Humano** | H27 |
+
+## S35 · Dos turnos de la misma cuadrilla, sin señal
+
+| | |
+|---|---|
+| **Falta decidir** | Qué vale cuando dos choferes de la cuadrilla (turno mañana y turno tarde, cada uno con su teléfono) cargan lo mismo sin enterarse del otro |
+| **Se asumió** | **Odómetro:** la salida del día es la primera que llega; la de otro turno se acepta sin pisarla. La llegada es la última: si dos turnos dijeron «último del día», gana la lectura más tardía. **Paradas:** cada turno suma sus baños a la misma parada («Sumar baños») y la cantidad son los baños vigentes de todos; «Deshacer» anula sólo lo del turno que deshace. **Puntos agregados:** cada uno es suyo aunque los dos teléfonos hayan elegido el mismo número; el servidor le da otro al segundo. **Turno abierto:** el de cada teléfono es el de su chofer |
+| **Por qué** | Lo encontró la revisión de la Fase 5: rechazar la segunda lectura la dejaba trabada en el teléfono para siempre, y deshacer una parada borraba lo de otro turno |
+| **Cómo se revierte** | `Odometro::declarar`, `Servicio::anularDeParada` y `turnoAbierto` en `turno.js` |
+| **Lo introduce** | Revisión de la Fase 5 |

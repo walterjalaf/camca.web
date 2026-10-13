@@ -217,19 +217,33 @@ final class PanelCampana
                 [':v' => $vid, ':d' => $desde, ':h' => $hasta]
             );
             $kmDeclarados = array_sum(array_map(static fn($d) => (int) $d['km'], $dias));
+            // Los litros cada 100 km cuentan sólo las cargas de los días que
+            // tienen km (revisión de la Fase 5): un mes con días sin odómetro
+            // (los importados de la app de Juli, una lectura observada) sumaba
+            // su combustible sin sus km y el consumo salía inflado.
+            $litrosDe = static function (array $fechas) use ($vid): float {
+                if ($fechas === []) return 0.0;
+                $m = implode(',', array_fill(0, count($fechas), '?'));
+                return (float) Db::col("SELECT COALESCE(SUM(litros), 0) FROM carga_combustible WHERE vehiculo_id = ? AND estado = 'vigente' AND fecha IN ($m)",
+                                       [$vid, ...$fechas]);
+            };
             $kmGps = 0.0;
-            $diasGps = 0;
+            $fechasGps = [];
             foreach ($dias as $d) {
                 $g = Flota::kmDelDia($vid, (string) $d['fecha']);
                 if ($g === null) continue;
                 $kmGps += $g['km'];
-                $diasGps++;
+                $fechasGps[] = (string) $d['fecha'];
             }
-            $cada100 = static fn(float $km): ?float => $km > 0 && $litros > 0 ? round($litros / $km * 100, 1) : null;
+            $diasGps = count($fechasGps);
+            $litrosKm = $litrosDe(array_map(static fn($d) => (string) $d['fecha'], $dias));
+            $litrosGps = $litrosDe($fechasGps);
+            $cada100 = static fn(float $l, float $km): ?float => $km > 0 && $l > 0 ? round($l / $km * 100, 1) : null;
             $salida[] = [
                 'vehiculo_id' => $vid, 'patente' => $v['patente'], 'cargas' => $cargas, 'litros' => round($litros, 2),
-                'dias' => count($dias), 'km_declarados' => $kmDeclarados, 'l100_declarados' => $cada100((float) $kmDeclarados),
-                'dias_gps' => $diasGps, 'km_gps' => round($kmGps, 1), 'l100_gps' => $diasGps > 0 ? $cada100($kmGps) : null,
+                'dias' => count($dias), 'km_declarados' => $kmDeclarados, 'litros_con_km' => round($litrosKm, 2),
+                'l100_declarados' => $cada100($litrosKm, (float) $kmDeclarados),
+                'dias_gps' => $diasGps, 'km_gps' => round($kmGps, 1), 'l100_gps' => $diasGps > 0 ? $cada100($litrosGps, $kmGps) : null,
             ];
         }
         return ['periodo' => $periodo, 'mes' => CertificacionMensual::nombreMes($periodo), 'vehiculos' => $salida];

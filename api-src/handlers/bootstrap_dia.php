@@ -39,9 +39,13 @@ $jornadas = Db::todas(
        FROM jornada j
        LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
        LEFT JOIN campana cj ON cj.id = j.campana_id
-      WHERE j.fecha BETWEEN :d1 AND :d2 AND $visible
+      WHERE (j.fecha BETWEEN :d1 AND :d2
+             -- La de ayer con un turno abierto: el turno noche pasa la
+             -- medianoche (revisión de la Fase 5).
+             OR (j.fecha = :ayer AND EXISTS (SELECT 1 FROM turno tn WHERE tn.jornada_id = j.id AND tn.estado = 'abierto')))
+        AND $visible
       ORDER BY j.fecha, j.id",
-    [':d1' => $hoy, ':d2' => camca_fecha_art(6)] + $pv
+    [':d1' => $hoy, ':d2' => camca_fecha_art(6), ':ayer' => camca_fecha_art(-1)] + $pv
 );
 
 if ($jornadas === []) {
@@ -63,7 +67,7 @@ $paradas = Db::todas(
             pe.motivo, pe.arribo_utc, pe.origen, pe.ambiguo, pe.bloqueada, pe.cluster_id,
             s.id AS sitio_id, s.codigo, s.nombre, s.direccion, s.lat, s.lon,
             s.radio_m, s.permanencia_seg, s.geo_calidad, s.geo_nota,
-            c.nombre AS cliente, s.cliente_id, COALESCE(c.registro_por_unidad, 0) AS registro_por_unidad, pe.agregada,
+            c.nombre AS cliente, s.cliente_id, COALESCE(c.registro_por_unidad, 0) AS registro_por_unidad, pe.agregada, pe.agregada_uuid,
             pp.responsable,
             (SELECT COUNT(*) FROM evento_sync es
               WHERE es.jornada_id = pe.jornada_id AND es.parada_orden = pe.orden
@@ -125,6 +129,7 @@ foreach ($paradas as $p) {
         // Registro baño por baño (FJ.6, supuesto S29): lo decide el cliente.
         'registro_por_unidad' => (int) $p['registro_por_unidad'] === 1,
         'agregada'        => (int) $p['agregada'] === 1,
+        'uuid'            => $p['agregada_uuid'],
         'unidades'        => (int) $p['registro_por_unidad'] === 1 ? ($inventario[(int) $p['jornada_id']][(int) $p['sitio_id']] ?? []) : [],
         'servicios'       => $servicios[(int) $p['jornada_id']][(int) $p['orden']] ?? [],
     ];

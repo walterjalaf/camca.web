@@ -34,8 +34,15 @@ export function cerrarParada(parada, contexto = {}) {
       resolver,
     };
 
-    $('dlg-titulo').textContent = parada.nombre;
-    $('dlg-sub').textContent = parada.direccion || ('Parada ' + parada.orden);
+    // «Sumar baños» (revisión de la Fase 5): en una parada ya hecha, otro
+    // turno suma los suyos sin deshacerla. Sin fotos de la parada ni
+    // conformidad: eso fue del cierre.
+    const solo = !!contexto.soloUnidades;
+    $('dlg-col-fotos').hidden = solo;
+    $('dlg-conformidad').hidden = solo;
+    $('dlg-titulo').textContent = solo ? 'Sumar baños · ' + parada.nombre : parada.nombre;
+    $('dlg-sub').textContent = solo ? 'Los baños y desagotes de este turno. Lo que cargaron otros turnos queda como está.'
+      : (parada.direccion || ('Parada ' + parada.orden));
     $('dlg-cantidad').value = String(parada.cantidad_plan ?? 1);
     $('dlg-error').textContent = '';
     $('dlg-miniaturas').innerHTML = '';
@@ -309,7 +316,9 @@ export function montarDialogo() {
       return;
     }
 
-    const falta = faltaEnConformidad();
+    const soloUnidades = !!estado.contexto.soloUnidades;
+    if (soloUnidades && !porUnidad) return;
+    const falta = soloUnidades ? null : faltaEnConformidad();
     if (falta) {
       $('dlg-error').textContent = falta;
       return;
@@ -323,10 +332,11 @@ export function montarDialogo() {
       const { parada, contexto } = estado;
       const adjuntos = [];
 
-      for (const f of estado.fotos) {
+      for (const f of soloUnidades ? [] : estado.fotos) {
         const uuid = await cola.encolarAdjunto('foto', f.blob, {
           jornada_id: contexto.jornada_id,
           parada_orden: parada.orden,
+          parada_uuid: parada.uuid ?? null,
           sha256: f.sha256,
         });
         adjuntos.push({ uuid, tipo: 'foto' });
@@ -334,7 +344,7 @@ export function montarDialogo() {
 
       let firma = null;
       let firmaUuid = null;
-      if (estado.conformidad !== 'nadie' && estado.pad?.hayFirma()) {
+      if (!soloUnidades && estado.conformidad !== 'nadie' && estado.pad?.hayFirma()) {
         firma = await estado.pad.aBlob({
           firmante: $('dlg-firmante').value.trim() || parada.responsable || '',
           sitio: parada.nombre,
@@ -342,6 +352,7 @@ export function montarDialogo() {
         const uuid = await cola.encolarAdjunto('firma', firma.blob, {
           jornada_id: contexto.jornada_id,
           parada_orden: parada.orden,
+          parada_uuid: parada.uuid ?? null,
           sha256: firma.sha256,
         });
         adjuntos.push({ uuid, tipo: 'firma' });
@@ -349,7 +360,7 @@ export function montarDialogo() {
       }
 
       const texto = (id) => $(id).value.trim() || null;
-      const conformidad = estado.conformidad === 'nadie' ? null : {
+      const conformidad = soloUnidades || estado.conformidad === 'nadie' ? null : {
         resultado: estado.conformidad,
         receptor_nombre: texto('dlg-firmante'),
         receptor_documento: texto('dlg-receptor-doc'),
@@ -360,8 +371,9 @@ export function montarDialogo() {
 
       // Los baños y desagotes: sus fotos a la cola, y los servicios para que
       // campo.js los mande antes del cierre de la parada (FJ.6).
+      // El borrador se borra en campo.js, cuando el cierre ya está en la cola.
       const u = porUnidad ? await unidades.encolar() : null;
-      if (porUnidad) await unidades.olvidarBorrador();
+      const borrador = porUnidad ? unidades.claveBorrador() : null;
 
       cerrarDialogo({
         cantidad_real: porUnidad ? u.cantidad : cantidad,
@@ -371,6 +383,7 @@ export function montarDialogo() {
         adjuntos: [...adjuntos, ...(u?.adjuntos ?? [])],
         conformidad,
         servicios: u?.servicios ?? [],
+        borrador,
       });
     } catch (e) {
       $('dlg-error').textContent = 'No se pudo guardar: ' + e.message;

@@ -102,6 +102,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       </div>
 
       <section class="app-tarjeta" id="mapa" hidden></section>
+      <p class="aviso nota-error" id="campo-error" role="alert" hidden></p>
       <section id="paradas" class="paradas-grilla"></section>
       <section class="app-tarjeta" id="cargando">
         <p class="app-nota">Cargando la hoja de ruta…</p>
@@ -127,7 +128,7 @@ import AppLayout from '@layouts/AppLayout.astro';
            scrollear. Por debajo de 860 px se apila, para el teléfono. -->
       <div class="dialogo-cols">
         <!-- Columna izquierda: fotos -->
-        <div>
+        <div id="dlg-col-fotos">
           <p class="app-titulo">Fotos <span class="app-nota" id="dlg-fotos-cuenta" style="font-weight:400;text-transform:none;letter-spacing:0">Sin fotos</span></p>
 
           <div class="camara-marco">
@@ -182,6 +183,7 @@ import AppLayout from '@layouts/AppLayout.astro';
                defecto «no había quien firme», que es lo más común en una obra:
                así cerrar una parada sin receptor sigue costando dos toques, y
                una conformidad nunca queda cargada por descuido. -->
+          <div id="dlg-conformidad">
           <p class="app-titulo" id="dlg-conf-titulo">Conformidad del cliente</p>
           <div class="conf-opciones" role="group" aria-labelledby="dlg-conf-titulo">
             <button type="button" class="motivo-chip" data-conf="conforme" aria-pressed="false">Conforme</button>
@@ -212,6 +214,7 @@ import AppLayout from '@layouts/AppLayout.astro';
               <div class="firma-pie">Firmá acá</div>
             </div>
             <button class="app-btn conf-borrar" id="dlg-limpiar-firma" type="button" disabled>Borrar firma</button>
+          </div>
           </div>
         </div>
       </div>

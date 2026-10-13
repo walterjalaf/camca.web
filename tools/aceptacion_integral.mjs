@@ -47,10 +47,10 @@ const BACKEND = [
   ['Obj. 5', 'sga_documentos'], ['Obj. 5', 'ambiental'], ['Obj. 5', 'no_conformidades'], ['Obj. 5', 'ocr'], ['Cierre', 'usuarios'], ['Cierre', 'instalar'],
   // Fase 5 — Los Azules en la plataforma.
   ['Fase 5', 'adjuntos'], ['Fase 5', 'cierre_jornada'], ['Fase 5', 'jornadas_campana'], ['Fase 5', 'desagotes_ambiental'],
-  ['Fase 5', 'pdf_imagenes'], ['Fase 5', 'certificacion_mensual'],
+  ['Fase 5', 'pdf_imagenes'], ['Fase 5', 'certificacion_mensual'], ['Fase 5', 'revision_fase5_servidor'],
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
-const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno', 'panel_campanas', 'portal_unidades', 'importar_juli', 'transicion'];
+const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno', 'panel_campanas', 'portal_unidades', 'importar_juli', 'transicion', 'revision_fase5'];
 const pasos = [
   ['Reglas duras', 'guard', [process.execPath, 'scripts/guard.mjs']],
   ...(process.argv.includes('--sin-build') ? [] : [['Build', 'build', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'run', 'build']]]),

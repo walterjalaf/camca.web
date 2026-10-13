@@ -122,7 +122,12 @@ function pagina(destino) {
   // El turno en la forma de una fila de informes_turnos: lo que lee
   // cli/importar_juli.php --archivo. Las fotos van adentro, como data: URL.
   function comoFila(t) {
-    var puntos = (t.puntos || []).map(function (p, i) {
+    // El punto que estaba cargando cuando se cerró la app también va, si
+    // tiene algo (revisión de la Fase 5).
+    var todos = (t.puntos || []).slice();
+    var enCurso = t.puntoEnCurso;
+    if (enCurso && (enCurso.numero || enCurso.fotoExt || enCurso.fotoInt || enCurso.litros)) todos.push(enCurso);
+    var puntos = todos.map(function (p, i) {
       var b = { orden: i + 1, tipo: p.tipo, ubicacion: p.ubicacion || '', lat: p.lat == null ? null : p.lat, lon: p.lon == null ? null : p.lon, hora: iso(p.hora) };
       if (p.tipo === 'bano') { b.numero = p.numero || ''; b.foto_exterior = p.fotoExt || null; b.foto_interior = p.fotoInt || null; }
       else { b.litros = p.litros; }
@@ -132,6 +137,9 @@ function pagina(destino) {
       id: 'telefono-' + String(t.id || Date.now()),
       chofer: t.chofer || '', patente: t.patente || '', fecha: t.fecha || '', turno: t.turno || '',
       inicio: iso(t.inicioHora), combustible: t.litrosCombustible || 0, puntos_atendidos: puntos,
+      // Los km no los importa la plataforma (la app vieja no los guardaba en
+      // su base), pero van en el archivo para que la oficina los tenga.
+      km_inicio: t.kmInicioJornada == null ? null : t.kmInicioJornada, km_fin: t.kmFinJornada == null ? null : t.kmFinJornada,
     }];
   }
 
@@ -142,7 +150,15 @@ function pagina(destino) {
       setTimeout(function () { location.replace(DESTINO); }, 2500);
       return;
     }
-    var n = (t.puntos || []).length;
+    // Ya llegó a la base de la app vieja (lo que faltaba era WhatsApp): no
+    // hay nada que rescatar, sólo se avisa.
+    if (t.enviadoNube) {
+      $('limpio').hidden = false;
+      $('limpio').querySelector('p').innerHTML = '<b>El último turno de este teléfono ya había llegado a la base.</b> Te llevamos a la app nueva.';
+      setTimeout(function () { location.replace(DESTINO); }, 3500);
+      return;
+    }
+    var n = (t.puntos || []).length + (t.puntoEnCurso && (t.puntoEnCurso.numero || t.puntoEnCurso.fotoExt) ? 1 : 0);
     $('detalle').textContent = 'Turno ' + (NOMBRES[t.turno] || t.turno || '') + ' del ' + (t.fecha ? String(t.fecha).split('-').reverse().join('/') : '?') + ', ' + (t.chofer || '') +
       ', con ' + n + (n === 1 ? ' punto.' : ' puntos.');
     $('pendiente').hidden = false;

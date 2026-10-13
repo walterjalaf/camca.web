@@ -85,6 +85,9 @@ export async function encolarAdjunto(tipo, blob, meta = {}) {
     // De qué baño o desagote es la foto y qué muestra (FJ.6).
     servicio_uuid: meta.servicio_uuid ?? null,
     categoria: meta.categoria ?? null,
+    // La foto o la firma de un punto agregado en el campo: el servidor la
+    // cuelga del punto por su uuid (revisión de la Fase 5).
+    parada_uuid: meta.parada_uuid ?? null,
     offset: 0,
     estado: 'pendiente',
     intentos: 0,

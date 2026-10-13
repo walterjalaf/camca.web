@@ -252,10 +252,18 @@ final class Pdf
         }
         $renglon = $tam * 1.3;
 
-        $dibujar = function (array $celdas, bool $negrita, bool $encabezado) use ($columnas, $xs, $anchos, $hueco, $tam, $renglon): void {
+        // Una fila no puede pasar de una página: lo que sobra se dice en vez de
+        // dibujarse fuera de la hoja (revisión de la Fase 5).
+        $maxRenglones = max(3, (int) floor((self::ALTO - self::MARGEN_SUP - self::MARGEN_INF - 4 * $renglon) / $renglon) - 2);
+        $recortar = static function (array $lineas) use ($maxRenglones): array {
+            if (count($lineas) <= $maxRenglones) return $lineas;
+            $sobran = count($lineas) - $maxRenglones + 1;
+            return [...array_slice($lineas, 0, $maxRenglones - 1), '(sigue: ' . $sobran . ' renglones más)'];
+        };
+        $dibujar = function (array $celdas, bool $negrita, bool $encabezado) use ($columnas, $xs, $anchos, $hueco, $tam, $renglon, $recortar): void {
             $partes = [];
             foreach ($columnas as $k => $c) {
-                $partes[$k] = self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita);
+                $partes[$k] = $recortar(self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita));
             }
             $alto = $renglon * max(array_map('count', $partes)) + 4;
             $yTop = $this->y;
@@ -276,10 +284,10 @@ final class Pdf
                 $encabezado ? '0 G' : '0.82 G', $encabezado ? 0.6 : 0.3,
                 self::MARGEN_X, $this->y + 1.5, self::MARGEN_X + self::anchoUtil(), $this->y + 1.5);
         };
-        $altoDe = function (array $celdas, bool $negrita) use ($columnas, $anchos, $hueco, $tam, $renglon): float {
+        $altoDe = function (array $celdas, bool $negrita) use ($columnas, $anchos, $hueco, $tam, $renglon, $recortar): float {
             $n = 1;
             foreach ($columnas as $k => $c) {
-                $n = max($n, count(self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita)));
+                $n = max($n, count($recortar(self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita))));
             }
             return $renglon * $n + 4;
         };
@@ -370,8 +378,14 @@ final class Pdf
         $archivo = $cache !== null ? rtrim($cache, '/') . '/' . hash('sha256', $bytes) . '.jpg' : null;
         if ($archivo !== null && is_file($archivo)) {
             $hecho = (string) file_get_contents($archivo);
-            if (self::infoJpeg($hecho) !== null) return $hecho;
+            // Entero: un archivo cortado (disco lleno, proceso cortado) tiene
+            // bien el encabezado pero no el final (revisión de la Fase 5).
+            if (self::infoJpeg($hecho) !== null && str_ends_with(rtrim($hecho, "\0"), "\xFF\xD9")) return $hecho;
         }
+        // Una imagen chica en bytes puede ser enorme en píxeles: GD la abre
+        // entera en memoria y el informe moría con un error fatal.
+        $dim = @getimagesizefromstring($bytes);
+        if ($dim === false || $dim[0] * $dim[1] > 25_000_000) return null;
         $img = @imagecreatefromstring($bytes);
         if ($img === false) return null;
         // Un PNG con transparencia sale negro en JPEG si no se le pone fondo.
@@ -384,7 +398,9 @@ final class Pdf
         if (self::infoJpeg($jpeg) === null) return null;
         if ($archivo !== null) {
             if (!is_dir(dirname($archivo))) @mkdir(dirname($archivo), 0700, true);
-            @file_put_contents($archivo, $jpeg);
+            // A un temporal y después renombrado: nunca queda uno a medias.
+            $tmp = $archivo . '.' . getmypid() . '.tmp';
+            if (@file_put_contents($tmp, $jpeg) === strlen($jpeg)) @rename($tmp, $archivo); else @unlink($tmp);
         }
         return $jpeg;
     }

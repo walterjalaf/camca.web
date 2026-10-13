@@ -63,6 +63,23 @@ foreach ($eventos as $ev) {
     // Un telefono viejo no la manda: es la ronda 0, que es lo que siempre fue.
     $ronda     = isset($ev['ronda']) ? max(0, min(999, (int) $ev['ronda'])) : 0;
 
+    // Un punto agregado en el campo se busca por su uuid y no por el número
+    // que le puso el teléfono (revisión de la Fase 5): dos teléfonos de la
+    // misma cuadrilla sin señal pueden haber elegido el mismo número, y con
+    // él el cierre de uno se tomaba por un reenvío del otro. Se resuelve
+    // ANTES de guardar el evento, para que su clave de negocio sea la de la
+    // parada de verdad.
+    $datosEv = is_array($ev['datos'] ?? null) ? $ev['datos'] : [];
+    if ($jornadaId !== null && $tipo !== 'parada_agregada' && isset($datosEv['parada_uuid'])) {
+        $real = Servicio::ordenDePunto($jornadaId, $datosEv['parada_uuid']);
+        if ($real === null) {
+            $rechazados[] = ['uuid' => $uuid, 'motivo' => 'El punto agregado todavía no llegó al servidor.', 'codigo' => 'PARADA_DESCONOCIDA'];
+            continue;
+        }
+        if ($orden !== null) $orden = $real;
+        if (isset($datosEv['parada_orden'])) $ev['datos']['parada_orden'] = $real;
+    }
+
     // Hora del telefono y desfase respecto del servidor. Se guardan los dos:
     // un reloj corrido tiene que poder verse, no descubrirse en una auditoria.
     $ocurridoMs = isset($ev['ocurrido_ms']) ? (int) $ev['ocurrido_ms'] : $ahora * 1000;
@@ -89,6 +106,10 @@ foreach ($eventos as $ev) {
 
     try {
         Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId, $u) {
+            // El duplicado es el del evento, no cualquier clave repetida al
+            // aplicarlo (revisión de la Fase 5): ésas se tomaban también por
+            // «ya estaba» y el dato se perdía en silencio.
+            try {
             Db::q(
                 'INSERT INTO evento_sync (uuid, jornada_id, sitio_id, parada_orden, ronda, dispositivo_id, tipo, payload, ocurrido_utc, recibido_utc, delta_reloj_ms)
                  VALUES (:u, :j, :s, :o, :r, :d, :t, :p, :oc, UTC_TIMESTAMP(), :dr)',
@@ -105,16 +126,23 @@ foreach ($eventos as $ev) {
                     ':dr' => $delta,
                 ]
             );
+            } catch (PDOException $e) {
+                if (Db::esDuplicado($e)) throw new CamcaEventoDuplicado();
+                throw $e;
+            }
             camca_aplicar_evento($tipo, $jornadaId, $orden, $ev['datos'] ?? [], $ocurridoUtc, [
                 'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId, 'usuario_id' => (int) $u['id'],
             ]);
         });
         $aceptados[] = $uuid;
         if ($jornadaId !== null) $jornadasTocadas[$jornadaId] = true;
+    } catch (CamcaEventoDuplicado) {
+        // Ya estaba: el cliente puede sacarlo de la cola con tranquilidad.
+        $duplicados[] = $uuid;
     } catch (PDOException $e) {
         if (Db::esDuplicado($e)) {
-            // Ya estaba: el cliente puede sacarlo de la cola con tranquilidad.
-            $duplicados[] = $uuid;
+            Log::aviso('sync_choque', ['uuid' => $uuid, 'tipo' => $tipo]);
+            $rechazados[] = ['uuid' => $uuid, 'motivo' => 'choca con un dato que ya está cargado', 'codigo' => 'DATO_REPETIDO'];
         } else {
             Log::error('sync_evento', ['uuid' => $uuid, 'sqlstate' => $e->getCode()]);
             $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al guardar'];
@@ -129,6 +157,9 @@ foreach ($eventos as $ev) {
         $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al aplicar'];
     }
 }
+
+/** El evento ya estaba en evento_sync: un reenvío. */
+final class CamcaEventoDuplicado extends RuntimeException {}
 
 /**
  * Aplica el efecto del evento sobre la jornada.
@@ -160,9 +191,12 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
     }
 
     // Un punto agregado en el campo (FJ.6): la parada todavía no existe.
+    // Viaja sin parada_orden en el evento: el número que eligió el teléfono va
+    // en los datos y el servidor puede darle otro (revisión de la Fase 5).
     if ($tipo === 'parada_agregada') {
-        if ($jornadaId === null || $orden === null) throw new ErrorConflicto('La parada llegó sin jornada o sin número.', 'PARADA_INVALIDA');
-        Servicio::agregarParada($jornadaId, $orden, $datos);
+        $pedido = isset($datos['orden']) ? (int) $datos['orden'] : $orden;
+        if ($jornadaId === null || $pedido === null) throw new ErrorConflicto('La parada llegó sin jornada o sin número.', 'PARADA_INVALIDA');
+        Servicio::agregarParada($jornadaId, $pedido, $datos);
         return;
     }
 
@@ -256,6 +290,8 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                 ]
             );
             camca_registrar_conformidad((int) $p['id'], (int) $jornadaId, $datos, $ocurridoUtc, $evento);
+            // Baño por baño, la cantidad son los baños vigentes de todos los turnos.
+            Servicio::recontar((int) $p['id']);
             break;
 
         case 'parada_no_ejecutada':
@@ -291,8 +327,9 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
             // de valer, pero queda: que un cliente haya firmado conforme sobre
             // una parada que después se reabrió es un hecho, no un error.
             Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $p['id']]);
-            // Lo mismo los baños y desagotes de ese cierre (FJ.6).
-            Servicio::anularDeParada((int) $p['id'], 'parada reabierta');
+            // Lo mismo los baños y desagotes de ese cierre (FJ.6); si la reabre
+            // un turno, sólo los suyos.
+            Servicio::anularDeParada((int) $p['id'], 'parada reabierta', $datos['turno_uuid'] ?? null);
             break;
 
         case 'arribo':

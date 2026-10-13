@@ -52,16 +52,42 @@ final class Odometro
 
         $j = Db::una('SELECT id, fecha, vehiculo_id FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
         if ($j === null) throw new ErrorConflicto('No existe esa jornada.', 'JORNADA_INEXISTENTE');
-        $vehiculo = isset($datos['vehiculo_id']) ? (int) $datos['vehiculo_id'] : ($j['vehiculo_id'] === null ? null : (int) $j['vehiculo_id']);
+        // La camioneta es la de la jornada, no la que diga el teléfono
+        // (revisión de la Fase 5): otra le trababa la lectura a la de verdad.
+        $vehiculo = $j['vehiculo_id'] === null ? null : (int) $j['vehiculo_id'];
+        if (isset($datos['vehiculo_id']) && $vehiculo !== null && (int) $datos['vehiculo_id'] !== $vehiculo) {
+            throw new ErrorConflicto('Esa lectura es de otra camioneta que la de la jornada.', 'VEHICULO_AJENO');
+        }
         if ($vehiculo === null || Db::col('SELECT id FROM vehiculo WHERE id = :v', [':v' => $vehiculo]) === null) {
             throw new ErrorConflicto('La jornada no tiene camioneta asignada: avisá a coordinación.', 'SIN_VEHICULO');
         }
         $fecha = (string) $j['fecha'];
 
-        $ya = Db::una('SELECT km FROM odometro_lectura WHERE vehiculo_id = :v AND fecha = :f AND momento = :m',
+        $ya = Db::una('SELECT id, km, turno_uuid, leido_utc FROM odometro_lectura WHERE vehiculo_id = :v AND fecha = :f AND momento = :m',
                       [':v' => $vehiculo, ':f' => $fecha, ':m' => $momento]);
+        $turnoUuid = self::uuid($datos['turno_uuid'] ?? null);
+        $leido = is_numeric($datos['leido_ms'] ?? null) && (int) $datos['leido_ms'] > 0 ? gmdate('Y-m-d H:i:s', intdiv((int) $datos['leido_ms'], 1000)) : $ocurridoUtc;
         if ($ya !== null) {
             if ((int) $ya['km'] === $km) return;   // la misma lectura desde otro teléfono de la cuadrilla
+            // Otro turno, desde otro teléfono de la cuadrilla que no sabía de
+            // la primera (revisión de la Fase 5). La salida del día es la
+            // primera: la de un turno posterior se acepta sin pisarla. La
+            // llegada es la última: si dos turnos dijeron «último del día»,
+            // gana la lectura más tardía. Rechazarla dejaba el evento en la
+            // cola de ese teléfono para siempre.
+            if ($turnoUuid !== null && $turnoUuid !== $ya['turno_uuid']) {
+                Log::aviso('odometro_de_otro_turno', ['vehiculo' => $vehiculo, 'fecha' => $fecha, 'momento' => $momento, 'km' => $km, 'ya' => (int) $ya['km']]);
+                if ($momento === 'inicio' || $leido <= (string) $ya['leido_utc']) return;
+                $obs = self::observar($vehiculo, $fecha, 'fin', $km);
+                Db::q('UPDATE odometro_lectura SET km = :k, turno_uuid = :t, jornada_id = :j, chofer_id = :c, estado = :e, observacion = :o, leido_utc = :l WHERE id = :id',
+                      [':k' => $km, ':t' => $turnoUuid, ':j' => $jornadaId, ':c' => $choferId ?: null, ':e' => $obs === null ? 'vigente' : 'observada',
+                       ':o' => $obs, ':l' => $leido, ':id' => (int) $ya['id']]);
+                if ($obs === null) {
+                    $ini = (int) Db::col("SELECT km FROM odometro_lectura WHERE vehiculo_id = :v AND fecha = :f AND momento = 'inicio'", [':v' => $vehiculo, ':f' => $fecha]);
+                    Db::q("UPDATE jornada SET km_odo = :k, km_fuente = 'declarado' WHERE id = :j AND km_fuente <> 'odometro'", [':k' => $km - $ini, ':j' => $jornadaId]);
+                }
+                return;
+            }
             $patente = (string) Db::col('SELECT patente FROM vehiculo WHERE id = :v', [':v' => $vehiculo]);
             throw new ErrorConflicto(
                 'El odómetro de ' . ($momento === 'inicio' ? 'salida' : 'llegada') . ' de ' . $patente . ' de ese día ya está cargado: ' .

@@ -106,10 +106,7 @@ final class Jornada
         $j = Db::una('SELECT id, estado FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
         if ($j === null) throw new ErrorNoEncontrado('No existe esa jornada.');
 
-        $incompletas = (int) Db::col(
-            'SELECT COUNT(*) FROM evidencia WHERE jornada_id = :j AND completa = 0',
-            [':j' => $jornadaId]
-        );
+        $incompletas = self::evidenciasFaltantes($jornadaId);
 
         if (!in_array($j['estado'], ['planificada', 'en_curso'], true)) {
             return ['estado' => (string) $j['estado'], 'evidencias_pendientes' => $incompletas, 'cambio' => false];
@@ -208,6 +205,31 @@ final class Jornada
     }
 
     /**
+     * Las fotos y firmas que faltan para dar el día por completo: las que
+     * empezaron a subir y no terminaron, y las que el teléfono dijo al cerrar
+     * el día que todavía tenía en su cola (revisión de la Fase 5). Sin éstas,
+     * un día cerrado sin señal quedaba «confirmado» antes de que subiera la
+     * primera foto: las fotos van por otro carril, después de los eventos.
+     */
+    public static function evidenciasFaltantes(int $jornadaId): int
+    {
+        $incompletas = (int) Db::col('SELECT COUNT(*) FROM evidencia WHERE jornada_id = :j AND completa = 0', [':j' => $jornadaId]);
+        $esperadas = [];
+        foreach (Db::todas("SELECT payload FROM evento_sync WHERE jornada_id = :j AND tipo = 'jornada_cerrada'", [':j' => $jornadaId]) as $e) {
+            $d = json_decode((string) $e['payload'], true);
+            foreach (is_array($d['adjuntos'] ?? null) ? $d['adjuntos'] : [] as $u) {
+                if (is_string($u) && preg_match('/^[0-9a-f-]{36}$/', strtolower($u))) $esperadas[strtolower($u)] = true;
+            }
+        }
+        if ($esperadas === []) return $incompletas;
+        $marcas = implode(',', array_fill(0, count($esperadas), '?'));
+        $llegaron = (int) Db::col("SELECT COUNT(*) FROM evidencia WHERE completa = 1 AND uuid IN ($marcas)", array_keys($esperadas));
+        $empezadas = (int) Db::col("SELECT COUNT(*) FROM evidencia WHERE completa = 0 AND uuid IN ($marcas)", array_keys($esperadas));
+        // Las empezadas ya están contadas en $incompletas.
+        return $incompletas + count($esperadas) - $llegaron - $empezadas;
+    }
+
+    /**
      * Un día de campaña que se cancela pierde su jornada SÓLO si nadie la
      * trabajó: sin eventos del teléfono, sin fotos y con todas sus paradas
      * planificadas. Si hubo trabajo, la jornada queda —es trabajo hecho— y
@@ -217,8 +239,13 @@ final class Jornada
      */
     public static function retirarSiVacia(int $jornadaId): bool
     {
-        $j = Db::una('SELECT id, estado, campana_id FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
+        $j = Db::una('SELECT id, estado, campana_id, fecha FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
         if ($j === null || $j['campana_id'] === null) return false;
+        // Sólo los días que todavía no empezaron (revisión de la Fase 5). El de
+        // hoy o uno pasado pudo trabajarse sin señal y no haber llegado nada
+        // todavía: borrarlo dejaba lo que el teléfono manda después rebotando
+        // para siempre contra una jornada que no existe.
+        if ((string) $j['fecha'] <= gmdate('Y-m-d', time() - 3 * 3600)) return false;
         $vivas = (int) Db::col("SELECT COUNT(*) FROM asignacion WHERE jornada_id = :j AND estado = 'planificada'", [':j' => $jornadaId]);
         $tocada = $j['estado'] !== 'planificada'
             || (int) Db::col('SELECT COUNT(*) FROM evento_sync WHERE jornada_id = :j', [':j' => $jornadaId]) > 0
@@ -240,8 +267,7 @@ final class Jornada
      */
     public static function confirmarSiCompleta(int $jornadaId): void
     {
-        $faltan = (int) Db::col('SELECT COUNT(*) FROM evidencia WHERE jornada_id = :j AND completa = 0', [':j' => $jornadaId]);
-        if ($faltan > 0) return;
+        if (self::evidenciasFaltantes($jornadaId) > 0) return;
         $n = Db::q(
             "UPDATE jornada SET estado = 'cerrada_confirmada' WHERE id = :j AND estado = 'cerrada'",
             [':j' => $jornadaId]

@@ -27,7 +27,7 @@ final class InformeTurno
         $t = Db::una(
             "SELECT t.uuid, t.jornada_id, t.turno, t.estado, t.origen, t.inicio_utc, t.fin_utc, t.ultimo_del_dia,
                     j.fecha, COALESCE(t.vehiculo_id, j.vehiculo_id) AS vehiculo_id,
-                    COALESCE(r.nombre, ca.nombre) AS jornada, cl.nombre AS cliente, u.nombre AS chofer, v.patente
+                    COALESCE(r.nombre, ca.nombre) AS jornada, cl.nombre AS cliente, ca.cliente_id, u.nombre AS chofer, v.patente
                FROM turno t
                JOIN jornada j ON j.id = t.jornada_id
                LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
@@ -47,16 +47,19 @@ final class InformeTurno
                JOIN parada_ejecucion pe ON pe.id = su.parada_id
                JOIN sitio s ON s.id = pe.sitio_id
                LEFT JOIN activo a ON a.id = su.activo_id
-              WHERE su.turno_uuid = :u AND su.estado = 'vigente'
+              WHERE su.turno_uuid = :u AND su.jornada_id = :j AND su.estado = 'vigente'
+                -- En una campaña, sólo los puntos del cliente: el informe se le
+                -- manda a él (revisión de la Fase 5).
+                AND (:c1 IS NULL OR s.cliente_id = :c2)
               ORDER BY su.hora_utc, su.id",
-            [':u' => $t['uuid']]
+            [':u' => $t['uuid'], ':j' => $t['jornada_id'], ':c1' => $t['cliente_id'], ':c2' => $t['cliente_id']]
         );
         $fotos = [];
         if ($servicios !== []) {
             $marcas = implode(',', array_fill(0, count($servicios), '?'));
             foreach (Db::todas("SELECT servicio_uuid, categoria, ruta_relativa, completa FROM evidencia
-                                 WHERE tipo = 'foto' AND servicio_uuid IN ($marcas) ORDER BY id",
-                               array_column($servicios, 'uuid')) as $f) {
+                                 WHERE tipo = 'foto' AND completa = 1 AND jornada_id = ? AND servicio_uuid IN ($marcas) ORDER BY id",
+                               [$t['jornada_id'], ...array_column($servicios, 'uuid')]) as $f) {
                 $fotos[$f['servicio_uuid']][$f['categoria'] ?? 'otra'] = $f;
             }
         }
@@ -68,9 +71,10 @@ final class InformeTurno
                FROM parada_ejecucion pe JOIN sitio s ON s.id = pe.sitio_id
               WHERE pe.jornada_id = :j AND pe.estado = 'ejecutada'
                 AND pe.cierre_utc BETWEEN :i AND :f
+                AND (:c1 IS NULL OR s.cliente_id = :c2)
                 AND NOT EXISTS (SELECT 1 FROM servicio_unidad su WHERE su.parada_id = pe.id AND su.estado = 'vigente')
               ORDER BY pe.cierre_utc",
-            [':j' => $t['jornada_id'], ':i' => $t['inicio_utc'], ':f' => $t['fin_utc'] ?? gmdate('Y-m-d H:i:s')]
+            [':j' => $t['jornada_id'], ':i' => $t['inicio_utc'], ':f' => $t['fin_utc'] ?? gmdate('Y-m-d H:i:s'), ':c1' => $t['cliente_id'], ':c2' => $t['cliente_id']]
         );
 
         $odo = $t['vehiculo_id'] === null ? [] : array_column(Db::todas(

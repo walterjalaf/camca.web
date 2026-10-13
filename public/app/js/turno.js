@@ -27,6 +27,7 @@ let eleccion = null;          // el turno elegido en la tarjeta, antes de abrirl
 let ultimoDelDia = null;      // la respuesta del diálogo de cierre
 let fotoTablero = { inicio: null, fin: null, ticket: null };   // fotos optativas: tablero (S23) y ticket (FJ.9)
 let cargoCombustible = null;  // la respuesta del diálogo de cierre (FJ.9)
+let menorConfirmado = null;   // la salida menor que la última, ya avisada (revisión de la Fase 5)
 let informe = null;           // el informe preparado: { turno, archivo, url, enlace } (FJ.11)
 let fotoPara = null;
 
@@ -63,9 +64,18 @@ export function sugerido(fecha = new Date()) {
   return h < 12 ? 'manana' : (h < 19 ? 'tarde' : 'noche');
 }
 
-/** El turno abierto de la jornada, o null. */
+// El chofer de este teléfono (revisión de la Fase 5).
+let yo = null;
+export function establecerUsuario(id) { yo = id ?? null; }
+
+/**
+ * El turno abierto de la jornada EN ESTE TELÉFONO, o null: el de su chofer, o
+ * uno abierto acá que todavía no llegó al servidor. Con dos choferes de la
+ * cuadrilla en turnos que se pisan (mañana y tarde), el teléfono de la tarde
+ * tomaba el turno de la mañana y le cargaba (y le deshacía) los baños.
+ */
 export function turnoAbierto(j) {
-  return (j?.turnos ?? []).find((t) => t.estado === 'abierto') ?? null;
+  return (j?.turnos ?? []).find((t) => t.estado === 'abierto' && (t.local || yo === null || t.chofer_id == null || t.chofer_id === yo)) ?? null;
 }
 
 const horaLocal = (utc) => new Date(utc + (utc.endsWith('Z') ? '' : 'Z'))
@@ -166,7 +176,9 @@ export function montarTurno(c) {
 export function pintarTurno(j) {
   const tarjeta = $('turno');
   if (!tarjeta) return;
-  if (!j || !j.usa_turnos || !j.es_hoy) { tarjeta.hidden = true; return; }
+  // También la de ayer si tiene un turno abierto: el turno noche pasa la
+  // medianoche y se cierra al otro día (revisión de la Fase 5).
+  if (!j || !j.usa_turnos || !(j.es_hoy || turnoAbierto(j))) { tarjeta.hidden = true; return; }
   tarjeta.hidden = false;
 
   const abierto = turnoAbierto(j);
@@ -233,9 +245,15 @@ async function abrir() {
       $('turno-km-inicio').focus();
       return;
     }
+    // Menor que el último de la camioneta: se avisa, y si el chofer insiste
+    // es lo que dice el tablero (el último pudo estar mal cargado). Va igual
+    // y el servidor lo deja observado para la oficina. Antes no dejaba abrir
+    // el turno, y sin turno no se cierra ninguna parada.
     const u = j.odometro.ultimo_fin;
-    if (u && kmInicio < u.km) {
-      $('turno-error').textContent = 'No puede ser menor que el último de la camioneta: ' + miles(u.km) + ' del ' + diaMes(u.fecha) + '.';
+    if (u && kmInicio < u.km && menorConfirmado !== kmInicio) {
+      menorConfirmado = kmInicio;
+      $('turno-error').textContent = 'Es menor que el último de la camioneta: ' + miles(u.km) + ' del ' + diaMes(u.fecha) +
+        '. Si el tablero dice ' + miles(kmInicio) + ', tocá «Abrir el turno» otra vez: se manda marcado para que la oficina lo revise.';
       $('turno-km-inicio').focus();
       return;
     }
@@ -318,6 +336,7 @@ export function pedirCierre() {
   for (const id of ['trn-litros', 'trn-comb-km', 'trn-comb-lugar']) $(id).value = '';
   $('trn-sub').textContent = 'Turno ' + NOMBRES[t.turno].toLowerCase() + ', desde las ' + horaLocal(t.inicio_utc);
   $('dialogo-turno').hidden = false;
+  document.querySelector('[data-ultimo="si"]')?.focus();
 }
 
 async function confirmarCierre() {
@@ -414,6 +433,7 @@ function abrirInforme(j, t) {
   $('inf-compartir').hidden = true;
   $('inf-ver').disabled = true;
   $('dialogo-informe').hidden = false;
+  $('inf-preparar').focus();
 }
 
 function cerrarInforme() {
@@ -424,26 +444,38 @@ function cerrarInforme() {
 
 async function prepararInforme() {
   if (!informe) return;
+  // Si mientras tanto se cierra y se abre el de otro turno, este resultado ya
+  // no va (revisión de la Fase 5).
+  const inf = informe;
   const t = informe.turno;
   const boton = $('inf-preparar');
   boton.disabled = true;
   try {
     $('inf-estado').textContent = 'Mandando lo que falta…';
     await sincronizarAhora().catch(() => {});
+    if (informe !== inf) return;
+    // Lo que todavía no subió figura «pendiente» en el informe: se dice.
+    const sinSubir = (await cola.adjuntosPendientes()).filter((a) => a.jornada_id === inf.jornada?.id).length;
     $('inf-estado').textContent = 'Armando el PDF…';
     const blob = await api.documento('/turno/' + t.uuid + '/informe');
+    if (informe !== inf) return;
     // El enlace firmado, por si el teléfono no puede compartir archivos: se
     // pide ahora para que «Compartir» no tenga que esperar nada.
-    informe.enlace = await api.pedir('/turno/' + t.uuid + '/enlace', { metodo: 'POST', cuerpo: {} }).catch(() => null);
+    const enlace = await api.pedir('/turno/' + t.uuid + '/enlace', { metodo: 'POST', cuerpo: {} }).catch(() => null);
+    if (informe !== inf) return;
+    informe.enlace = enlace;
     const nombre = 'Turno_' + (informe.jornada?.fecha ?? '') + '_' + NOMBRES[t.turno] + '.pdf';
     informe.archivo = new File([blob], nombre, { type: 'application/pdf' });
     informe.url = URL.createObjectURL(blob);
     const kb = Math.max(1, Math.round(blob.size / 1024));
-    $('inf-estado').textContent = 'Listo: ' + (kb > 1024 ? (kb / 1024).toFixed(1).replace('.', ',') + ' MB' : kb + ' kB') + '. Tocá «Compartir» para mandarlo.';
+    $('inf-estado').textContent = 'Listo: ' + (kb > 1024 ? (kb / 1024).toFixed(1).replace('.', ',') + ' MB' : kb + ' kB') + '. ' +
+      (sinSubir > 0 ? (sinSubir === 1 ? 'Una foto todavía no subió y figura' : sinSubir + ' fotos todavía no subieron y figuran') +
+        ' «pendiente»: con más señal, preparalo de nuevo. ' : '') + 'Tocá «Compartir» para mandarlo.';
     boton.hidden = true;
     $('inf-compartir').hidden = false;
     $('inf-ver').disabled = false;
   } catch (e) {
+    if (informe !== inf) return;
     boton.disabled = false;
     $('inf-estado').textContent = e.codigo === 'SIN_RED' || !navigator.onLine
       ? 'Sin señal: el informe se arma en el servidor. Probá cuando haya cobertura; lo cargado no se pierde.'

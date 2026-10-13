@@ -158,14 +158,17 @@ $ok((int) Db::col("SELECT ultimo FROM numerador WHERE tipo = 'R28' AND serie = '
 
 // ===========================================================================
 $titulo('4. Un anulado NO libera su número');
-$primero = Db::una('SELECT id, numero, numero_seq FROM registro WHERE numero_seq = 1');
+$primero = Db::una('SELECT id, numero, numero_seq, parada_id FROM registro WHERE numero_seq = 1');
 Formulario::anular((int) $primero['id'], 'Prueba de anulación');
 $despues = Db::una('SELECT numero, numero_seq, estado FROM registro WHERE id = :id', [':id' => $primero['id']]);
 $ok($despues['estado'] === 'anulado', 'el registro queda anulado');
 $ok($despues['numero'] === $primero['numero'] && (int) $despues['numero_seq'] === 1,
     'y conserva su número', (string) $despues['numero']);
 
-$reemplazo = Formulario::emitir('R28', 9001);
+// El reemplazo es el de la parada del anulado: con las emisiones en paralelo
+// de arriba, el número 1 no siempre es el de la 9001 (lo mostró el primer
+// intento guardado por la batería, en la revisión de la Fase 5).
+$reemplazo = Formulario::emitir('R28', (int) $primero['parada_id']);
 $ok((int) $reemplazo['numero_seq'] === $N + 1,
     'el reemplazo toma el siguiente, no el del anulado', (string) $reemplazo['numero_seq']);
 

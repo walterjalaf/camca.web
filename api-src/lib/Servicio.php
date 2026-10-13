@@ -73,7 +73,7 @@ final class Servicio
     }
 
     /** Un punto agregado en el campo: una parada nueva, no planificada. */
-    public static function agregarParada(int $jornadaId, int $orden, array $datos): void
+    public static function agregarParada(int $jornadaId, int $orden, array $datos): int
     {
         if (!self::admiteAgregar($jornadaId)) {
             throw new ErrorConflicto('En esta jornada no se agregan puntos: es una ruta planificada.', 'PARADA_NO_APLICA');
@@ -81,6 +81,13 @@ final class Servicio
         $j = Db::una('SELECT estado FROM jornada WHERE id = :j FOR UPDATE', [':j' => $jornadaId]);
         if ($j === null) throw new ErrorConflicto('No existe esa jornada.', 'JORNADA_INEXISTENTE');
         if ($orden < 1 || $orden > 999) throw new ErrorConflicto('La parada llegó sin un número válido.', 'PARADA_INVALIDA');
+        // El punto se identifica por su uuid (revisión de la Fase 5): el
+        // número lo eligió un teléfono que no sabía lo que agregaron los otros.
+        $uuidPunto = self::uuid($datos['parada_uuid'] ?? null);
+        if ($uuidPunto !== null) {
+            $ya = Db::col('SELECT orden FROM parada_ejecucion WHERE agregada_uuid = :u', [':u' => $uuidPunto]);
+            if ($ya !== null) return (int) $ya;   // reenvío
+        }
         $sitio = isset($datos['sitio_id']) ? (int) $datos['sitio_id'] : 0;
         $s = Db::una('SELECT id, nombre, cluster_id FROM sitio WHERE id = :s AND activo = 1', [':s' => $sitio]);
         if ($s === null) throw new ErrorConflicto('Ese punto no existe o está dado de baja.', 'SITIO_INVALIDO');
@@ -88,16 +95,60 @@ final class Servicio
         $ya = Db::una('SELECT pe.sitio_id, s.nombre FROM parada_ejecucion pe JOIN sitio s ON s.id = pe.sitio_id WHERE pe.jornada_id = :j AND pe.orden = :o',
                       [':j' => $jornadaId, ':o' => $orden]);
         if ($ya !== null) {
-            if ((int) $ya['sitio_id'] === $sitio) return;   // reenvío
-            throw new ErrorConflicto("La parada $orden de esta jornada ya es {$ya['nombre']}.", 'ORDEN_OCUPADO');
+            if ($uuidPunto === null) {
+                if ((int) $ya['sitio_id'] === $sitio) return $orden;   // reenvío
+                throw new ErrorConflicto("La parada $orden de esta jornada ya es {$ya['nombre']}.", 'ORDEN_OCUPADO');
+            }
+            // Otro teléfono ya usó ese número: este punto va al siguiente libre.
+            $orden = (int) Db::col('SELECT COALESCE(MAX(orden), 0) + 1 FROM parada_ejecucion WHERE jornada_id = :j', [':j' => $jornadaId]);
+            if ($orden > 999) throw new ErrorConflicto('La jornada no admite más paradas.', 'PARADA_INVALIDA');
         }
         if (in_array($j['estado'], ['cerrada', 'cerrada_confirmada'], true)) {
             throw new ErrorConflicto('La jornada ya está cerrada: no se le agregan puntos.', 'JORNADA_CERRADA');
         }
         Db::q(
-            "INSERT INTO parada_ejecucion (jornada_id, sitio_id, orden, cantidad_plan, estado, agregada, cluster_id)
-             VALUES (:j, :s, :o, 0, 'planificada', 1, :cl)",
-            [':j' => $jornadaId, ':s' => $sitio, ':o' => $orden, ':cl' => $s['cluster_id']]
+            "INSERT INTO parada_ejecucion (jornada_id, sitio_id, orden, cantidad_plan, estado, agregada, agregada_uuid, cluster_id)
+             VALUES (:j, :s, :o, 0, 'planificada', 1, :u, :cl)",
+            [':j' => $jornadaId, ':s' => $sitio, ':o' => $orden, ':u' => $uuidPunto, ':cl' => $s['cluster_id']]
+        );
+        return $orden;
+    }
+
+    /**
+     * El turno del servicio, si es de esa jornada (revisión de la Fase 5): uno
+     * de otra jornada lo hacía aparecer en el informe de otro turno. Si el
+     * turno todavía no llegó, se guarda igual.
+     */
+    private static function turnoDe(int $jornadaId, mixed $uuid): ?string
+    {
+        $t = self::uuid($uuid);
+        if ($t === null) return null;
+        $de = Db::col('SELECT jornada_id FROM turno WHERE uuid = :u', [':u' => $t]);
+        return $de !== null && (int) $de !== $jornadaId ? null : $t;
+    }
+
+    /** El número de un punto agregado en esa jornada, por su uuid, o null. */
+    public static function ordenDePunto(int $jornadaId, mixed $uuid): ?int
+    {
+        $u = self::uuid($uuid);
+        if ($u === null) return null;
+        $o = Db::col('SELECT orden FROM parada_ejecucion WHERE jornada_id = :j AND agregada_uuid = :u', [':j' => $jornadaId, ':u' => $u]);
+        return $o === null ? null : (int) $o;
+    }
+
+    /**
+     * La cantidad de una parada que va baño por baño son sus baños vigentes
+     * (revisión de la Fase 5). En una campaña cada turno suma los suyos a la
+     * misma parada: el último cierre no sabe lo que cargaron los otros.
+     */
+    public static function recontar(int $paradaId): void
+    {
+        if ((int) Db::col('SELECT COUNT(*) FROM servicio_unidad WHERE parada_id = :p', [':p' => $paradaId]) === 0) return;
+        Db::q(
+            "UPDATE parada_ejecucion
+                SET cantidad_real = (SELECT COUNT(*) FROM servicio_unidad WHERE parada_id = :p1 AND estado = 'vigente' AND tipo = 'limpieza')
+              WHERE id = :p2 AND estado = 'ejecutada'",
+            [':p1' => $paradaId, ':p2' => $paradaId]
         );
     }
 
@@ -175,7 +226,7 @@ final class Servicio
              VALUES (:u, :j, :p, :t, :ti, :n, :a, :f, :l, :la, :lo, :pr, :h, :fe, :c, UTC_TIMESTAMP())',
             [
                 ':u' => $uuid, ':j' => $jornadaId, ':p' => $p['id'],
-                ':t' => self::uuid($datos['turno_uuid'] ?? null),
+                ':t' => self::turnoDe($jornadaId, $datos['turno_uuid'] ?? null),
                 ':ti' => $tipo, ':n' => $numero !== '' ? $numero : null, ':a' => $activo,
                 ':f' => $tipo === 'limpieza' && $activo === null ? 1 : 0,
                 ':l' => $litros, ':la' => $lat, ':lo' => $lon,
@@ -184,13 +235,21 @@ final class Servicio
                 ':fe' => count($fotos), ':c' => $choferId ?: null,
             ]
         );
+        self::recontar((int) $p['id']);
     }
 
-    /** Al reabrir una parada, sus servicios dejan de valer: el próximo cierre trae los que van. */
-    public static function anularDeParada(int $paradaId, string $motivo): void
+    /**
+     * Al reabrir una parada, sus servicios dejan de valer: el próximo cierre
+     * trae los que van. Si la reabre un turno, sólo los de ese turno: los que
+     * cargó otro turno en la misma parada no los puede deshacer él (revisión
+     * de la Fase 5).
+     */
+    public static function anularDeParada(int $paradaId, string $motivo, ?string $turnoUuid = null): void
     {
-        Db::q("UPDATE servicio_unidad SET estado = 'anulado', anulado_motivo = :m WHERE parada_id = :p AND estado = 'vigente'",
-              [':m' => mb_substr($motivo, 0, 255), ':p' => $paradaId]);
+        $turno = self::uuid($turnoUuid);
+        Db::q("UPDATE servicio_unidad SET estado = 'anulado', anulado_motivo = :m
+                WHERE parada_id = :p AND estado = 'vigente' AND (:t1 IS NULL OR turno_uuid = :t2)",
+              [':m' => mb_substr($motivo, 0, 255), ':p' => $paradaId, ':t1' => $turno, ':t2' => $turno]);
     }
 
     /**

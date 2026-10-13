@@ -69,7 +69,9 @@
     "prueba:portal-unidades": "node tools/prueba_portal_unidades.mjs",
     "prueba:importar-juli": "node tools/prueba_importar_juli.mjs",
     "aceptacion:los-azules": "node tools/aceptacion_los_azules.mjs",
-    "prueba:transicion": "node tools/prueba_transicion.mjs"
+    "prueba:transicion": "node tools/prueba_transicion.mjs",
+    "prueba:revision-fase5": "node tools/prueba_revision_fase5.mjs",
+    "prueba:revision-fase5-servidor": "php tools/prueba_revision_fase5_servidor.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

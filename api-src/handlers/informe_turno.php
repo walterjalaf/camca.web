@@ -41,8 +41,11 @@ if (!preg_match('#/turno/(' . $uuidRe . ')/(informe|enlace)$#', strtolower($ruta
 [, $uuid, $que] = $m;
 
 // Un chofer sólo el de su jornada (o de su cuadrilla). 404, nunca 403.
-$jornada = Db::col('SELECT jornada_id FROM turno WHERE uuid = :u', [':u' => $uuid]);
-if ($jornada === null || (Policy::esChofer() && !Jornada::puedeEscribir((int) $jornada, Policy::id()))) {
+$tr = Db::una('SELECT jornada_id, chofer_id FROM turno WHERE uuid = :u', [':u' => $uuid]);
+$jornada = $tr['jornada_id'] ?? null;
+// El chofer del turno, aunque la jornada la haya tomado otro (un turno
+// importado de la app de Juli, por ejemplo), o la cuadrilla de la jornada.
+if ($jornada === null || (Policy::esChofer() && (int) $tr['chofer_id'] !== Policy::id() && !Jornada::puedeEscribir((int) $jornada, Policy::id()))) {
     throw new ErrorNoEncontrado('No existe ese turno.');
 }
 

@@ -67,6 +67,24 @@ await limpio.page.waitForURL('**/destino', { timeout: 8000 });
 ok(await limpio.page.isVisible('#nueva'), 'lo lleva a la app de la plataforma');
 await limpio.ctx.close();
 
+// Un turno que ya había llegado a la base de la app vieja (faltaba WhatsApp):
+// no hay nada que rescatar.
+const enviado = await nuevo();
+await enviado.page.goto(ORIGEN + '/destino', { waitUntil: 'load' });
+await enviado.page.evaluate(() => new Promise((resolver) => {
+  const p = indexedDB.open('fram_azules_turno_db', 1);
+  p.onupgradeneeded = () => p.result.createObjectStore('shift_state');
+  p.onsuccess = () => {
+    const tx = p.result.transaction('shift_state', 'readwrite');
+    tx.objectStore('shift_state').put({ id: 'x', chofer: 'Leandro Alvarez', fecha: '2026-10-12', turno: 'Tarde', puntos: [{ tipo: 'bano', numero: '4' }], enviadoNube: true }, 'current_shift');
+    tx.oncomplete = () => resolver();
+  };
+}));
+await enviado.page.goto(ORIGEN + '/', { waitUntil: 'load' });
+await enviado.page.waitForURL('**/destino', { timeout: 8000 });
+ok(true, 'un turno que ya había llegado a la base de la app vieja no se ofrece bajar: lo lleva a la app nueva');
+await enviado.ctx.close();
+
 titulo('3. Un teléfono con un turno sin mandar');
 const e = await Entorno.levantar({ base: 'camca_prueba_transicion', puerto: 8816 });
 const AYER = new Date(Date.parse(hoyArt() + 'T12:00:00Z') - 86400e3).toISOString().slice(0, 10);

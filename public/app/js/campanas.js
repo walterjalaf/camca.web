@@ -32,6 +32,7 @@ let dia = null;
 let fuera = null;
 let certificaciones = [];
 let fotosAbiertas = [];   // las URL de las fotos a la vista, para soltarlas al repintar
+let generacion = 0;      // sube al repintar: las descargas de antes se dejan de lado
 
 export function iniciar(opciones) {
   ctx = { ...ctx, ...opciones };
@@ -170,10 +171,15 @@ async function verFotos(boton) {
   // De a cuatro: una por vez tarda con decenas de fotos, y todas juntas
   // cargan de más al hosting compartido.
   const pendientes = [...gal.querySelectorAll('img[data-evidencia]')];
+  const gen = generacion;
   const bajar = async () => {
-    for (let img = pendientes.shift(); img; img = pendientes.shift()) {
+    // Si el día se repintó, estas fotos ya no están en la pantalla: se deja
+    // de bajarlas (revisión de la Fase 5).
+    for (let img = pendientes.shift(); img && gen === generacion; img = pendientes.shift()) {
       try {
-        const url = URL.createObjectURL(await api.documento('/evidencia/' + img.dataset.evidencia));
+        const blob = await api.documento('/evidencia/' + img.dataset.evidencia);
+        if (gen !== generacion) return;
+        const url = URL.createObjectURL(blob);
         fotosAbiertas.push(url);
         img.src = url;
       } catch {
@@ -185,6 +191,7 @@ async function verFotos(boton) {
 }
 
 function soltarFotos() {
+  generacion++;
   for (const u of fotosAbiertas) URL.revokeObjectURL(u);
   fotosAbiertas = [];
 }
@@ -257,7 +264,7 @@ async function cargarConsumo() {
           '<td class="num">' + num(v.km_declarados) + ' <span class="cli-falta">(' + v.dias + (v.dias === 1 ? ' día' : ' días') + ')</span></td>' +
           '<td class="num"><b>' + num(v.l100_declarados, 1) + '</b></td><td class="num">' + (v.dias_gps ? num(v.km_gps, 1) : '—') + '</td>' +
           '<td class="num">' + num(v.l100_gps, 1) + '</td></tr>').join('') + '</tbody></table></div>' +
-        '<p class="app-nota">Los km de un día cuentan con la salida y la llegada del tablero, sin observar. El GPS se mide en esos mismos días.</p>'
+        '<p class="app-nota">Los km de un día cuentan con la salida y la llegada del tablero, sin observar. Los litros cada 100 km usan las cargas de esos mismos días, y el GPS se mide en esos días.</p>'
       : '<p class="app-nota">Sin cargas ni lecturas del odómetro en ' + esc(d.mes) + '.</p>';
   } catch (e) {
     ctx.error('cmp-consumo', e);

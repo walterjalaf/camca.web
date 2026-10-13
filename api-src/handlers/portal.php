@@ -35,7 +35,7 @@ if (preg_match('#/portal/remito/(\d+)$#', $ruta, $m)) {
     // La misma respuesta para «no existe» y «no es tuyo».
     $propio = Db::col("SELECT id FROM remito WHERE id = :i AND cliente_id IN ($marcas)", [':i' => $id]);
     if ($propio === null) throw new ErrorNoEncontrado('No encontrado.');
-    $formato = (string) ($_GET['formato'] ?? 'html');
+    $formato = is_string($_GET['formato'] ?? null) ? $_GET['formato'] : 'html';
     if ($formato === 'pdf') {
         $r = Remito::leer($id);
         $pdf = Remito::pdf($id);
@@ -58,7 +58,7 @@ if (preg_match('#/portal/certificacion/(\d+)$#', $ruta, $m)) {
     // Como el remito: la misma respuesta para «no existe» y «no es tuya».
     $propia = Db::col("SELECT id FROM certificacion_mensual WHERE id = :i AND cliente_id IN ($marcas)", [':i' => $id]);
     if ($propia === null) throw new ErrorNoEncontrado('No encontrado.');
-    $formato = (string) ($_GET['formato'] ?? 'html');
+    $formato = is_string($_GET['formato'] ?? null) ? $_GET['formato'] : 'html';
     if ($formato === 'pdf') {
         $c = CertificacionMensual::leer($id);
         $doc = CertificacionMensual::pdf($id);

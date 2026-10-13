@@ -143,7 +143,7 @@ final class CertificacionMensual
                 $detalle[] = $base + [
                     'actividad' => 'limpieza', 'cantidad' => null, 'litros' => null, 'detalle' => null,
                     'remito' => $remitos[$pid] ?? null, 'disposicion' => null, 'operador' => $operador,
-                    'realizado' => false, 'motivo' => $p['motivo'] === null ? null : (string) $p['motivo'],
+                    'realizado' => false, 'motivo' => self::motivoParaElCliente($p['motivo']),
                 ];
                 continue;
             }
@@ -273,6 +273,19 @@ final class CertificacionMensual
             $obs[] = 'El mes todavía no terminó: incluye lo registrado hasta el ' . substr($hoy, 8, 2) . '/' . substr($hoy, 5, 2) . '/' . substr($hoy, 0, 4) . '.';
         }
         return $obs;
+    }
+
+    /**
+     * El motivo de lo no realizado, como lo puede leer el cliente: los de la
+     * lista habitual tal cual, cualquier otro texto no (revisión de la Fase 5,
+     * mismo criterio que el portal, S15). Lo escribe el chofer en el campo y
+     * puede nombrar a alguien o a otro cliente; en un papel que se firma no
+     * se puede corregir sin anularlo.
+     */
+    private static function motivoParaElCliente(mixed $motivo): ?string
+    {
+        if ($motivo === null || trim((string) $motivo) === '') return null;
+        return in_array(trim((string) $motivo), Desvios::MOTIVOS_FRECUENTES, true) ? trim((string) $motivo) : 'otro motivo: consultá con CAMCA';
     }
 
     // ------------------------------------------------------------------

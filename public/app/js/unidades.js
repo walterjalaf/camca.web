@@ -56,7 +56,11 @@ export async function preparar(parada, contexto) {
   }
   seccion.hidden = false;
   campoCantidad.hidden = true;
-  const clave = 'borrador:' + contexto.jornada_id + ':' + parada.orden + ':' + (parada.ronda ?? 0);
+  // Por el uuid del punto si lo tiene: su número puede cambiar al llegar al
+  // servidor. «sumar» es el borrador de los baños que un turno le suma a una
+  // parada ya hecha (revisión de la Fase 5).
+  const clave = 'borrador:' + contexto.jornada_id + ':' + (parada.uuid || parada.orden) + ':' + (parada.ronda ?? 0) +
+    (contexto.soloUnidades ? ':sumar' : '');
   estado = { parada, contexto, filas: [], clave };
 
   // Los números que el teléfono conoce para este punto, para elegir.
@@ -71,11 +75,20 @@ export async function preparar(parada, contexto) {
   return true;
 }
 
-/** Después de confirmar: el borrador ya está en la cola, no hace falta más. */
-export async function olvidarBorrador() {
-  if (!estado) return;
-  try { await borrar('meta', estado.clave); } catch { /* no estaba */ }
-  estado = null;
+/** La clave del borrador abierto: campo.js lo borra recién cuando el cierre ya está en la cola. */
+export function claveBorrador() {
+  return estado?.clave ?? null;
+}
+
+/**
+ * Después de confirmar Y de encolar el cierre de la parada (revisión de la
+ * Fase 5): antes se borraba al confirmar, y si la app se cerraba entre eso y
+ * la cola, lo cargado se perdía sin aviso.
+ */
+export async function borrarBorrador(clave) {
+  if (!clave) return;
+  try { await borrar('meta', clave); } catch { /* no estaba */ }
+  if (estado?.clave === clave) estado = null;
 }
 
 /** Cerrar el diálogo sin confirmar NO borra el borrador: lo cargado no se pierde. */
@@ -84,7 +97,16 @@ export function soltar() {
   pendienteFoto = null;
 }
 
+// Lo que se escribe se guarda medio segundo después de la última tecla: cada
+// guardado reescribe el borrador entero, con sus fotos (revisión de la Fase 5).
+let demora = null;
+function guardarPronto() {
+  clearTimeout(demora);
+  demora = setTimeout(guardarBorrador, 500);
+}
+
 async function guardarBorrador() {
+  clearTimeout(demora);
   if (!estado) return;
   try {
     await guardar('meta', { filas: estado.filas, guardado_ms: Date.now() }, estado.clave);
@@ -163,16 +185,16 @@ function pintar() {
         }
         b.onclick = () => sacarFoto(f, b.dataset.cat);
       });
-      el.querySelector('.unidad-numero').oninput = (ev) => { f.numero = ev.target.value; $('dlg-error').textContent = ''; guardarBorrador(); };
+      el.querySelector('.unidad-numero').oninput = (ev) => { f.numero = ev.target.value; $('dlg-error').textContent = ''; guardarPronto(); };
     } else {
       el.innerHTML =
         '<div class="unidad-cabeza">' +
           '<span class="unidad-tipo">' + ico('gota') + ' Desagote</span>' +
-          '<input class="unidad-litros" type="number" inputmode="numeric" min="1" max="60000" step="1" ' +
+          '<input class="unidad-litros" type="text" inputmode="numeric" autocomplete="off" maxlength="7" ' +
                  'placeholder="Litros" aria-label="Litros retirados" value="' + escapar(f.litros) + '">' +
           '<button type="button" class="unidad-quitar" aria-label="Quitar este desagote">×</button>' +
         '</div>';
-      el.querySelector('.unidad-litros').oninput = (ev) => { f.litros = ev.target.value; $('dlg-error').textContent = ''; guardarBorrador(); };
+      el.querySelector('.unidad-litros').oninput = (ev) => { f.litros = ev.target.value; $('dlg-error').textContent = ''; guardarPronto(); };
     }
     el.querySelector('.unidad-quitar').onclick = () => quitar(f.id);
     lista.appendChild(el);
@@ -230,8 +252,8 @@ export function falta() {
         if (!f.fotos?.[cat]) return 'Al baño ' + f.numero.trim() + ' le falta la foto ' + nombre.toLowerCase() + '.';
       }
     } else {
-      const l = Number(f.litros);
-      if (!Number.isInteger(l) || l < 1 || l > 60000) return 'Los litros del desagote tienen que estar entre 1 y 60.000.';
+      const l = leerLitros(f.litros);
+      if (!Number.isInteger(l) || l < 1 || l > 60000) return 'Los litros del desagote: sólo números, entre 1 y 60.000 (por ejemplo 3000 o 3.000).';
     }
   }
   return null;
@@ -257,6 +279,7 @@ export async function encolar() {
         sha256: foto.sha256,
         servicio_uuid: f.id,
         categoria: cat,
+        parada_uuid: parada.uuid ?? null,
       });
       fotos.push({ uuid, categoria: cat });
       adjuntos.push({ uuid, tipo: 'foto' });
@@ -264,12 +287,13 @@ export async function encolar() {
     servicios.push({
       servicio_uuid: f.id,
       parada_orden: parada.orden,
+      ...(parada.uuid ? { parada_uuid: parada.uuid } : {}),
       ronda: parada.ronda ?? 0,
       turno_uuid: contexto.turno_uuid ?? null,
       tipo: f.tipo,
       numero: f.tipo === 'limpieza' ? String(f.numero).trim() : null,
       activo_id: f.tipo === 'limpieza' ? (porNumero.get(normalizar(f.numero)) ?? null) : null,
-      litros: f.tipo === 'desagote' ? Number(f.litros) : null,
+      litros: f.tipo === 'desagote' ? leerLitros(f.litros) : null,
       lat: f.lat, lon: f.lon, precision_m: f.precision_m,
       hora_ms: f.hora_ms,
       fotos,
@@ -281,6 +305,17 @@ export async function encolar() {
     cantidad: estado.filas.filter((f) => f.tipo === 'limpieza').length,
     fotos: adjuntos.length,
   };
+}
+
+/**
+ * Los litros como se escriben acá: «3.000» son tres mil, no tres (revisión
+ * de la Fase 5). Con un campo numérico del navegador, «3.000» se leía 3.
+ */
+export function leerLitros(v) {
+  const s = String(v ?? '').trim().replace(/\s+/g, '');
+  if (/^\d{1,3}(\.\d{3})+$/.test(s)) return Number(s.replace(/\./g, ''));
+  if (/^\d+$/.test(s)) return Number(s);
+  return NaN;
 }
 
 export function montarUnidades() {
