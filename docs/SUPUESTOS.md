@@ -445,3 +445,14 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | **Cómo se revierte** | Agregar las fotos a la lista de baños del portal, servidas por una ruta del portal que filtre por el cliente de la sesión (no la de la oficina) |
 | **Lo introduce** | FJ.14 |
 | **Humano** | H24 |
+
+## S34 · Cómo se corta la app de Juli
+
+| | |
+|---|---|
+| **Falta decidir** | Cuándo y cómo se deja de usar la app de Juli |
+| **Se asumió** | Dos semanas de **piloto** (una cuadrilla en la plataforma, otra en la app de Juli) y el corte cuando se cumplen cinco condiciones medibles (`docs/deploy/TRANSICION-LOS-AZULES.md` §3). El día del corte el Worker de Juli se reemplaza por una página que **no redirige a ciegas**: si el teléfono tiene un turno sin mandar en la app vieja, lo dice, deja bajarlo como archivo (con las fotos) y no lo borra; la oficina lo importa con `--archivo`. El Supabase queda en sólo lectura 90 días después de la importación |
+| **Por qué** | La app de Juli guarda el turno en curso en el teléfono y lo borra recién cuando lo manda: una redirección directa lo dejaría atrapado en un origen que ya no carga la app |
+| **Cómo se revierte** | Volver a pegar el código del Worker guardado el día del corte (§5 de la guía) |
+| **Lo introduce** | FJ.17 |
+| **Humano** | H27 |

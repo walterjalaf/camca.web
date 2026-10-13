@@ -140,7 +140,7 @@ for (let i = 0; i < 30; i++) {
 ok((await page.evaluate(async () => (await import('/app/js/cola.js')).cuantosPendientes())).total === 0, 'la cola queda vacía');
 const srv = q(`SELECT su.tipo, su.numero, su.litros, su.fuera_inventario, s.nombre AS sitio,
   (SELECT COUNT(*) FROM evidencia e WHERE e.servicio_uuid = su.uuid AND e.completa = 1 AND e.mime = 'image/jpeg') AS fotos
-  FROM servicio_unidad su JOIN parada_ejecucion pe ON pe.id = su.parada_id JOIN sitio s ON s.id = pe.sitio_id WHERE su.jornada_id = ${d.J} ORDER BY su.hora_utc`);
+  FROM servicio_unidad su JOIN parada_ejecucion pe ON pe.id = su.parada_id JOIN sitio s ON s.id = pe.sitio_id WHERE su.jornada_id = ${d.J} ORDER BY su.hora_utc, su.id`);
 ok(srv.map((x) => (x.numero ?? 'D' + x.litros) + ':' + x.fotos).join(' ') === '4:2 99:2 D850:0 10:2', 'en el servidor: los tres baños con sus dos fotos en JPEG y el desagote', srv.map((x) => (x.numero ?? 'D' + x.litros) + ':' + x.fotos).join(' '));
 ok(Number(srv[1].fuera_inventario) === 1, 'el 99 no está en el inventario: queda para conciliar');
 const jor = q(`SELECT estado, km_odo, km_fuente FROM jornada WHERE id = ${d.J}`)[0];

@@ -261,15 +261,24 @@ final class ImportarJuli
      */
     private static function foto(string $url, ?string $host, ?string $clave, string $uuid): array|string
     {
-        if ($host === null) return 'no se indicó de dónde bajar las fotos';
-        $p = parse_url($url);
-        if (strtolower((string) ($p['host'] ?? '')) !== $host || !in_array($p['scheme'] ?? '', ['http', 'https'], true)) {
-            return 'la dirección no es del Supabase de la app';
-        }
-        try {
-            $bytes = self::bajar($url, $clave === null ? [] : ['apikey: ' . $clave, 'Authorization: Bearer ' . $clave]);
-        } catch (RuntimeException $e) {
-            return $e->getMessage();
+        if (str_starts_with($url, 'data:')) {
+            // Un turno rescatado de un teléfono en el corte (FJ.17) trae las
+            // fotos adentro: no se baja nada.
+            if (!preg_match('#^data:image/(jpeg|png|webp);base64,#', $url)) return 'no es una foto';
+            if (strlen($url) > 20_000_000) return 'es demasiado grande';
+            $bytes = base64_decode(substr($url, strpos($url, ',') + 1), true);
+            if ($bytes === false) return 'no se pudo leer';
+        } else {
+            if ($host === null) return 'no se indicó de dónde bajar las fotos';
+            $p = parse_url($url);
+            if (strtolower((string) ($p['host'] ?? '')) !== $host || !in_array($p['scheme'] ?? '', ['http', 'https'], true)) {
+                return 'la dirección no es del Supabase de la app';
+            }
+            try {
+                $bytes = self::bajar($url, $clave === null ? [] : ['apikey: ' . $clave, 'Authorization: Bearer ' . $clave]);
+            } catch (RuntimeException $e) {
+                return $e->getMessage();
+            }
         }
         [$ext, $mime] = match (true) {
             str_starts_with($bytes, "\xFF\xD8\xFF") => ['jpg', 'image/jpeg'],
