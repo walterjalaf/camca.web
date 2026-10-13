@@ -386,7 +386,7 @@ que cambió al ver el REG 28 real el 09/10/2026.
 
 | | |
 |---|---|
-| **Se asumió** | Se importan con una herramienta de consola, **sin los km** (la app de Juli nunca los guardó en su base) |
+| **Se asumió** | Se importan con una herramienta de consola, **sin los km** (la app de Juli nunca los guardó en su base). Cada turno entra a una **campaña que elige la oficina** (la del cliente y esas fechas). Como esa app tampoco guardaba la hora de fin, el fin de un turno importado es la hora de su último punto, y el turno queda marcado «app anterior» (`turno.origen = 'juli'`, migración 0039) para que el informe y el panel lo digan. Chofer, patente y lugar se reconocen por el nombre; lo que no, se resuelve con un mapa CSV, y un lugar escrito a mano que no es un sitio va al de la campaña y se informa agrupado. Lo que no se puede importar se informa con su fila, nunca se adivina |
 | **Cómo se revierte** | No correr `cli/importar_juli.php` |
 | **Lo introduce** | FJ.15 |
 | **Humano** | H23 |

@@ -100,14 +100,14 @@ final class Turno
         $marcas = implode(',', array_fill(0, count($ids), '?'));
         $porJornada = [];
         foreach (Db::todas(
-            "SELECT t.uuid, t.jornada_id, t.turno, t.estado, t.inicio_utc, t.fin_utc, t.ultimo_del_dia, u.nombre AS chofer, v.patente
+            "SELECT t.uuid, t.jornada_id, t.turno, t.estado, t.origen, t.inicio_utc, t.fin_utc, t.ultimo_del_dia, u.nombre AS chofer, v.patente
                FROM turno t JOIN usuario u ON u.id = t.chofer_id LEFT JOIN vehiculo v ON v.id = t.vehiculo_id
               WHERE t.jornada_id IN ($marcas) ORDER BY t.inicio_utc",
             array_values($ids)
         ) as $t) {
             $porJornada[(int) $t['jornada_id']][] = [
                 'uuid' => $t['uuid'], 'turno' => $t['turno'], 'estado' => $t['estado'],
-                'inicio_utc' => $t['inicio_utc'], 'fin_utc' => $t['fin_utc'],
+                'inicio_utc' => $t['inicio_utc'], 'fin_utc' => $t['fin_utc'], 'origen' => $t['origen'],
                 'ultimo_del_dia' => (int) $t['ultimo_del_dia'] === 1, 'chofer' => $t['chofer'], 'patente' => $t['patente'],
             ];
         }

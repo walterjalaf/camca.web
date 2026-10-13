@@ -116,7 +116,8 @@ function jornadaHtml(j) {
   const turnos = j.turnos.length
     ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Turno</th><th>Chofer</th><th>Horario</th><th class="num">Baños</th><th class="num">Desagotes</th><th></th></tr></thead><tbody>' +
       j.turnos.map((t) => '<tr><td><b>' + esc(TURNOS[t.turno] ?? t.turno) + '</b>' + (t.ultimo_del_dia ? ' <span class="sello sello--gris">último</span>' : '') + '</td>' +
-        '<td>' + esc(t.chofer) + '</td><td>' + hora(t.inicio_utc) + ' a ' + (t.fin_utc ? hora(t.fin_utc) : '<span class="sello sello--aviso">abierto</span>') + '</td>' +
+        '<td>' + esc(t.chofer) + '</td><td>' + hora(t.inicio_utc) + ' a ' + (t.fin_utc ? hora(t.fin_utc) : '<span class="sello sello--aviso">abierto</span>') +
+          (t.origen === 'juli' ? ' <span class="sello sello--gris" title="Importado de la app anterior: el fin es el del último punto">app anterior</span>' : '') + '</td>' +
         '<td class="num">' + banios(t.uuid) + '</td><td class="num">' + desag(t.uuid) + '</td>' +
         '<td><button class="app-btn rec-mini" type="button" data-cmp="abrir" data-ruta="/turno/' + esc(t.uuid) + '/informe">Informe PDF</button></td></tr>').join('') +
       '</tbody></table></div>'

@@ -25,7 +25,7 @@ final class InformeTurno
     public static function datos(string $uuid): ?array
     {
         $t = Db::una(
-            "SELECT t.uuid, t.jornada_id, t.turno, t.estado, t.inicio_utc, t.fin_utc, t.ultimo_del_dia,
+            "SELECT t.uuid, t.jornada_id, t.turno, t.estado, t.origen, t.inicio_utc, t.fin_utc, t.ultimo_del_dia,
                     j.fecha, COALESCE(t.vehiculo_id, j.vehiculo_id) AS vehiculo_id,
                     COALESCE(r.nombre, ca.nombre) AS jornada, cl.nombre AS cliente, u.nombre AS chofer, v.patente
                FROM turno t
@@ -118,7 +118,9 @@ final class InformeTurno
         $pdf->texto('Turno ' . mb_strtolower(self::NOMBRES[$t['turno']] ?? $t['turno']) . ' — ' . $fecha, 13, true);
         $pdf->fila('Chofer / operario', (string) $t['chofer']);
         $pdf->fila('Camioneta', (string) ($t['patente'] ?? 'sin camioneta asignada'));
-        $pdf->fila('Inicio y fin', $hora($t['inicio_utc']) . ' a ' . ($t['fin_utc'] === null ? 'sigue abierto' : $hora($t['fin_utc'])));
+        $pdf->fila('Inicio y fin', $hora($t['inicio_utc']) . ' a ' . ($t['fin_utc'] === null ? 'sigue abierto' : $hora($t['fin_utc']) .
+            // Importado de la app de Juli (FJ.15): el fin es el del último punto.
+            ($t['origen'] === 'juli' ? ' (último punto: la app anterior no guardaba el fin)' : '')));
         $o = $d['odometro'];
         if (isset($o['inicio']) || isset($o['fin'])) {
             $pdf->fila('Odómetro del día', (isset($o['inicio']) ? 'salida ' . $km((int) $o['inicio']['km']) : 'sin salida') .
