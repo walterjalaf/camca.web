@@ -165,6 +165,9 @@ return [
                                      'limite' => ['usuario' => [120, 3600]]],
     'GET /portal/remito/{id}'    => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
                                      'limite' => ['usuario' => [300, 3600]]],
+    // Sus certificaciones mensuales (FJ.14): misma regla, una ajena da 404.
+    'GET /portal/certificacion/{id}' => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
+                                         'limite' => ['usuario' => [300, 3600]]],
     'POST /clientes/acceso'      => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
     'POST /clientes/acceso/baja' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 

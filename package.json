@@ -65,7 +65,8 @@
     "prueba:pdf-imagenes": "php tools/prueba_pdf_imagenes.php",
     "prueba:informe-turno": "node tools/prueba_informe_turno.mjs",
     "prueba:certificacion-mensual": "php tools/prueba_certificacion_mensual.php",
-    "prueba:panel-campanas": "node tools/prueba_panel_campanas.mjs"
+    "prueba:panel-campanas": "node tools/prueba_panel_campanas.mjs",
+    "prueba:portal-unidades": "node tools/prueba_portal_unidades.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

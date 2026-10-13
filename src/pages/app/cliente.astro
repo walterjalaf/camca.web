@@ -23,6 +23,17 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="portal-remitos"><p class="app-nota">Cargando…</p></div>
     <p class="trabajo-error" id="portal-error" role="alert" hidden></p>
   </section>
+  <!-- Fase 5 (FJ.14): sólo aparecen si el cliente tiene algo que mostrar. -->
+  <section class="app-tarjeta tarjeta-filtro" id="portal-cert-sec" hidden>
+    <p class="app-titulo">Certificaciones mensuales</p>
+    <p class="app-nota">El resumen de cada mes: los servicios por punto, con su remito y su disposición final, y el lugar para las firmas.</p>
+    <div id="portal-cert"></div>
+  </section>
+  <section class="app-tarjeta tarjeta-filtro" id="portal-unidades-sec" hidden>
+    <p class="app-titulo">Baños atendidos</p>
+    <p class="app-nota">Día por día, con el número de cada baño y los desagotes. Últimos 60 días.</p>
+    <div id="portal-unidades"></div>
+  </section>
   <section class="app-tarjeta">
     <p class="app-titulo">Desvíos en tus sitios</p>
     <p class="app-nota">Últimos 90 días: lo que no salió como estaba planificado, con el motivo cuando lo hay.</p>
@@ -38,6 +49,9 @@ import AppLayout from '@layouts/AppLayout.astro';
   .portal-acciones .app-btn { width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
   .portal-desvios { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
   .portal-desvios li { border-top: 1px solid var(--app-borde); padding-top: 8px; font-size: 15px; }
+  .portal-dia { border-top: 1px solid var(--app-borde); padding: 10px 0; }
+  .portal-dia summary { cursor: pointer; font-size: 15px; min-height: 32px; }
+  .portal-servicios { list-style: none; margin: 8px 0 0; padding: 0 0 0 16px; display: grid; gap: 4px; font-size: 14.5px; }
   /* En el teléfono cada remito es una tarjeta: con la tabla, «Ver» y «PDF»
      quedaban fuera de la pantalla y había que deslizarla para encontrarlos. */
   @media (max-width: 640px) {
