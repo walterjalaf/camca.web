@@ -426,3 +426,12 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | **Se asumió** | El desagote se registra y se certifica como servicio aparte (como en el REG 28), pero **la facturación no cambia** (sigue por baño) hasta que haya una tarifa de desagote cargada |
 | **Cómo se revierte** | Cargar el servicio «desagote» en el tarifario |
 | **Lo introduce** | FJ.6 y FJ.12 |
+
+## S32 · Qué es la certificación mensual y qué cuenta
+
+| | |
+|---|---|
+| **Falta decidir** | Si la certificación mensual mueve los trabajos a «certificado», y qué cuenta como un servicio |
+| **Se asumió** | Es un **documento**, no un paso del circuito: no mueve los trabajos a «certificado», que pide la conformidad firmada de cada visita, y Los Azules firma una vez por mes en el papel. Como en el REG 28, un renglón es una **visita**: la limpieza de un punto un día (con los números de los baños) y, aparte, el desagote, aunque compartan la parada y el remito. Lo **no realizado** figura en el detalle y **no se cuenta** (la hoja real lo contaba igual: Km 22, el 21/09). La disposición final es el manifiesto de la descarga en planta que vació esa jornada. Se emite desde el mes que ya empezó y con al menos un servicio; corregirla es anularla y emitir otra, con otro número |
+| **Cómo se revierte** | Si Los Azules quiere que la firma mensual certifique cada trabajo, mover a «certificado» los trabajos con remito al emitir; el contenido congelado no cambia |
+| **Lo introduce** | FJ.12 |

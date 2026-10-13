@@ -93,6 +93,12 @@ final class Pdf
         );
     }
 
+    /** Texto que se parte en renglones a lo ancho de la hoja (FJ.12: las observaciones). */
+    public function parrafo(string $s, float $tam = 10.0, bool $negrita = false): void
+    {
+        foreach (self::partir($s, self::anchoUtil(), $tam, $negrita) as $l) $this->texto($l, $tam, $negrita);
+    }
+
     /** Texto alineado a la derecha del ancho útil. */
     public function textoDerecha(string $s, float $tam = 10.0, bool $negrita = false): void
     {
@@ -220,6 +226,104 @@ final class Pdf
     public static function altoFotos(float $alto = 190.0): float
     {
         return 6 + $alto + 9.0 * 2 + 6;
+    }
+
+    /**
+     * Tabla de varias columnas (FJ.12: el resumen y el detalle de la
+     * certificación mensual). Cada celda se parte en renglones si no entra;
+     * una fila no se corta entre dos páginas, y el encabezado se repite arriba
+     * de cada página nueva.
+     *
+     * @param list<array{titulo: string, ancho: float, derecha?: bool}> $columnas
+     *        el ancho es una fracción del ancho útil; las fracciones suman 1
+     * @param list<array{celdas: list<string>, negrita?: bool}> $filas
+     */
+    public function tabla(array $columnas, array $filas, float $tam = 8.5): void
+    {
+        $util = self::anchoUtil();
+        $hueco = 5.0;
+        $xs = [];
+        $anchos = [];
+        $x = self::MARGEN_X;
+        foreach ($columnas as $c) {
+            $xs[] = $x;
+            $anchos[] = $c['ancho'] * $util;
+            $x += $c['ancho'] * $util;
+        }
+        $renglon = $tam * 1.3;
+
+        $dibujar = function (array $celdas, bool $negrita, bool $encabezado) use ($columnas, $xs, $anchos, $hueco, $tam, $renglon): void {
+            $partes = [];
+            foreach ($columnas as $k => $c) {
+                $partes[$k] = self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita);
+            }
+            $alto = $renglon * max(array_map('count', $partes)) + 4;
+            $yTop = $this->y;
+            foreach ($partes as $k => $lineas) {
+                $y = $yTop;
+                foreach ($lineas as $l) {
+                    $y -= $renglon;
+                    $xl = !empty($columnas[$k]['derecha'])
+                        ? $xs[$k] + $anchos[$k] - $hueco - self::anchoTexto($l, $tam, $negrita)
+                        : $xs[$k];
+                    $this->actual .= sprintf("BT /%s %.2f Tf %.2f %.2f Td (%s) Tj ET\n",
+                        $negrita ? 'F2' : 'F1', $tam, $xl, $y, self::escapar($l));
+                }
+            }
+            $this->y = $yTop - $alto;
+            // Debajo del encabezado una línea llena; entre filas, una gris.
+            $this->actual .= sprintf("%s %.2f w %.2f %.2f m %.2f %.2f l S 0 G\n",
+                $encabezado ? '0 G' : '0.82 G', $encabezado ? 0.6 : 0.3,
+                self::MARGEN_X, $this->y + 1.5, self::MARGEN_X + self::anchoUtil(), $this->y + 1.5);
+        };
+        $altoDe = function (array $celdas, bool $negrita) use ($columnas, $anchos, $hueco, $tam, $renglon): float {
+            $n = 1;
+            foreach ($columnas as $k => $c) {
+                $n = max($n, count(self::partir((string) ($celdas[$k] ?? ''), $anchos[$k] - $hueco, $tam, $negrita)));
+            }
+            return $renglon * $n + 4;
+        };
+
+        $titulos = array_map(static fn($c) => $c['titulo'], $columnas);
+        $altoTitulos = $altoDe($titulos, true);
+        // El encabezado no queda solo al pie: con él tiene que entrar la primera fila.
+        $this->asegurar($altoTitulos + ($filas === [] ? 0 : $altoDe($filas[0]['celdas'], !empty($filas[0]['negrita']))));
+        $dibujar($titulos, true, true);
+        foreach ($filas as $f) {
+            $negrita = !empty($f['negrita']);
+            if ($this->restante() < $altoDe($f['celdas'], $negrita)) {
+                $this->nuevaPagina();
+                $dibujar($titulos, true, true);
+            }
+            $dibujar($f['celdas'], $negrita, false);
+        }
+    }
+
+    /**
+     * Las firmas de las partes, una al lado de la otra: el título y los
+     * renglones de firma, aclaración y fecha para completar a mano (FJ.12).
+     *
+     * @param list<string> $partes  «Por CAMCA», «Por Los Azules»
+     */
+    public function firmas(array $partes, float $tam = 9.0): void
+    {
+        $n = max(1, count($partes));
+        $hueco = 30.0;
+        $ancho = (self::anchoUtil() - $hueco * ($n - 1)) / $n;
+        $renglones = ['Firma', 'Aclaración', 'Fecha'];
+        $paso = 30.0;
+        $this->asegurar($tam * 1.6 + $paso * count($renglones) + 6);
+        $yTitulo = $this->y - $tam * 1.6;
+        foreach (array_values($partes) as $i => $p) {
+            $x = self::MARGEN_X + $i * ($ancho + $hueco);
+            $this->actual .= sprintf("BT /F2 %.2f Tf %.2f %.2f Td (%s) Tj ET\n", $tam, $x, $yTitulo, self::escapar($p));
+            foreach ($renglones as $k => $r) {
+                $y = $yTitulo - $paso * ($k + 1);
+                $this->actual .= sprintf("BT /F1 %.2f Tf %.2f %.2f Td (%s) Tj ET\n", $tam - 1, $x, $y, self::escapar($r));
+                $this->actual .= sprintf("0.5 w %.2f %.2f m %.2f %.2f l S\n", $x + 58, $y - 1, $x + $ancho, $y - 1);
+            }
+        }
+        $this->y = $yTitulo - $paso * count($renglones) - 6;
     }
 
     /**

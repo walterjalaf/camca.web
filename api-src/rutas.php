@@ -81,6 +81,15 @@ return [
     'POST /remito'         => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
     'GET /remito/{id}'     => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Certificación mensual por cliente (FJ.12) ---
+    // Como el remito, emitirla es un acto de la oficina. La vista previa arma
+    // el mes entero desde las tablas vivas: límite por usuario.
+    'GET /certificaciones-mensuales'    => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+    'GET /certificacion-mensual/previa' => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR],
+                                            'limite' => ['usuario' => [240, 3600]]],
+    'POST /certificacion-mensual'       => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+    'GET /certificacion-mensual/{id}'   => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Auditoría (F2.5) ---
     // Con ?verificar=1 recorre las dos cadenas enteras: límite más bajo.
     'GET /auditoria'       => ['handler' => 'auditoria', 'roles' => [Policy::SUPERVISOR],
