@@ -19,6 +19,14 @@ para quedarse con un solo sistema.
 > Azules es **mensual**, no diaria (S28 resuelto, H25 resuelto), así que la
 > certificación pasa a ser un documento mensual por cliente (FJ.12) y el plan
 > queda en 17 pasos y 180 h.
+>
+> **Actualización 13/10/2026.** Lo que la plataforma no tenía (sección D) ya
+> está hecho y probado (FJ.1 a FJ.16): turnos, baño por baño con dos fotos,
+> desagotes con litros, puntos agregados, odómetro, combustible, el informe del
+> turno por WhatsApp, la certificación mensual, el panel de campañas, el portal
+> del cliente y la importación de lo cargado en la app de Juli. Falta la
+> transición (FJ.17) y nada está publicado: este documento queda como el
+> análisis que llevó a la decisión.
 
 - **Parte 1 — Resumen para la dirección** (sin términos técnicos).
 - **Parte 2 — Anexo técnico**: A. Plataforma · B. App de Juli · C. Comparación

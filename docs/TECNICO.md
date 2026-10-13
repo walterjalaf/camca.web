@@ -108,6 +108,43 @@ que no es suyo (nunca 403, que confirmaría que existe).
 | 3 · Facturación | `Cliente`, `Tarifa`, `Facturacion`, `Exportacion` | `supervisor.js` (Clientes, Tarifas, Facturación) |
 | 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Flota`, `Teselas`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Indicadores), `flota.js` con `mapa_calles.js` y `teselas.js` (Flota), `cliente.js` |
 | 5 · SGA e IA | `SgaDocumento`, `Ambiental`, `NoConformidad`, `Ocr` | `sga.js` (Gestión ambiental), `ocr.js` (Remitos en papel) |
+| Fase 5 · Los Azules | `Jornada`, `Turno`, `Servicio`, `Odometro`, `Combustible`, `InformeTurno`, `CertificacionMensual`, `PanelCampana`, `ImportarJuli` | `turno.js` y `unidades.js` (teléfono), `campanas.js` (Campañas), `cliente.js` |
+
+### Fase 5: Los Azules en la plataforma
+
+La app que Juli armó aparte para Los Azules (Cloudflare Worker + Supabase)
+pasó a la plataforma. Lo que cambia respecto del modelo de los objetivos 1 a 5:
+
+- **Varias jornadas por día** (0032, 0033). Una ruta deja de ser única por día
+  de la semana y una **campaña** genera la jornada de cada uno de sus días,
+  sin ruta. `GET /dia` devuelve las jornadas del chofer (la suya, la de su
+  cuadrilla o una sin asignar) y la app elige por id, no por fecha.
+- **Turnos** (0034, 0039). Sólo en jornadas de campaña: mañana, tarde, noche,
+  únicos por jornada. Un turno importado de la app de Juli lleva
+  `origen = 'juli'`: su fin es el del último punto.
+- **Servicio por unidad** (0035). En los clientes con `registro_por_unidad`,
+  cada baño es una fila de `servicio_unidad` con el número que escribió el
+  chofer y el equipo que se reconoció (o `fuera_inventario`, para que la
+  oficina lo concilie), y cada desagote, con sus litros. Las fotos se atan al
+  servicio (`evidencia.servicio_uuid` y `categoria`) y salen del teléfono
+  en JPEG para que el PDF las inserte sin GD.
+- **Odómetro y combustible** (0036, 0037), por camioneta y día. El odómetro
+  declarado escribe `jornada.km_odo` con fuente `declarado` y se compara con
+  el GPS con `Odometro::difiere` (el desvío y el panel usan la misma regla).
+- **Eventos de sincronización con muchos por parada.** La clave de negocio de
+  un evento es (jornada, parada, tipo, ronda): los que son varios por parada
+  (un baño, una lectura, una carga) viajan con `parada_orden` NULL y llevan la
+  parada en `datos`. Un rechazo de negocio (`ErrorConflicto`) vuelve con
+  motivo y código y el teléfono reintenta. La cola sale en el orden en que se
+  cargó (`seq`), no por uuid.
+- **Documentos.** `Pdf.php` inserta JPEG (`fotos`), arma tablas de varias
+  columnas, párrafos y el bloque de firmas. El **informe del turno** se arma
+  en el servidor y se comparte por un enlace firmado con HMAC que vence
+  (`/informe-turno/{uuid}?vence=&firma=`, 410 vencido). La **certificación
+  mensual** (0038, serie `CERT`) se congela como el remito: `datos_json` con
+  su huella, una viva por cliente y mes.
+- **Importación** (`cli/importar_juli.php`): idempotente por uuid derivado del
+  id de la fila de Juli; sólo baja fotos del mismo servidor que el Supabase.
 
 ## 6. Datos
 

@@ -67,7 +67,8 @@
     "prueba:certificacion-mensual": "php tools/prueba_certificacion_mensual.php",
     "prueba:panel-campanas": "node tools/prueba_panel_campanas.mjs",
     "prueba:portal-unidades": "node tools/prueba_portal_unidades.mjs",
-    "prueba:importar-juli": "node tools/prueba_importar_juli.mjs"
+    "prueba:importar-juli": "node tools/prueba_importar_juli.mjs",
+    "aceptacion:los-azules": "node tools/aceptacion_los_azules.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

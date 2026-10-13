@@ -64,6 +64,30 @@ horario, cantidad distinta, fuera de orden. Por defecto, la semana.
 próximas dos semanas, y las campañas de varios días (con los equipos que se
 llevan). Avisa si un chofer tiene un documento vencido.
 
+**Campañas** (Los Azules). Lo que antes llegaba en el PDF de cada turno:
+
+- **Día de campaña.** Elegí el día. Cada jornada muestra el **odómetro**
+  (salida, llegada, km declarados y lo que midió el GPS; si no coinciden, lo
+  marca), el **combustible**, los **turnos** (con su **Informe PDF**) y cada
+  **baño** y **desagote**. **Ver las fotos** abre las dos fotos de cada baño;
+  la que todavía no subió dice «Pendiente».
+- **Números fuera del inventario.** Cuando el chofer anota un número que el
+  inventario no reconoce, el servicio queda registrado igual. Acá elegís a
+  qué baño corresponde y **Vincular**. Si hay un solo baño con ese número,
+  viene elegido. Si el baño no está en el inventario, dalo de alta primero en
+  **Recursos**.
+- **Consumo de combustible.** Por camioneta y por mes: los litros cargados y
+  los litros cada 100 km, con los km del tablero y con los del GPS.
+- **Certificación mensual.** Reemplaza la hoja «Certificación» del REG 28.
+  Elegí el cliente y el mes. **Vista previa** muestra cómo saldría (marcada
+  BORRADOR) y sus **observaciones**: lo que conviene resolver antes de
+  emitirla (un servicio sin remito, una jornada sin descarga en planta, un
+  baño fuera del inventario, una parada sin resolver). **Emitir la
+  certificación** la deja numerada (CERT-A-…) y congelada: se imprime y la
+  firman las dos partes. Para corregirla, **Anular** con el motivo y emitir
+  otra. Antes de emitirla: los remitos de cada parada (en **Documentos**) y la
+  descarga en planta (en **Gestión ambiental**).
+
 ## De vez en cuando
 
 - **Clientes** y **Tarifas**: consultar datos y cotizar. Cargar y cambiar es

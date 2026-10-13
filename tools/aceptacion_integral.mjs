@@ -65,6 +65,7 @@ const pasos = [
   ['Aceptación', 'aceptacion_obj2', [process.execPath, 'tools/aceptacion_obj2.mjs']],
   ['Aceptación', 'ensayo_produccion', [process.execPath, 'tools/ensayo_produccion.mjs']],
   ...FASE5.map((p) => ['Fase 5', p, [process.execPath, `tools/prueba_${p}.mjs`]]),
+  ['Aceptación', 'aceptacion_los_azules', [process.execPath, 'tools/aceptacion_los_azules.mjs']],
 ];
 
 const SALIDA = process.env.SALIDA_UI ?? path.join(RAIZ, 'node_modules', '.camca-capturas');
@@ -75,12 +76,17 @@ for (const [grupo, nombre, [cmd, ...args]] of pasos) {
   let intento = 0;
   let r;
   let t0;
+  let primerIntento = null;
   do {
     intento++;
     t0 = Date.now();
     r = spawnSync(cmd, args, { cwd: RAIZ, env: { ...process.env, PATH: path.dirname(PHP) + path.delimiter + process.env.PATH },
                                encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, shell: process.platform === 'win32' && cmd.endsWith('.cmd') });
+    // Lo que falló la primera vez queda guardado: un verde al segundo intento
+    // sin saber qué falló no sirve para arreglar nada.
+    if (r.status !== 0 && intento === 1) primerIntento = (r.stdout ?? '') + (r.stderr ?? '');
   } while (r.status !== 0 && intento < 2 && nombre !== 'guard' && nombre !== 'build');
+  if (primerIntento !== null) fs.writeFileSync(path.join(SALIDA, 'integral-' + nombre + '.intento1.log'), primerIntento);
   const salida = (r.stdout ?? '') + (r.stderr ?? '');
   const oks = (salida.match(/^\s+ok\s/gm) ?? []).length;
   const fallas = salida.split('\n').filter((l) => /^\s+FALLA/.test(l)).slice(0, 5);
@@ -88,6 +94,10 @@ for (const [grupo, nombre, [cmd, ...args]] of pasos) {
   resultados.push({ grupo, nombre, verde: r.status === 0, intento, comprobaciones: oks, segundos: seg, fallas });
   console.log(`${r.status === 0 ? 'ok   ' : 'FALLA'}  ${grupo.padEnd(10)} ${nombre.padEnd(18)} ${String(oks).padStart(4)} comprobaciones  ${String(seg).padStart(4)} s` +
               (r.status === 0 && intento > 1 ? '  (pasó al 2.º intento)' : ''));
+  if (r.status === 0 && intento > 1) {
+    const antes = primerIntento.split('\n').filter((l) => /^\s+FALLA/.test(l)).slice(0, 3);
+    for (const f of antes.length ? antes : primerIntento.trim().split('\n').slice(-3)) console.log('         la 1.ª vez: ' + f.trim());
+  }
   if (r.status !== 0) {
     for (const f of fallas) console.log('         ' + f.trim());
     if (!fallas.length) console.log('         ' + salida.trim().split('\n').slice(-6).join('\n         '));

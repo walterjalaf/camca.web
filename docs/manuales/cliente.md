@@ -1,7 +1,8 @@
 # Portal de clientes de CAMCA
 
-En el portal ves los servicios que CAMCA te prestó: tus remitos y lo que no
-salió como estaba planificado en tus sitios.
+En el portal ves los servicios que CAMCA te prestó: tus remitos, tus
+certificaciones mensuales, los baños atendidos día por día y lo que no salió
+como estaba planificado en tus sitios.
 
 ## Entrar
 
@@ -17,6 +18,12 @@ CAMCA que te dé otra: la anterior deja de funcionar en el acto.
 - **Remitos** de los últimos seis meses: número, fecha, sitio, si quedó
   conforme y si está **certificado**. **Ver** abre el remito para imprimir;
   **PDF** lo baja.
+- **Certificaciones mensuales**, si tu servicio las tiene: el resumen de cada
+  mes por punto, con el remito y la disposición final de cada servicio, y el
+  lugar para las firmas. **Ver** y **PDF**, como los remitos. Una que dice
+  «anulada» fue reemplazada por otra del mismo mes.
+- **Baños atendidos** de los últimos 60 días: cada día, los baños por el
+  número que tienen pintado y los desagotes con sus litros.
 - **Desvíos en tus sitios** de los últimos 90 días: una parada que no se
   hizo, que se hizo fuera de horario o con una cantidad distinta de la
   planificada, con el motivo cuando es uno de los habituales (portón

@@ -56,6 +56,46 @@ La factura fiscal ante ARCA se sigue emitiendo en el sistema contable (S6).
   (número y vencimiento de la habilitación: una planta vencida no puede
   recibir), y **Anular** una descarga mal cargada.
 
+## Los Azules
+
+**Qué clientes van baño por baño.** En la ficha del cliente, *registro por
+unidad*: el teléfono pide cada baño por su número con dos fotos en vez de una
+cantidad (supuesto S29). Los puntos del cliente se cargan como sitios y sus
+baños, con el número que tienen pintado, como equipos en **Recursos** (H26).
+
+**Valores que se pueden cambiar** (en `config.php`, los pone CIAF):
+
+| Clave | Qué es | Hoy |
+|---|---|---|
+| `informe_turno.dias_enlace` | Días que vale el enlace del informe del turno que se manda por WhatsApp | 7 |
+| `odometro.tolerancia` | Diferencia entre los km del tablero y los del GPS que se acepta sin marcarla | 10 % |
+| `odometro.tope_diario_km` | Km en un día que la app pide revisar | 1.000 |
+| `combustible.tope_litros` | Litros de una carga que no entran en un tanque | 400 |
+| `campo.agregar_paradas` | Si el chofer puede agregar un punto en una campaña | sí |
+| `unidades.fotos_por_banio` | Fotos que pide cada baño | 2 |
+
+**Importar los turnos de la app de Juli** (optativo, S27). Sirve para que lo
+ya cargado en la app anterior quede en la plataforma y entre en la
+certificación. Se corre desde la consola del servidor:
+
+1. En **Planificación**, una campaña de Los Azules que cubra esas fechas, con
+   su sitio y su camioneta.
+2. Un mapa en CSV para lo que la app de Juli tiene escrito a mano, de tres
+   columnas: `chofer`, `patente` o `ubicacion`; lo que dice la app; y lo
+   que es en la plataforma. Por ejemplo `ubicacion,campamento 1,Los Azules - Km 0`.
+3. Primero **simular**:
+   `JULI_SUPABASE_CLAVE=<clave> php api/cli/importar_juli.php --campana=<id> --desde=2026-09-01 --hasta=2026-09-30 --url=https://<proyecto>.supabase.co --mapa=mapa.csv --simular`.
+   Dice cuántos turnos, baños, desagotes, fotos y cargas entrarían, y avisa,
+   con la fila, lo que no puede importar (un chofer que no es usuario, una
+   cámara sin litros, un día fuera de la campaña) y los lugares que irían al
+   sitio de la campaña.
+4. Ajustar el mapa y correrlo sin `--simular`. Correrlo de nuevo no
+   duplica nada. La clave del Supabase la da Juli (H23) y no se escribe en la
+   línea de comandos: va en la variable `JULI_SUPABASE_CLAVE`.
+
+Los km y la hora de fin no se importan: la app de Juli no los guardaba. Esos
+turnos quedan marcados «app anterior».
+
 ## Lo que hay que mirar de vez en cuando
 
 | Cada | Qué |

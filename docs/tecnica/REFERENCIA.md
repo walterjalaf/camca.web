@@ -19,8 +19,13 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | GET | `/sync/estado` | sync_status | chofer | — | — |
 | POST | `/jornada/cerrar` | jornada | chofer | — | sí |
 | GET | `/evidencia/{uuid}` | evidencia | chofer, supervisor | — | — |
+| GET | `/turno/{uuid}/informe` | informe_turno | chofer, supervisor | 120/1 h por usuario | — |
+| POST | `/turno/{uuid}/enlace` | informe_turno | chofer, supervisor | 120/1 h por usuario | sí |
+| GET | `/informe-turno/{uuid}` | informe_turno | publico | 300/1 h por ip | — |
 | GET | `/jornadas` | jornada | supervisor | — | — |
 | GET | `/flota` | flota | supervisor | — | — |
+| GET | `/flota/recorrido` | flota | supervisor | 600/1 h por usuario | — |
+| GET | `/tesela/{z}/{x}/{y}` | tesela | supervisor | 3000/1 h por usuario | — |
 | GET | `/consultas` | consultas | supervisor | — | — |
 | GET | `/desvios` | desvios | supervisor | 240/1 h por usuario | — |
 | POST | `/registro` | registro | supervisor | — | sí |
@@ -29,6 +34,10 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/trabajo/mover` | trabajos | supervisor | — | sí |
 | POST | `/remito` | remito | supervisor | — | sí |
 | GET | `/remito/{id}` | remito | supervisor | — | — |
+| GET | `/certificaciones-mensuales` | certificacion_mensual | supervisor | — | — |
+| GET | `/certificacion-mensual/previa` | certificacion_mensual | supervisor | 240/1 h por usuario | — |
+| POST | `/certificacion-mensual` | certificacion_mensual | supervisor | — | sí |
+| GET | `/certificacion-mensual/{id}` | certificacion_mensual | supervisor | — | — |
 | GET | `/auditoria` | auditoria | supervisor | 120/1 h por usuario | — |
 | GET | `/clientes` | clientes | supervisor | — | — |
 | POST | `/cliente` | clientes | supervisor | — | sí |
@@ -62,9 +71,14 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/asignacion/cancelar` | asignaciones | supervisor | — | sí |
 | POST | `/campana` | asignaciones | supervisor | — | sí |
 | POST | `/campana/cancelar` | asignaciones | supervisor | — | sí |
+| GET | `/campanas/dia` | campanas | supervisor | — | — |
+| GET | `/campanas/fuera-inventario` | campanas | supervisor | — | — |
+| POST | `/campanas/conciliar` | campanas | supervisor | — | sí |
+| GET | `/campanas/consumo` | campanas | supervisor | 240/1 h por usuario | — |
 | GET | `/indicadores` | indicadores | supervisor | — | — |
 | GET | `/portal` | portal | cliente | 120/1 h por usuario | — |
 | GET | `/portal/remito/{id}` | portal | cliente | 300/1 h por usuario | — |
+| GET | `/portal/certificacion/{id}` | portal | cliente | 300/1 h por usuario | — |
 | POST | `/clientes/acceso` | clientes | admin | — | sí |
 | POST | `/clientes/acceso/baja` | clientes | admin | — | sí |
 | GET | `/sga/documentos` | sga_documentos | supervisor | — | — |
@@ -117,7 +131,7 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/instalar` | instalar | publico | — | no |
 | GET | `/verificar/{codigo}` | verificar | publico | 120/1 h por ip | — |
 
-110 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
+124 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
 
 ## Tablas, por migración
 
@@ -155,8 +169,17 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0028_no_conformidades.sql | `sga_nc`, `sga_nc_accion` | No conformidades y acciones correctivas (ISO 14001 §10.2). Obj. 5, paso F4.3. |
 | 0029_ocr_remitos.sql | `ocr_remito`, `remito_papel` | Piloto de OCR de remitos en papel. Obj. 5, paso F4.4. |
 | 0030_revision_fase4.sql | (datos o columnas) | Revisión adversarial de la Fase 4. Sólo agrega (las migraciones 0026 a |
+| 0031_flota_recorrido.sql | (datos o columnas) | Recorrido de un dia en el panel de flota. |
+| 0032_rutas_por_dia.sql | (datos o columnas) | Varias rutas el mismo dia. Fase 5, paso FJ.3. |
+| 0033_jornada_campana.sql | (datos o columnas) | Las campañas generan su jornada. Fase 5, paso FJ.4. |
+| 0034_turno.sql | `turno` | Turnos mañana, tarde y noche. Fase 5, paso FJ.5. |
+| 0035_servicio_unidad.sql | `servicio_unidad` | Servicio por unidad: cada baño por su número, con sus dos fotos, y cada |
+| 0036_odometro.sql | `odometro_lectura` | Odometro declarado por el chofer. Fase 5, paso FJ.8. |
+| 0037_combustible.sql | `carga_combustible` | Cargas de combustible. Fase 5, paso FJ.9. |
+| 0038_certificacion_mensual.sql | `certificacion_mensual` | Certificacion mensual por cliente. Fase 5, paso FJ.12. |
+| 0039_turno_origen.sql | (datos o columnas) | De donde salio un turno. Fase 5, paso FJ.15. |
 
-64 tablas.
+69 tablas.
 
 ## Claves de `camca_priv/config.php`
 
@@ -171,6 +194,9 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `backup.clave_publica_pem` | `''` | cli/backup.php |
 | `backup.repo` | `''` | cli/backup.php |
 | `backup.token_github` | `''` | cli/backup.php |
+| `campo.agregar_paradas` | `true` | handlers/bootstrap_dia.php, lib/Servicio.php |
+| `campo.turnos_en_rutas` | `false` | handlers/bootstrap_dia.php, lib/Turno.php |
+| `combustible.tope_litros` | `400` | lib/Combustible.php |
 | `db.clave` | **obligatoria** | lib/Db.php |
 | `db.host` | **obligatoria** | lib/Config.php, lib/Db.php |
 | `db.nombre` | **obligatoria** | lib/Db.php, lib/Dump.php |
@@ -182,8 +208,17 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `firma.clave_privada` | `Config::priv(` | lib/Firma.php |
 | `firma.claves_publicas` | `[]` | lib/Firma.php |
 | `health_token` | `null` | handlers/health.php |
+| `informe_turno.dias_enlace` | `7` | lib/InformeTurno.php |
+| `informe_turno.secreto` | `''` | lib/InformeTurno.php |
+| `juli.supabase_clave` | `''` | cli/importar_juli.php |
 | `mail` | `[]` | lib/Mailer.php |
-| `numeracion.serie` | `'A'` | lib/Formulario.php, lib/Remito.php |
+| `mapa.atribucion` | `'© OpenStreetMap'` | lib/Teselas.php |
+| `mapa.atribucion_url` | `'https://www.openstreetmap.org/copyright'` | lib/Teselas.php |
+| `mapa.cache_max_mb` | `self::CACHE_MAX_MB` | lib/Teselas.php |
+| `mapa.limites` | `self::LIMITES` | lib/Teselas.php |
+| `mapa.teselas_url` | `self::URL_POR_DEFECTO` | lib/Teselas.php |
+| `mapa.zoom_max` | `self::ZOOM_MAX` | lib/Teselas.php |
+| `numeracion.serie` | `'A'` | lib/CertificacionMensual.php, lib/Formulario.php, lib/Remito.php |
 | `ocr.anthropic_api_key` | `''` | lib/Ocr.php |
 | `ocr.effort` | `null` | lib/Ocr.php |
 | `ocr.fallbacks` | `true` | lib/Ocr.php |
@@ -191,22 +226,26 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `ocr.precios` | `[]` | lib/Ocr.php |
 | `ocr.tope_diario_usd` | `self::TOPE_DIARIO_USD` | lib/Ocr.php |
 | `ocr.url` | `self::URL_API` | lib/Ocr.php |
+| `odometro.tolerancia` | `0.10` | lib/Odometro.php |
+| `odometro.tope_diario_km` | `1000` | lib/Odometro.php |
 | `operacion.hora_desde` | `self::HORA_DESDE` | lib/Desvios.php |
 | `operacion.hora_hasta` | `self::HORA_HASTA` | lib/Desvios.php |
 | `origenes` | `[]` | lib/Csrf.php |
-| `pepper_pin` | `'camca'` | lib/Cliente.php, lib/Pin.php |
+| `pepper_pin` | `'camca'` | lib/Cliente.php, lib/InformeTurno.php, lib/Pin.php |
 | `red.proxies` | `[]` | lib/Http.php |
 | `remito.leyenda` | `'Remito de servicio. Documento no válido como factura.'` | lib/Remito.php |
 | `remito.servicio` | `self::SERVICIO_PREDETERMINADO` | lib/Remito.php |
 | `rutas.backups` | `$priv . '/backups'` | cli/backup.php |
 | `rutas.documentos` | `Config::priv(` | lib/NoConformidad.php, lib/Ocr.php, lib/SgaDocumento.php |
-| `rutas.estado` | `Config::priv(` | cli/_cli.php |
-| `rutas.evidencias` | `$priv . '/evidencias'` | cli/backup.php, handlers/evidencia.php, handlers/sync_adjunto.php, lib/Remito.php |
+| `rutas.estado` | `Config::priv(` | cli/_cli.php, lib/InformeTurno.php |
+| `rutas.evidencias` | `$priv . '/evidencias'` | cli/backup.php, handlers/evidencia.php, handlers/sync_adjunto.php, lib/ImportarJuli.php, lib/InformeTurno.php, lib/Remito.php |
 | `rutas.logs` | `Config::priv(` | lib/Log.php |
+| `rutas.teselas` | `Config::priv(` | lib/Teselas.php |
 | `sga.permitir_autoaprobacion` | `false` | lib/SgaDocumento.php |
-| `sitio.url_publica` | `'https://camcasoluciones.com.ar'` | lib/Remito.php |
+| `sitio.url_publica` | `'https://camcasoluciones.com.ar'` | lib/Remito.php, lib/Teselas.php |
+| `unidades.fotos_por_banio` | `2` | lib/Servicio.php |
 | `wialon.host` | `'https://hst-api.wialon.us'` | lib/WialonClient.php |
-| `wialon.token` | **obligatoria** | lib/WialonClient.php |
+| `wialon.token` | `''` | lib/Flota.php, lib/WialonClient.php |
 
 ## Scripts de cron (`api/cli/`)
 
@@ -217,6 +256,7 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | conciliar.php | Concilia teléfono vs. flota de las jornadas recientes. Paso F1.5. |
 | crear_admin.php | Crea el primer usuario administrador. |
 | gps_poll.php | Muestreo del rastro de flota. Cron cada 2 minutos. |
+| importar_juli.php | Importa los turnos ya cargados en la app de Juli. Fase 5, paso FJ.15 |
 | migrar.php | Runner de migraciones. |
 | planificar_dia.php | Materializa la jornada del dia siguiente expandiendo la plantilla de ruta. |
 | reintentar_mail.php | Reintenta las consultas del formulario cuyo mail no salio. |
@@ -235,9 +275,10 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:numeracion` | `php tools/prueba_numeracion.php` |
 | `npm run prueba:conciliacion` | `php tools/prueba_conciliacion.php` |
 | `npm run prueba:desvios` | `php tools/prueba_desvios.php` |
-| `npm run prueba:todo` | `node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && php tools/prueba_formularios.p…` |
+| `npm run prueba:todo` | `node tools/prueba_ui.mjs && node tools/prueba_csp.mjs && node tools/prueba_actualizacio…` |
 | `npm run prueba:documento` | `php tools/prueba_documento.php` |
 | `npm run prueba:csp` | `node tools/prueba_csp.mjs` |
+| `npm run prueba:actualizacion` | `node tools/prueba_actualizacion.mjs` |
 | `npm run aceptacion` | `node tools/aceptacion_obj1.mjs` |
 | `npm run prueba:remito` | `php tools/prueba_remito.php` |
 | `npm run prueba:oficina` | `node tools/prueba_oficina.mjs` |
@@ -264,3 +305,19 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:usuarios` | `php tools/prueba_usuarios.php` |
 | `npm run prueba:instalar` | `php tools/prueba_instalar.php` |
 | `npm run aceptacion:integral` | `node tools/aceptacion_integral.mjs` |
+| `npm run prueba:ingreso` | `node tools/prueba_ingreso.mjs` |
+| `npm run prueba:adjuntos` | `php tools/prueba_adjuntos.php` |
+| `npm run prueba:cierre-jornada` | `php tools/prueba_cierre_jornada.php` |
+| `npm run prueba:hoja-por-chofer` | `node tools/prueba_hoja_por_chofer.mjs` |
+| `npm run prueba:jornadas-campana` | `php tools/prueba_jornadas_campana.php` |
+| `npm run prueba:turnos` | `node tools/prueba_turnos.mjs` |
+| `npm run prueba:unidades` | `node tools/prueba_unidades.mjs` |
+| `npm run prueba:desagotes-ambiental` | `php tools/prueba_desagotes_ambiental.php` |
+| `npm run prueba:odometro` | `node tools/prueba_odometro.mjs` |
+| `npm run prueba:combustible` | `node tools/prueba_combustible.mjs` |
+| `npm run prueba:pdf-imagenes` | `php tools/prueba_pdf_imagenes.php` |
+| `npm run prueba:informe-turno` | `node tools/prueba_informe_turno.mjs` |
+| `npm run prueba:certificacion-mensual` | `php tools/prueba_certificacion_mensual.php` |
+| `npm run prueba:panel-campanas` | `node tools/prueba_panel_campanas.mjs` |
+| `npm run prueba:portal-unidades` | `node tools/prueba_portal_unidades.mjs` |
+| `npm run prueba:importar-juli` | `node tools/prueba_importar_juli.mjs` |
