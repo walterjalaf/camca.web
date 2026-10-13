@@ -40,6 +40,15 @@ return [
     // --- Evidencias (viven fuera de public_html; las sirve PHP con sesión) ---
     'GET /evidencia/{uuid}' => ['handler' => 'evidencia', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
 
+    // --- Informe del turno (FJ.11) ---
+    'GET /turno/{uuid}/informe'  => ['handler' => 'informe_turno', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR],
+                                     'limite' => ['usuario' => [120, 3600]]],
+    'POST /turno/{uuid}/enlace'  => ['handler' => 'informe_turno', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR],
+                                     'limite' => ['usuario' => [120, 3600]]],
+    // Sin sesión: lo abre quien recibe el WhatsApp. Firmado y con vencimiento.
+    'GET /informe-turno/{uuid}'  => ['handler' => 'informe_turno', 'roles' => [Policy::PUBLICO],
+                                     'limite' => ['ip' => [300, 3600]]],
+
     // --- Supervisión ---
     'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
     'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],

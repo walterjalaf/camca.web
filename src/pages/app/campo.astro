@@ -287,6 +287,28 @@ import AppLayout from '@layouts/AppLayout.astro';
   </div>
 
   <!-- ============================================================
+       Informe del turno (FJ.11): «Preparar» y después «Compartir», en dos
+       toques, para que WhatsApp se abra siempre (ver turno.js).
+       ============================================================ -->
+  <div class="dialogo" id="dialogo-informe" hidden role="dialog" aria-modal="true" aria-labelledby="inf-titulo">
+    <div class="dialogo-caja dialogo-caja--angosta">
+      <div class="dialogo-cabeza">
+        <div>
+          <p class="app-titulo dialogo-titulo" id="inf-titulo">Informe del turno</p>
+          <p class="app-nota" id="inf-sub">—</p>
+        </div>
+      </div>
+      <p class="app-nota" id="inf-estado" role="status">—</p>
+      <div class="dialogo-acciones">
+        <button class="app-btn" id="inf-cerrar" type="button">Cerrar</button>
+        <button class="app-btn" id="inf-ver" type="button" disabled>Ver</button>
+        <button class="app-btn app-btn--principal" id="inf-preparar" type="button">Preparar el informe</button>
+        <button class="app-btn app-btn--principal" id="inf-compartir" type="button" hidden>Compartir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============================================================
        Agregar un punto (FJ.6). En una jornada de campaña el chofer
        decide en el lugar qué puntos atiende: se elige de los sitios
        cargados, primero los del cliente de la campaña.
@@ -366,6 +388,9 @@ import AppLayout from '@layouts/AppLayout.astro';
   .turnos-hechos:empty { display: none; }
   .turnos-hechos li { display: flex; align-items: center; gap: 6px; }
   .turnos-hechos svg { width: 16px; height: 16px; flex-shrink: 0; color: var(--app-ok); }
+  .turnos-hechos li span { flex: 1; }
+  .turno-informe { min-height: 36px; padding: 4px 12px; border: 1px solid var(--app-linea); border-radius: 99px;
+                   background: var(--app-superficie); font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; }
   .motivo-chip:disabled { opacity: .45; cursor: not-allowed; }
 
   /* Combustible (FJ.9) */

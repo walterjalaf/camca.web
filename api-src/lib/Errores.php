@@ -54,6 +54,14 @@ final class ErrorConflicto extends ErrorApi
     public function http(): int { return 409; }
 }
 
+/** Algo que existió y ya no vale: un enlace vencido (410). */
+final class ErrorVencido extends ErrorApi
+{
+    public function __construct(string $mensaje = 'Venció.')
+    { parent::__construct('VENCIDO', $mensaje); }
+    public function http(): int { return 410; }
+}
+
 final class ErrorLimite extends ErrorApi
 {
     public function __construct(public readonly int $reintentarEn, string $mensaje = 'Demasiados intentos.')

@@ -260,6 +260,36 @@ final class Remito
 
         $cantidad = $v['cantidad_real'] ?? null;
 
+        // Baño por baño (FJ.11): en Los Azules el papel dice QUÉ baños se
+        // atendieron y cuántos litros salieron de cada desagote. Como la
+        // conformidad, se congela acá, al emitir: para entonces la parada ya
+        // está verificada y el servidor no acepta más cambios sobre ella.
+        $unidades = Db::todas(
+            "SELECT su.tipo, COALESCE(su.numero, a.identificador) AS numero, su.litros
+               FROM servicio_unidad su LEFT JOIN activo a ON a.id = su.activo_id
+              WHERE su.parada_id = :p AND su.estado = 'vigente'
+              ORDER BY su.hora_utc, su.id",
+            [':p' => $paradaId]
+        );
+        $banios = array_values(array_map(static fn($x) => (string) $x['numero'],
+            array_filter($unidades, static fn($x) => $x['tipo'] === 'limpieza')));
+        $desagotes = array_values(array_filter($unidades, static fn($x) => $x['tipo'] === 'desagote'));
+        $items = [[
+            'descripcion'   => $servicio,
+            'cantidad'      => $cantidad,
+            'cantidad_plan' => $v['cantidad_plan'] ?? null,
+            'unidad'        => 'baños',
+        ] + ($banios !== [] ? ['detalle' => (count($banios) === 1 ? 'Baño N.º ' : 'Baños N.º ') . implode(', ', $banios)] : [])];
+        if ($desagotes !== []) {
+            $items[] = [
+                'descripcion'   => 'Desagote',
+                'cantidad'      => array_sum(array_map(static fn($x) => (int) $x['litros'], $desagotes)),
+                'cantidad_plan' => null,
+                'unidad'        => 'litros',
+                'detalle'       => count($desagotes) > 1 ? count($desagotes) . ' desagotes' : null,
+            ];
+        }
+
         return [
             'formato' => self::FORMATO,
             'r28' => [
@@ -275,12 +305,7 @@ final class Remito
                 'nombre'    => $v['sitio'] ?? null,
                 'direccion' => $v['direccion'] ?? null,
             ],
-            'items' => [[
-                'descripcion'   => $servicio,
-                'cantidad'      => $cantidad,
-                'cantidad_plan' => $v['cantidad_plan'] ?? null,
-                'unidad'        => 'baños',
-            ]],
+            'items' => $items,
             'ejecucion' => [
                 'arribo'          => $v['arribo'] ?? null,
                 'cierre'          => $v['cierre'] ?? null,
@@ -581,7 +606,8 @@ final class Remito
 
         $items = '';
         foreach ($d['items'] ?? [] as $it) {
-            $items .= '<tr><td>' . $e($it['descripcion'] ?? '') . '</td>' .
+            $items .= '<tr><td>' . $e($it['descripcion'] ?? '') .
+                (!empty($it['detalle']) ? '<div class="item-detalle">' . $e($it['detalle']) . '</div>' : '') . '</td>' .
                 '<td class="num">' . $e(self::cantidad($it['cantidad'] ?? null)) . '</td>' .
                 '<td>' . $e(self::unidad($it['cantidad'] ?? null, (string) ($it['unidad'] ?? ''))) . '</td></tr>';
         }
@@ -789,8 +815,11 @@ HTML;
         ]);
 
         $seccion('Servicio prestado', array_map(
+            // El detalle (los números de baño) va del lado del valor, que se
+            // parte en renglones; del lado de la etiqueta no entraba.
             static fn($it) => [(string) ($it['descripcion'] ?? ''),
-                               self::cantidad($it['cantidad'] ?? null) . ' ' . self::unidad($it['cantidad'] ?? null, (string) ($it['unidad'] ?? ''))],
+                               self::cantidad($it['cantidad'] ?? null) . ' ' . self::unidad($it['cantidad'] ?? null, (string) ($it['unidad'] ?? '')) .
+                               (!empty($it['detalle']) ? ' · ' . $it['detalle'] : '')],
             $d['items'] ?? []
         ));
 
@@ -986,6 +1015,7 @@ table.items { width: 100%; border-collapse: collapse; }
 table.items th, table.items td { text-align: left; padding: .15cm .2cm .15cm 0; border-bottom: 1px solid #ddd8cd; }
 table.items th { font-size: 9.5pt; color: #4a5852; font-weight: 600; }
 table.items .num { text-align: right; font-variant-numeric: tabular-nums; }
+table.items .item-detalle { font-size: 8.5pt; color: #4a5852; margin-top: .05cm; }
 .conformidad[data-resultado="rechazado"] h2 { color: #8c241c; border-bottom-color: #8c241c; }
 .conformidad[data-resultado="rechazado"] table.campos tr:first-child td { color: #8c241c; font-weight: 700; }
 .firma-caja { margin: .2cm 0 0 6.5cm; width: 7cm; border-bottom: 1px solid #17201b; }

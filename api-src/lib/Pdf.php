@@ -101,7 +101,8 @@ final class Pdf
     }
 
     /**
-     * Fila de etiqueta y valor. El valor se parte solo si no entra.
+     * Fila de etiqueta y valor. El valor se parte solo si no entra, y la
+     * etiqueta también: una larga pisaba el valor (FJ.11).
      *
      * Es el 90 % de un formulario: sin esto habría que calcular posiciones a
      * mano en cada campo, que es justo donde un documento sale con el texto
@@ -114,14 +115,18 @@ final class Pdf
         $anchoValor = self::ANCHO - self::MARGEN_X - $xValor;
 
         $lineas = self::partir($valor, $anchoValor, $tam, false);
-        $this->asegurar($tam * 1.35 * max(1, count($lineas)));
+        $lineasEtiqueta = self::partir($etiqueta, $xValor - $xEtiqueta - 8.0, $tam, false);
+        $this->asegurar($tam * 1.35 * max(1, count($lineas), count($lineasEtiqueta)));
 
         $yInicio = $this->y;
-        $this->y -= $tam * 1.35;
-        $this->actual .= sprintf(
-            "BT /F1 %.2f Tf %.2f %.2f Td (%s) Tj ET\n",
-            $tam, $xEtiqueta, $this->y, self::escapar($etiqueta)
-        );
+        foreach ($lineasEtiqueta as $l) {
+            $this->y -= $tam * 1.35;
+            $this->actual .= sprintf(
+                "BT /F1 %.2f Tf %.2f %.2f Td (%s) Tj ET\n",
+                $tam, $xEtiqueta, $this->y, self::escapar($l)
+            );
+        }
+        $yEtiqueta = $this->y;
 
         $this->y = $yInicio;
         foreach ($lineas as $l) {
@@ -131,6 +136,7 @@ final class Pdf
                 $tam, $xValor, $this->y, self::escapar($l)
             );
         }
+        $this->y = min($this->y, $yEtiqueta);
     }
 
     /** @param string|null $rgb color del trazo como "r g b" de 0 a 1; negro si no se dice */
@@ -395,7 +401,7 @@ final class Pdf
      * No es exacto al punto, pero alcanza para decidir dónde cortar una línea,
      * que es lo único para lo que se usa.
      */
-    private static function anchoTexto(string $s, float $tam, bool $negrita): float
+    public static function anchoTexto(string $s, float $tam, bool $negrita): float
     {
         $s = self::aWinAnsi($s);
         $u = 0.0;

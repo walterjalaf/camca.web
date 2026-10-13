@@ -13,6 +13,8 @@
 
 import * as cola from './cola.js';
 import * as camara from './camara.js';
+import * as api from './api.js';
+import { sincronizarAhora } from './sync.js';
 import { ico } from './iconos.js';
 import * as fmt from './formato.js';
 
@@ -25,6 +27,7 @@ let eleccion = null;          // el turno elegido en la tarjeta, antes de abrirl
 let ultimoDelDia = null;      // la respuesta del diálogo de cierre
 let fotoTablero = { inicio: null, fin: null, ticket: null };   // fotos optativas: tablero (S23) y ticket (FJ.9)
 let cargoCombustible = null;  // la respuesta del diálogo de cierre (FJ.9)
+let informe = null;           // el informe preparado: { turno, archivo, url, enlace } (FJ.11)
 let fotoPara = null;
 
 /**
@@ -140,6 +143,24 @@ export function montarTurno(c) {
   }
   $('trn-cancelar')?.addEventListener('click', () => { $('dialogo-turno').hidden = true; });
   $('trn-confirmar')?.addEventListener('click', confirmarCierre);
+
+  // El informe del turno (FJ.11).
+  $('turnos-hechos')?.addEventListener('click', (ev) => {
+    const b = ev.target.closest('[data-informe]');
+    if (!b) return;
+    const j = ctx.jornada();
+    const t = (j?.turnos ?? []).find((x) => x.uuid === b.dataset.informe);
+    if (t) abrirInforme(j, t);
+  });
+  $('inf-preparar')?.addEventListener('click', prepararInforme);
+  $('inf-compartir')?.addEventListener('click', compartirInforme);
+  $('inf-ver')?.addEventListener('click', () => {
+    if (!informe?.url) return;
+    const a = document.createElement('a');
+    a.href = informe.url; a.target = '_blank'; a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  $('inf-cerrar')?.addEventListener('click', cerrarInforme);
 }
 
 export function pintarTurno(j) {
@@ -192,7 +213,8 @@ export function pintarTurno(j) {
   const cerrados = (j.turnos ?? []).filter((t) => t.estado === 'cerrado');
   $('turnos-hechos').innerHTML = cerrados.map((t) =>
     '<li>' + ico('tilde') + '<span><b>' + NOMBRES[t.turno] + '</b> · ' + horaLocal(t.inicio_utc) +
-    (t.fin_utc ? ' a ' + horaLocal(t.fin_utc) : '') + (t.ultimo_del_dia ? ' · último del día' : '') + '</span></li>'
+    (t.fin_utc ? ' a ' + horaLocal(t.fin_utc) : '') + (t.ultimo_del_dia ? ' · último del día' : '') + '</span>' +
+    '<button type="button" class="turno-informe" data-informe="' + t.uuid + '">Informe</button></li>'
   ).join('');
 }
 
@@ -365,6 +387,90 @@ async function confirmarCierre() {
   $('dialogo-turno').hidden = true;
   ctx.repintar();
   ctx.alCerrar?.(j, t);
+  // Como en la app de Juli: al terminar el turno, el informe para mandar.
+  abrirInforme(j, t);
+}
+
+// ------------------------------------------------------------------
+// El informe del turno (FJ.11)
+//
+// Dos toques y no uno, a propósito. El navegador sólo deja abrir «Compartir»
+// en el instante en que la persona toca un botón: la app de Juli subía las
+// fotos y armaba el PDF ANTES de compartir, y con muchas fotos ese instante
+// ya había pasado, así que en vez de abrir WhatsApp descargaba el PDF. Acá
+// «Preparar» sincroniza y baja el PDF, y «Compartir» lo comparte en el mismo
+// toque, sin esperar nada.
+// ------------------------------------------------------------------
+function abrirInforme(j, t) {
+  cerrarInforme();
+  informe = { turno: t, jornada: j, archivo: null, url: null, enlace: null };
+  $('inf-sub').textContent = 'Turno ' + NOMBRES[t.turno].toLowerCase() + ' · ' + horaLocal(t.inicio_utc) +
+    (t.fin_utc ? ' a ' + horaLocal(t.fin_utc) : '');
+  $('inf-estado').textContent = navigator.onLine
+    ? 'Prepará el informe: primero se mandan las fotos que falten y después se arma el PDF.'
+    : 'Sin señal todavía. Lo cargado ya está guardado; prepará el informe cuando haya cobertura (queda en «Turnos hechos»).';
+  $('inf-preparar').hidden = false;
+  $('inf-preparar').disabled = false;
+  $('inf-compartir').hidden = true;
+  $('inf-ver').disabled = true;
+  $('dialogo-informe').hidden = false;
+}
+
+function cerrarInforme() {
+  if (informe?.url) URL.revokeObjectURL(informe.url);
+  informe = null;
+  if ($('dialogo-informe')) $('dialogo-informe').hidden = true;
+}
+
+async function prepararInforme() {
+  if (!informe) return;
+  const t = informe.turno;
+  const boton = $('inf-preparar');
+  boton.disabled = true;
+  try {
+    $('inf-estado').textContent = 'Mandando lo que falta…';
+    await sincronizarAhora().catch(() => {});
+    $('inf-estado').textContent = 'Armando el PDF…';
+    const blob = await api.documento('/turno/' + t.uuid + '/informe');
+    // El enlace firmado, por si el teléfono no puede compartir archivos: se
+    // pide ahora para que «Compartir» no tenga que esperar nada.
+    informe.enlace = await api.pedir('/turno/' + t.uuid + '/enlace', { metodo: 'POST', cuerpo: {} }).catch(() => null);
+    const nombre = 'Turno_' + (informe.jornada?.fecha ?? '') + '_' + NOMBRES[t.turno] + '.pdf';
+    informe.archivo = new File([blob], nombre, { type: 'application/pdf' });
+    informe.url = URL.createObjectURL(blob);
+    const kb = Math.max(1, Math.round(blob.size / 1024));
+    $('inf-estado').textContent = 'Listo: ' + (kb > 1024 ? (kb / 1024).toFixed(1).replace('.', ',') + ' MB' : kb + ' kB') + '. Tocá «Compartir» para mandarlo.';
+    boton.hidden = true;
+    $('inf-compartir').hidden = false;
+    $('inf-ver').disabled = false;
+  } catch (e) {
+    boton.disabled = false;
+    $('inf-estado').textContent = e.codigo === 'SIN_RED' || !navigator.onLine
+      ? 'Sin señal: el informe se arma en el servidor. Probá cuando haya cobertura; lo cargado no se pierde.'
+      : 'No se pudo armar el informe: ' + (e.message || 'error') + '. Probá de nuevo en un rato.';
+  }
+}
+
+function compartirInforme() {
+  if (!informe?.archivo) return;
+  const j = informe.jornada;
+  const texto = 'Informe de turno – ' + (j?.ruta ?? 'CAMCA') + ' – ' + (j?.odometro?.patente ?? '') +
+    ' – Turno ' + NOMBRES[informe.turno.turno].toLowerCase();
+  // Sin ningún await antes: el navegador lo permite sólo en el toque.
+  if (navigator.canShare && navigator.canShare({ files: [informe.archivo] })) {
+    navigator.share({ files: [informe.archivo], text: texto })
+      .then(() => { $('inf-estado').textContent = 'Compartido.'; })
+      .catch((e) => { if (e?.name !== 'AbortError') $('inf-estado').textContent = 'No se pudo compartir: probá con «Ver» y mandalo desde ahí.'; });
+    return;
+  }
+  // Sin compartir archivos (una computadora, un navegador viejo): el enlace
+  // firmado por WhatsApp, que vence a los pocos días (S25).
+  const enlace = informe.enlace?.ruta ? location.origin + informe.enlace.ruta : null;
+  const a = document.createElement('a');
+  a.href = 'https://wa.me/?text=' + encodeURIComponent(texto + (enlace ? '\n' + enlace : ''));
+  a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+  $('inf-estado').textContent = enlace ? 'Se abrió WhatsApp con el enlace al informe.' : 'Se abrió WhatsApp. Adjuntá el PDF desde «Ver».';
 }
 
 /**

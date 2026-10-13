@@ -130,6 +130,19 @@ preg_match_all('/\/F2 [\d.]+ Tf [\d.]+ ([\d.]+) Td \([^)]*\) Tj ET\nq [\d.]+ 0 0
 $pisa = count(array_filter($pegadas, static fn($p) => (float) $p[3] + (float) $p[2] > (float) $p[1] - 3));
 $ok($pisa === 0, 'ninguna foto pisa el renglón de arriba', count($pegadas) . ' fotos justo debajo de un título');
 
+// ===========================================================================
+$titulo('5. Una etiqueta larga no pisa el valor');
+$f = new Pdf();
+$f->fila('Limpieza y mantenimiento de baño químico con un nombre largo', '3 baños · Baños N.º 13, 04, 99');
+$f->texto('Lo que sigue', 10);
+$bf = $f->salida();
+preg_match_all('/BT \/F1 [\d.]+ Tf ([\d.]+) ([\d.]+) Td \(([^)]*)\) Tj ET/', $bf, $et, PREG_SET_ORDER);
+$renglones = array_values(array_filter($et, static fn($m) => (float) $m[1] === 45.0 && $m[3] !== 'Lo que sigue'));
+$anchoMax = max(array_map(static fn($m) => Pdf::anchoTexto(mb_convert_encoding($m[3], 'UTF-8', 'Windows-1252'), 10, false), $renglones));
+$ok(count($renglones) >= 2 && $anchoMax <= 175 - 8, 'la etiqueta se parte en renglones que no llegan al valor', count($renglones) . ' renglones, el más ancho ' . round($anchoMax) . ' pt');
+$sigue = array_values(array_filter($et, static fn($m) => $m[3] === 'Lo que sigue'))[0] ?? null;
+$ok($sigue !== null && (float) $sigue[2] < (float) end($renglones)[2], 'y lo que sigue va debajo del último renglón de la etiqueta');
+
 echo PHP_EOL . 'El PDF: ' . $salida . '/fotos.pdf' . PHP_EOL;
 echo PHP_EOL . ($fallas === 0 ? 'FOTOS EN LOS PDF (FJ.10): TODO VERDE' : $fallas . ' FALLAS') . PHP_EOL;
 exit($fallas === 0 ? 0 : 1);
