@@ -47,6 +47,7 @@ const BACKEND = [
   ['Obj. 5', 'sga_documentos'], ['Obj. 5', 'ambiental'], ['Obj. 5', 'no_conformidades'], ['Obj. 5', 'ocr'], ['Cierre', 'usuarios'], ['Cierre', 'instalar'],
   // Fase 5 — Los Azules en la plataforma.
   ['Fase 5', 'adjuntos'], ['Fase 5', 'cierre_jornada'], ['Fase 5', 'jornadas_campana'], ['Fase 5', 'desagotes_ambiental'],
+  ['Fase 5', 'pdf_imagenes'],
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
 const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible'];

@@ -16,10 +16,16 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  * QUÉ HACE Y QUÉ NO:
  *
  * Hace texto en Helvetica, negrita, líneas y tablas de dos columnas con salto
- * de página automático. NO hace imágenes, ni colores de fondo, ni tipografías
- * propias. Es deliberado: un R28 es un formulario, no un folleto, y lo que
- * tiene que hacer es imprimirse igual en cualquier lado y ser legible dentro de
- * diez años.
+ * de página automático. NO hace colores de fondo ni tipografías propias. Es
+ * deliberado: un R28 es un formulario, no un folleto, y lo que tiene que hacer
+ * es imprimirse igual en cualquier lado y ser legible dentro de diez años.
+ *
+ * Imágenes, SÓLO JPEG (Fase 5, FJ.10): el informe del turno de Los Azules
+ * lleva las dos fotos de cada baño, que es lo que el cliente recibe hoy. Un
+ * JPEG entra tal cual al PDF (DCTDecode), sin decodificarlo ni depender de
+ * nada del hosting. Lo que no es JPEG (las fotos WebP de las paradas) se
+ * convierte con GD si está; si no se puede, va un recuadro que lo dice y el
+ * PDF sale igual.
  *
  * El HTML sigue siendo la fuente única de la presentación (S5). Esto arma el
  * PDF desde los MISMOS datos, no desde otra plantilla: dos plantillas para el
@@ -41,6 +47,8 @@ final class Pdf
     private array $paginas = [];
     private string $actual = '';
     private float $y;
+    /** @var list<array{datos: string, ancho: int, alto: int, espacio: string}> */
+    private array $imagenes = [];
 
     public function __construct()
     {
@@ -63,6 +71,15 @@ final class Pdf
     private function asegurar(float $alto): void
     {
         if ($this->restante() < $alto) $this->nuevaPagina();
+    }
+
+    /**
+     * Pasa a otra página si lo que sigue no entra entero. Para que el título
+     * de un baño no quede solo al pie y sus fotos en la página siguiente.
+     */
+    public function reservar(float $alto): void
+    {
+        $this->asegurar($alto);
     }
 
     public function texto(string $s, float $tam = 10.0, bool $negrita = false, ?float $x = null, float $interlineado = 1.35): void
@@ -151,6 +168,117 @@ final class Pdf
         $this->actual .= sprintf("q 1 0 0 1 %.2f %.2f cm\n%s\nQ\n", $x, $this->y, $ops);
     }
 
+    /**
+     * Fotos en fila (dos por fila en el informe del turno), cada una en su
+     * caja de `$alto` puntos, con su pie abajo. La foto se achica para entrar
+     * sin deformarse. Si una no se puede insertar (no hay archivo, está dañado
+     * o es un formato que no se pudo convertir) va un recuadro con el pie y
+     * el motivo: el PDF sale igual.
+     *
+     * @param list<array{jpeg: ?string, pie: string, falta?: string}> $fotos
+     */
+    public function fotos(array $fotos, float $alto = 190.0): void
+    {
+        $n = max(1, count($fotos));
+        $hueco = 14.0;
+        $ancho = (self::anchoUtil() - $hueco * ($n - 1)) / $n;
+        $pie = 9.0;
+        $this->asegurar(self::altoFotos($alto));
+        // Aire arriba: la línea anterior baja de su renglón (la «g», la «p»)
+        // y la foto la pisaría.
+        $this->y -= 6;
+        $yBase = $this->y - $alto;
+        foreach (array_values($fotos) as $i => $f) {
+            $x = self::MARGEN_X + $i * ($ancho + $hueco);
+            $info = $f['jpeg'] !== null ? self::infoJpeg($f['jpeg']) : null;
+            if ($info !== null) {
+                $escala = min($ancho / $info['ancho'], $alto / $info['alto']);
+                $w = $info['ancho'] * $escala;
+                $h = $info['alto'] * $escala;
+                $this->imagenes[] = ['datos' => $f['jpeg'], 'ancho' => $info['ancho'], 'alto' => $info['alto'], 'espacio' => $info['espacio']];
+                $nombre = 'Im' . count($this->imagenes);
+                $this->actual .= sprintf("q %.2f 0 0 %.2f %.2f %.2f cm /%s Do Q\n", $w, $h, $x + ($ancho - $w) / 2, $yBase + ($alto - $h), $nombre);
+            } else {
+                // El recuadro dice por qué falta, en vez de dejar un hueco.
+                $this->actual .= sprintf("0.6 G 0.8 w [3 3] 0 d %.2f %.2f %.2f %.2f re S [] 0 d 0 G\n", $x, $yBase, $ancho, $alto);
+                $texto = $f['falta'] ?? 'Foto no disponible';
+                $this->actual .= sprintf("BT /F1 9.00 Tf %.2f %.2f Td (%s) Tj ET\n",
+                    $x + ($ancho - self::anchoTexto($texto, 9, false)) / 2, $yBase + $alto / 2, self::escapar($texto));
+            }
+            $this->actual .= sprintf("BT /F1 %.2f Tf %.2f %.2f Td (%s) Tj ET\n", $pie, $x, $yBase - $pie - 3, self::escapar($f['pie']));
+        }
+        $this->y = $yBase - $pie * 2 - 6;
+    }
+
+    /** Lo que ocupa una fila de fotos(): el aire de arriba, la foto y su pie. */
+    public static function altoFotos(float $alto = 190.0): float
+    {
+        return 6 + $alto + 9.0 * 2 + 6;
+    }
+
+    /**
+     * Ancho, alto y espacio de color de un JPEG, o null si no es un JPEG que
+     * un lector de PDF pueda mostrar. Se lee el marcador SOF del archivo: no
+     * hace falta GD para esto.
+     *
+     * @return array{ancho: int, alto: int, espacio: string}|null
+     */
+    public static function infoJpeg(string $b): ?array
+    {
+        if (strlen($b) < 4 || substr($b, 0, 3) !== "\xFF\xD8\xFF") return null;
+        $i = 2;
+        $n = strlen($b);
+        while ($i + 9 < $n) {
+            if ($b[$i] !== "\xFF") return null;
+            $m = ord($b[$i + 1]);
+            if ($m === 0xD8 || ($m >= 0xD0 && $m <= 0xD7) || $m === 0x01) { $i += 2; continue; }
+            $largo = (ord($b[$i + 2]) << 8) | ord($b[$i + 3]);
+            // SOF0..SOF15, salvo DHT (C4), JPG (C8) y DAC (CC).
+            if ($m >= 0xC0 && $m <= 0xCF && !in_array($m, [0xC4, 0xC8, 0xCC], true)) {
+                $alto = (ord($b[$i + 5]) << 8) | ord($b[$i + 6]);
+                $ancho = (ord($b[$i + 7]) << 8) | ord($b[$i + 8]);
+                $comp = ord($b[$i + 9]);
+                if ($ancho < 1 || $alto < 1) return null;
+                $espacio = match ($comp) { 1 => 'DeviceGray', 3 => 'DeviceRGB', 4 => 'DeviceCMYK', default => '' };
+                return $espacio === '' ? null : ['ancho' => $ancho, 'alto' => $alto, 'espacio' => $espacio];
+            }
+            if ($largo < 2) return null;
+            $i += 2 + $largo;
+        }
+        return null;
+    }
+
+    /**
+     * La foto como JPEG para el PDF, o null si no se puede. Un JPEG pasa
+     * tal cual; un WebP o un PNG se convierten con GD, si el PHP lo tiene
+     * (H22), y la conversión se guarda por su huella para no repetirla.
+     */
+    public static function comoJpeg(string $bytes, ?string $cache = null): ?string
+    {
+        if (self::infoJpeg($bytes) !== null) return $bytes;
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return null;
+        $archivo = $cache !== null ? rtrim($cache, '/') . '/' . hash('sha256', $bytes) . '.jpg' : null;
+        if ($archivo !== null && is_file($archivo)) {
+            $hecho = (string) file_get_contents($archivo);
+            if (self::infoJpeg($hecho) !== null) return $hecho;
+        }
+        $img = @imagecreatefromstring($bytes);
+        if ($img === false) return null;
+        // Un PNG con transparencia sale negro en JPEG si no se le pone fondo.
+        $fondo = imagecreatetruecolor(imagesx($img), imagesy($img));
+        imagefill($fondo, 0, 0, imagecolorallocate($fondo, 255, 255, 255));
+        imagecopy($fondo, $img, 0, 0, 0, 0, imagesx($img), imagesy($img));
+        ob_start();
+        imagejpeg($fondo, null, 82);
+        $jpeg = (string) ob_get_clean();
+        if (self::infoJpeg($jpeg) === null) return null;
+        if ($archivo !== null) {
+            if (!is_dir(dirname($archivo))) @mkdir(dirname($archivo), 0700, true);
+            @file_put_contents($archivo, $jpeg);
+        }
+        return $jpeg;
+    }
+
     /** Ancho útil de la página, para ubicar gráficos a la derecha. */
     public static function anchoUtil(): float
     {
@@ -178,6 +306,12 @@ final class Pdf
         for ($i = 0; $i < $n; $i++) $idsContenido[] = 3 + $n + $i;
         $idF1 = 3 + 2 * $n;
         $idF2 = $idF1 + 1;
+        // Las imágenes, después de las fuentes. Todas las páginas las tienen
+        // en sus recursos: así no hace falta seguir en qué página cayó cada una.
+        $idsImagen = [];
+        foreach ($this->imagenes as $k => $_) $idsImagen[$k] = $idF2 + 1 + $k;
+        $xobjects = $idsImagen === [] ? '' : ' /XObject << ' .
+            implode(' ', array_map(static fn($k, $id) => '/Im' . ($k + 1) . " $id 0 R", array_keys($idsImagen), $idsImagen)) . ' >>';
 
         $objetos[1] = "<< /Type /Catalog /Pages 2 0 R >>";
         $objetos[2] = "<< /Type /Pages /Kids [" .
@@ -187,8 +321,8 @@ final class Pdf
         for ($i = 0; $i < $n; $i++) {
             $objetos[$idsPagina[$i]] = sprintf(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] " .
-                "/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >> >> /Contents %d 0 R >>",
-                self::ANCHO, self::ALTO, $idF1, $idF2, $idsContenido[$i]
+                "/Resources << /Font << /F1 %d 0 R /F2 %d 0 R >>%s >> /Contents %d 0 R >>",
+                self::ANCHO, self::ALTO, $idF1, $idF2, $xobjects, $idsContenido[$i]
             );
             $flujo = $this->paginas[$i];
             $objetos[$idsContenido[$i]] = "<< /Length " . strlen($flujo) . " >>\nstream\n" . $flujo . "endstream";
@@ -196,6 +330,14 @@ final class Pdf
 
         $objetos[$idF1] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>";
         $objetos[$idF2] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>";
+        foreach ($this->imagenes as $k => $im) {
+            // Los JPEG CMYK de Adobe guardan los valores invertidos.
+            $decode = $im['espacio'] === 'DeviceCMYK' ? ' /Decode [1 0 1 0 1 0 1 0]' : '';
+            $objetos[$idsImagen[$k]] = sprintf(
+                "<< /Type /XObject /Subtype /Image /Width %d /Height %d /ColorSpace /%s /BitsPerComponent 8%s /Filter /DCTDecode /Length %d >>\nstream\n",
+                $im['ancho'], $im['alto'], $im['espacio'], $decode, strlen($im['datos'])
+            ) . $im['datos'] . "\nendstream";
+        }
 
         ksort($objetos);
 
