@@ -50,7 +50,7 @@ const BACKEND = [
   ['Fase 5', 'pdf_imagenes'], ['Fase 5', 'certificacion_mensual'],
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
-const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno'];
+const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno', 'panel_campanas'];
 const pasos = [
   ['Reglas duras', 'guard', [process.execPath, 'scripts/guard.mjs']],
   ...(process.argv.includes('--sin-build') ? [] : [['Build', 'build', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'run', 'build']]]),

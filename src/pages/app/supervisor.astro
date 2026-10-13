@@ -29,6 +29,7 @@ import AppLayout from '@layouts/AppLayout.astro';
       <button type="button" class="pestana" data-vista="flota" aria-pressed="false">Flota</button>
       <button type="button" class="pestana" data-vista="desvios" aria-pressed="false">Desvíos</button>
       <button type="button" class="pestana" data-vista="planificacion" aria-pressed="false">Planificación</button>
+      <button type="button" class="pestana" data-vista="campanas" aria-pressed="false">Campañas</button>
     </div>
     <div class="pestanas-grupo pestanas-grupo--ocasional" role="group" aria-label="De vez en cuando">
       <button type="button" class="pestana" data-vista="clientes" aria-pressed="false">Clientes</button>
@@ -201,6 +202,14 @@ import AppLayout from '@layouts/AppLayout.astro';
     <div id="papel"><p class="app-nota">Cargando…</p></div>
   </section>
 
+  <!-- Campañas (Fase 5, FJ.13): cada día de campaña con sus turnos, los baños
+       y sus fotos, el odómetro contra el GPS y el combustible; los números
+       fuera del inventario; el consumo del mes y la certificación mensual. -->
+  <section data-panel="campanas" hidden>
+    <div id="cmp-panel"></div>
+    <div id="campanas"><p class="app-nota">Cargando…</p></div>
+  </section>
+
   <!-- Usuarios (cierre, F4.6): alta de choferes y de la oficina, el código
        que activa el teléfono de un chofer y la revocación de uno perdido. -->
   <section data-panel="usuarios" hidden>
@@ -314,6 +323,17 @@ import AppLayout from '@layouts/AppLayout.astro';
   .rec-alertas { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
   .rec-alertas li { display: flex; flex-wrap: wrap; gap: 6px 8px; align-items: center; font-size: 15px; }
   .rec-mini { width: auto; min-width: 0; min-height: 40px; padding: 6px 12px; font-size: 13.5px; }
+  .cmp-jornada { border-top: 1px solid var(--app-borde); padding-top: 14px; margin-top: 14px; }
+  .cmp-jornada:first-child { border-top: 0; padding-top: 0; margin-top: 0; }
+  .cmp-jornada-titulo { margin: 0 0 6px; font-size: 16px; }
+  .cmp-galeria { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); margin-top: 14px; }
+  .cmp-banio { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 10px; }
+  .cmp-banio-titulo { margin: 0 0 8px; font-size: 14px; }
+  .cmp-fotos { display: grid; gap: 8px; grid-template-columns: 1fr 1fr; }
+  .cmp-foto { margin: 0; }
+  .cmp-foto img, .cmp-foto-falta { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: var(--app-sup-2); }
+  .cmp-foto-falta { display: grid; place-items: center; color: var(--app-txt-2); font-size: 13px; border: 1px dashed var(--app-borde); }
+  .cmp-foto figcaption { font-size: 12.5px; color: var(--app-txt-2); margin-top: 4px; }
   .rec-doc { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 4px 0; font-size: 13.5px; white-space: nowrap; }
   .rec-cuadrillas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .rec-cuadrilla { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 12px; }

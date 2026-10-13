@@ -146,6 +146,14 @@ return [
     'POST /campana'              => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
     'POST /campana/cancelar'     => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Panel de campañas (FJ.13) ---
+    // El consumo mide el GPS de cada día con odómetro: límite por usuario.
+    'GET /campanas/dia'              => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'GET /campanas/fuera-inventario' => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'POST /campanas/conciliar'       => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'GET /campanas/consumo'          => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR],
+                                        'limite' => ['usuario' => [240, 3600]]],
+
     // --- Dashboards de trazabilidad (F3.9) ---
     'GET /indicadores'           => ['handler' => 'indicadores', 'roles' => [Policy::SUPERVISOR]],
 

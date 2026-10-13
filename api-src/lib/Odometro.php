@@ -22,6 +22,12 @@ final class Odometro
     /** Diferencia tolerada entre lo declarado y el GPS antes de ser un desvío (S24). */
     public static function tolerancia(): float { return min(0.9, max(0.0, (float) Config::get('odometro.tolerancia', 0.10))); }
 
+    /** Si lo declarado y lo medido por el GPS difieren más que la tolerancia (el desvío y el panel, FJ.13). */
+    public static function difiere(float $declarado, float $gps): bool
+    {
+        return $gps > 0 && abs($declarado - $gps) / max($declarado, $gps) > self::tolerancia();
+    }
+
     /** «51.763», «51 763» y «51763» son lo mismo; «51,7» o «abc» no son un odómetro. */
     public static function leer(mixed $v): ?int
     {

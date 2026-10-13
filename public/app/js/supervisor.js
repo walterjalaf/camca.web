@@ -17,6 +17,7 @@ import * as sga from './sga.js';
 import * as ocr from './ocr.js';
 import * as usuarios from './usuarios.js';
 import * as flota from './flota.js';
+import * as campanas from './campanas.js';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1755,7 +1756,7 @@ const cargadores = {
   desvios: cargarDesvios, consultas: cargarConsultas, auditoria: () => cargarAuditoria(false),
   clientes: cargarClientes, tarifas: cargarTarifas, facturacion: cargarFacturacion, recursos: cargarRecursos,
   planificacion: cargarPlanificacion, indicadores: cargarIndicadores, ambiente: () => sga.cargar(),
-  papel: () => ocr.cargar(), usuarios: () => usuarios.cargar(),
+  papel: () => ocr.cargar(), usuarios: () => usuarios.cargar(), campanas: () => campanas.cargar(),
 };
 const yaCargado = new Set();
 
@@ -1845,6 +1846,7 @@ function destacarJornada() {
   ocr.iniciar({ marcarConexion, error });
   usuarios.iniciar({ soyAdmin, yo: u.id, marcarConexion, error });
   flota.iniciar({ marcarConexion, error });
+  campanas.iniciar({ marcarConexion, error });
   for (const ev of ['pointermove', 'focusin']) $('indicadores').addEventListener(ev, tipIndicadores);
   $('indicadores').addEventListener('pointerleave', () => { if ($('ind-tip')) $('ind-tip').hidden = true; });
   $('ind-filtro').addEventListener('click', (ev) => {

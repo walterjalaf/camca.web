@@ -348,7 +348,7 @@ final class Desvios
         if ($gps === null || $gps['km'] <= 0) return null;
         $declarado = (float) $j['km_odo'];
         $dif = $declarado - $gps['km'];
-        if (abs($dif) / max($declarado, $gps['km']) <= Odometro::tolerancia()) return null;
+        if (!Odometro::difiere($declarado, $gps['km'])) return null;
         return [
             'jornada_id' => (int) $j['jornada_id'],
             'parada_id'  => null,
