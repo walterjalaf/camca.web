@@ -65,13 +65,14 @@ Se corta cuando se cumplen **todas**:
 
 ## 4. El día del corte
 
-> **Antes de tocar el Worker o el Supabase: contestar H29.** Juli tiene una
-> segunda app, la de **certificación de servicios** (contratos, parque de
-> baños, remitos y certificados OSSE), con la que hoy se certifica y se cobra
-> a Los Azules. Si comparte este Worker o este proyecto de Supabase, pegar el
-> Worker de corte la apaga y revocar o borrar el proyecto la deja sin datos.
-> En ese caso este corte **espera** y se hace junto con el de la app de
-> certificación (Fase 6, paso FC.16). Si no se sabe, no se corta.
+> **Antes de cortar: contestar H29.** Juli tiene una segunda app, la de
+> **certificación de servicios** (contratos, parque de baños, remitos y
+> certificados OSSE), con la que hoy se certifica y se cobra a Los Azules. Es
+> una página estática con sus propias tablas y su propio bucket: el Worker de
+> corte y el sólo lectura de `informes_turnos` (pasos 3 a 7) no la tocan,
+> **salvo que el mismo Worker sirva las dos**: en ese caso este corte espera
+> al de esa app (Fase 6, paso FC.16). Si sólo comparten el proyecto de
+> Supabase, el corte sigue y lo único que espera es darlo de baja (§6).
 
 En este orden.
 

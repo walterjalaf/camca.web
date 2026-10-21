@@ -220,59 +220,62 @@ veces no lo era. Se corrigió la prueba.
 
 ---
 
-## 5 ter. Fase 6 — La certificación de Juli en la plataforma (ampliación) · 224 h
+## 5 ter. Fase 6 — La certificación de Juli en la plataforma (ampliación) · 260 h
 
 Rama `plataforma-fase6`, creada desde `plataforma-fase5`. **Fuera de las 700 h
 del Presupuesto 2**, como la Fase 5: commits con trailer `Obj: 5ter` y
-`Paso: FC.n`. El 20/10/2026 Walter pasó `docs/certificacion-juli/certificacion.html`
-(fuera de git: es código de un tercero): una **segunda** app de Juli,
-«Certificación de servicios» de Los Azules, que ya se usa con datos reales.
-Sólo llegó el HTML (sin su `app.js` ni el esquema de Supabase), así que lo que
-no se ve en la pantalla se dedujo y quedó como supuesto (S37 a S48).
+`Paso: FC.n`. El 20/10/2026 Walter pasó el HTML de una **segunda** app de Juli,
+«Certificación de servicios» de Los Azules, que ya se usa con datos reales; el
+21/10 llegó su código y su esquema (todo fuera de git, en
+`docs/certificacion-juli/`: es código de un tercero y trae datos del cliente).
+El plan aprobado está en `C:\Users\User\.claude\plans\quiero-que-analices-docs-certificacion-j-mellow-taco.md`;
+su §9 dice qué cambió al leer el código real.
 
 **Lo que hace esa app y la plataforma no:** la oficina carga cada servicio con
 el N.º de remito de papel, el N.º y la fecha de la disposición final OSSE y las
-fotos de los dos papeles; lleva un **parque de baños** por ubicación con fechas
-de instalación y retiro; y cierra el mes con un certificado **con importes**:
-**abono mensual por baño instalado** (las limpiezas no se cobran: son el
-respaldo) y **desagotes según el predio**. Se verificó punto por punto contra
-el código (39 puntos y 21 más que aparecieron, con revisión adversarial de cada
-veredicto) y se diseñó con tres enfoques independientes y dos revisiones del
-plan. El plan aprobado está en `C:\Users\User\.claude\plans\quiero-que-analices-docs-certificacion-j-mellow-taco.md`.
+fotos de los dos papeles; lleva un **parque de baños** por ubicación con fechas;
+y cierra el mes con un **certificado con importes** en la moneda del contrato:
+**abono mensual por baño instalado**, prorrateado por días (las limpiezas no se
+cobran: son el respaldo), **desagotes por evento según el predio**, IVA y total,
+un **control financiero del contrato** (acumulado, saldo y % consumido),
+numeración propia del contrato y un **anexo con las fotos** de los remitos y de
+los certificados OSSE.
 
 **El modelo.** Los servicios se siguen registrando desde el teléfono (FJ.6): la
 carga manual de la oficina no se trae, porque dos fuentes del mismo servicio
-cuentan y cobran doble. La oficina completa el respaldo y corrige. El cobro
-pasa a ser por cliente y por mes (por visita, abono o externo); el parque es
-declarado por punto, con el total de baños y fechas en hora argentina; el
-abono se prorratea por baño-día; el desagote se cobra por unidad con el precio
-de su punto. La certificación mensual suma un formato 2 con importes
-congelados, y de ella sale la propuesta de factura.
+cuentan y cobran doble. La oficina completa el respaldo y corrige. Cada cliente
+tiene a lo sumo un **contrato** vigente (N.º de OC, proyecto, moneda, monto y
+serie de certificación). El cobro va por cliente y por mes (por visita, abono o
+externo); el parque es declarado por punto, con el total de baños y fechas en
+hora argentina; el abono se prorratea por baño-día; el desagote se cobra por
+evento con el precio de su **predio** (una zona de precio). La certificación
+mensual suma un formato 2 con importes congelados, y de ella sale la propuesta.
 
 | # | Paso | h | Verificación |
 |---|---|---|---|
-| FC.0 | **Cerrar S36** (deuda de la Fase 5, sus horas no suman acá): alta de clientes y puntos desde el panel, punto en la campaña, `Recursos::mover` rechaza puntos de baja, datos reales fuera de git, H27 condicionado a H29 | (10) | `php tools/prueba_sitios.php`; `prueba_oficina.mjs` §6 |
-| FC.1 | Usuario y «Salir» en el panel de oficina | 4 | `prueba_oficina.mjs` §salir: el token viejo da 401 |
-| FC.2 | Candados de lo congelado: pruebas de oro de una CERT-A formato 1 y de una propuesta aprobada; una certificación alterada no se dibuja; emitir confirma la huella de la vista previa | 8 | `php tools/prueba_congelados.php` |
-| FC.3 | Defectos antes de cobrar (0041): lo que llega después de verificar se guarda como **tardío**; anular un trabajo anula sus servicios; remito de sólo desagote; valores del R28 con origen | 12 | `php tools/prueba_integridad_cobro.php` |
-| FC.4 | Descubrir el esquema de la app de certificación (sólo lectura; Supabase o CSV) | 6 | `node tools/prueba_descubrir_certificacion.mjs` (simulado) |
-| FC.5 | Contrato y modo de cobro por cliente y mes (0042): por visita, abono o externo | 14 | `php tools/prueba_modalidad_cobro.php` |
-| FC.6 | Parque de baños por punto (0043): entrega, retiro, cambio de cantidad, baño-días | 18 | `php tools/prueba_parque.php` |
-| FC.7 | Tarifa por punto (abono y desagote) y prorrateo (0044) | 12 | `php tools/prueba_tarifas_punto.php` |
+| FC.0 | **Cerrar S36** (deuda de la Fase 5, sus horas no suman acá) | (10) | `php tools/prueba_sitios.php`; `prueba_oficina.mjs` §6 |
+| FC.1 | Usuario y «Salir» en el panel de oficina | 4 | `prueba_oficina.mjs` §7b |
+| FC.2 | Candados de lo congelado: pruebas de oro; una certificación alterada no se dibuja; emitir confirma la vista previa | 8 | `php tools/prueba_congelados.php` |
+| FC.3 | Defectos antes de cobrar (0041): lo tardío se guarda; anular un trabajo anula sus servicios; remito de sólo desagote; valores del R28 con origen | 12 | `php tools/prueba_integridad_cobro.php` |
+| FC.4 | **Leer la app de certificación** (sólo lectura): inicia sesión con un usuario de la app, lee las seis tablas con columnas explícitas (o los CSV exportados), lista los textos de ubicación y destino, los meses ya certificados y los renglones superpuestos; «0 filas» es «sin acceso», nunca «vacía» | 6 | `node tools/prueba_leer_certificacion.mjs` (Supabase simulado con RLS y Storage privado, datos inventados) |
+| FC.5 | **Contrato, moneda y modo de cobro** (0042): tabla `contrato` (una vigente por cliente); historia del modo por mes (por visita, abono, externo); servicios «abono» y «desagote»; lo carga administración | 20 | `php tools/prueba_modalidad_cobro.php` |
+| FC.6 | Parque de baños por punto (0043): entrega y retiro con fecha (la entrega dice cuántos baños se suman), baño-días por punto y por día | 18 | `php tools/prueba_parque.php` |
+| FC.7 | **Predios y tarifas** (0044): lista de predios con su punto; desagote por predio; abono por cliente; tarifas en la moneda del cliente, sin caer en la lista general si es otra moneda; prorrateo con un redondeo | 12 | `php tools/prueba_tarifas_predio.php` |
 | FC.8 | Archivos de oficina (certificado OSSE en la descarga) y backup de `documentos/` con tope por corrida (0045) | 16 | `php tools/prueba_adjuntos_oficina.php` |
-| FC.9 | Lo que la oficina completa (0046): cámara, remito de papel vinculado, nota interna | 10 | `php tools/prueba_respaldo_parada.php` |
+| FC.9 | Lo que la oficina completa (0046): remito de papel con su N.º y su foto (sin OCR obligatorio), cámara en la oficina, nota interna | 10 | `php tools/prueba_respaldo_parada.php` |
 | FC.10 | Lo que la oficina corrige: anular servicio, tardíos, anular remito y devolver a ejecutado | 12 | `prueba_oficina.mjs` |
-| FC.11 | Certificación formato 2, sin plata (0047) | 18 | `php tools/prueba_certificacion_formato2.php` |
-| FC.12 | Certificación con importes (0048) | 22 | `php tools/prueba_certificacion_valorizada.php` |
+| FC.11 | Certificación formato 2, sin plata (0047), con el orden y los nombres que el cliente ya recibe, contrato, proyecto, logo del cliente | 18 | `php tools/prueba_certificacion_formato2.php` |
+| FC.11b | **Anexo fotográfico** congelado por huella: remitos de papel y certificados OSSE | 10 | `php tools/prueba_anexo_certificacion.php` |
+| FC.12 | **Certificación con importes** (0048): abono, desagotes, IVA y total; control financiero; serie del contrato; firmante; reglas de emisión (mes terminado, remitos, OSSE, precios no nulos); con abono se emite aun sin servicios | 30 | `php tools/prueba_certificacion_valorizada.php` |
 | FC.13 | Conformidad del cliente (0049) | 8 | `php tools/prueba_conformidad_certificacion.php` |
-| FC.14 | Facturación desde la certificación (0050). Separable | 24 | `php tools/prueba_facturacion_certificacion.php` |
-| FC.15 | Importar la app de certificación (0051) | 18 | `node tools/prueba_importar_certificacion.mjs` (simulado y CSV) |
-| FC.16 | Corte de la app de certificación | 8 | `prueba_transicion.mjs` ampliada |
+| FC.14 | Facturación desde la certificación (0050), en la moneda del contrato. Separable | 26 | `php tools/prueba_facturacion_certificacion.php` |
+| FC.15 | **Importar la app** (0051): contrato, parque (las filas superpuestas se suman como en la app), certificaciones externas, tarifas a un CSV, servicios y fotos a un archivo | 26 | `node tools/prueba_importar_certificacion.mjs` |
+| FC.16 | Corte: M = primer mes sin certificado en la app; sólo lectura por sus políticas; comparación por punto y mes | 10 | `prueba_transicion.mjs` ampliada |
 | FC.17 | Aceptación de punta a punta, documentación y revisión adversarial | 14 | `node tools/aceptacion_cobro_los_azules.mjs` y la batería integral |
 
 **Orden:** en el de la tabla. FC.14 se puede postergar: sin ella, Los Azules
 se factura fuera de la plataforma con el total de la certificación. Los
-pendientes humanos de la fase son H29 a H37 (`docs/PENDIENTES-HUMANOS.md`).
+pendientes humanos de la fase son H29 a H38 (`docs/PENDIENTES-HUMANOS.md`).
 Revisión adversarial al cerrar la fase (§1.9).
 
 ---
@@ -304,7 +307,7 @@ Revisión adversarial al cerrar la fase (§1.9).
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
 | Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada** (falta publicarla, con el OK de Walter) |
-| Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 224 | 12 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5. FC.1 y FC.2 cerrados |
+| Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 260 | 12 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5. FC.1 y FC.2 cerrados |
 
 ### Fase 6 — pasos cerrados
 
