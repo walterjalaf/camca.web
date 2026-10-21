@@ -273,10 +273,26 @@ mensual suma un formato 2 con importes congelados, y de ella sale la propuesta.
 | FC.16 | Corte: M = primer mes sin certificado en la app; sólo lectura por sus políticas; comparación por punto y mes | 10 | `prueba_transicion.mjs` ampliada |
 | FC.17 | Aceptación de punta a punta, documentación y revisión adversarial | 14 | `node tools/aceptacion_cobro_los_azules.mjs` y la batería integral |
 
-**Orden:** en el de la tabla. FC.14 se puede postergar: sin ella, Los Azules
-se factura fuera de la plataforma con el total de la certificación. Los
-pendientes humanos de la fase son H29 a H38 (`docs/PENDIENTES-HUMANOS.md`).
-Revisión adversarial al cerrar la fase (§1.9).
+**El certificado, igual al de la app de Juli (Walter, 21/10/2026).** El papel
+mensual que firma Los Azules tiene que ser el mismo que hoy le arma la app de
+Juli (`pdf.js`): 1. Alquiler de sanitarios portátiles (ubicación, período
+instalado, días, baños, limpiezas, precio mensual, factor, importe), 2. Desagote
+de cámaras (fecha, detalle, destino, cantidad, precio por evento, importe),
+3. Respaldo documental (N.º de remito y de disposición final OSSE, con sus
+fechas), 4. Control financiero del contrato, 5. Resumen de certificación
+(subtotal neto, IVA, total), firmas y el anexo con las fotos de los remitos y
+de los certificados OSSE. Mismas secciones, columnas, textos y orden, con el
+logo, la letra y los colores de CAMCA de los demás papeles de la plataforma.
+Las pantallas de carga de su app no se traen: los servicios siguen llegando
+del teléfono. Es lo que ya decían FC.11, FC.11b y FC.12; queda confirmado.
+
+**Orden:** el de la tabla, salvo FC.10, que pasa después de FC.12: el
+certificado necesita el parque (FC.6), las tarifas (FC.7), los certificados
+OSSE adjuntos (FC.8) y los remitos de papel (FC.9), y no lo que corrige la
+oficina. FC.14 se puede postergar: sin ella, Los Azules se factura fuera de la
+plataforma con el total de la certificación. Los pendientes humanos de la fase
+son H29 a H38 (`docs/PENDIENTES-HUMANOS.md`). Revisión adversarial al cerrar la
+fase (§1.9).
 
 ---
 
