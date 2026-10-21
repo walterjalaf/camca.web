@@ -289,7 +289,9 @@ final class Parque
             if ($sinParque !== []) {
                 $avisos[] = 'Se limpió con el parque en 0: ' . self::lista($sinParque) . '.';
             }
-            if (($inv !== [] || $hoyN > 0) && count($inv) !== $hoyN) {
+            // Sólo si el cliente usa el inventario numerado en algún punto: si no, el aviso
+            // saldría en todos y nadie lo leería (como en Los Azules sin inventario cargado).
+            if ($inventario !== [] && ($inv !== [] || $hoyN > 0) && count($inv) !== $hoyN) {
                 $avisos[] = 'El inventario tiene ' . (count($inv) === 1 ? '1 baño numerado' : count($inv) . ' baños numerados') . ' en este punto' .
                     ($inv !== [] ? ' (' . implode(', ', array_slice($inv, 0, 8)) . (count($inv) > 8 ? '…' : '') . ')' : '') .
                     " y el parque dice $hoyN.";

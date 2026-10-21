@@ -467,6 +467,9 @@ $ok($err(fn() => Sitio::cambiarEstado($c3, false, null)) === 'ok', 'sin parque c
 $p3 = array_values(array_filter(Parque::estado($CTL, $mesC, null, true)['puntos'], static fn($p) => $p['sitio_id'] === $c3))[0] ?? [];
 $ok(($p3['activo'] ?? null) === false && str_contains(implode(' ', $p3['avisos'] ?? []), 'parque en 0: ' . Parque::dm("$mesC-15")),
     'dado de baja, sigue a la vista con el aviso de limpiezas sin parque', json_encode($p3, JSON_UNESCAPED_UNICODE));
+$p1 = array_values(array_filter(Parque::estado($CTL, substr($HOY, 0, 7), null, true)['puntos'], static fn($p) => $p['sitio_id'] === $c1))[0] ?? [];
+$ok(!str_contains(implode(' ', $p1['avisos'] ?? []), 'inventario'), 'un cliente sin inventario numerado: no avisa de inventario en cada punto',
+    json_encode($p1['avisos'] ?? [], JSON_UNESCAPED_UNICODE));
 $b = (int) Db::col('SELECT id FROM base_operativa ORDER BY id LIMIT 1');
 foreach (Recursos::altaActivos('bano', 'CT-', 1, 2, $b, null)['ids'] as $id) Recursos::mover($id, $c1, null, 'instalación', null);
 $e = Parque::estado($CTL, substr($HOY, 0, 7), null, true);
