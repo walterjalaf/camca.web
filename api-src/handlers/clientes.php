@@ -6,7 +6,10 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  * Maestro de clientes. Paso F3.1.
  *
  *   GET  /api/v1/clientes                  lista, sugerencias de fusión y fusiones hechas
- *   POST /api/v1/cliente                   guarda los datos fiscales de uno
+ *   POST /api/v1/cliente                   guarda los datos fiscales de uno, y si va baño por baño
+ *   POST /api/v1/cliente/nuevo             alta de un cliente, sólo con el nombre (S36)
+ *   POST /api/v1/sitio                     alta (sin id) o corrección de un punto de un cliente (S36)
+ *   POST /api/v1/sitio/estado              da de baja un punto, o lo vuelve a dar de alta
  *   POST /api/v1/clientes/fusion           sin «confirmacion»: previsualiza;
  *                                          con la clave de la previsualización: fusiona
  *   POST /api/v1/clientes/fusion/deshacer  deshace una fusión
@@ -26,6 +29,26 @@ if ($metodo === 'GET') {
 }
 
 $datos = Http::cuerpo();
+
+if (str_ends_with($ruta, '/cliente/nuevo')) {
+    $v = new Validar($datos);
+    $nombre = $v->texto('nombre', 2, 160);
+    $v->fin();
+    Http::creado(Cliente::crear($nombre, Policy::id()));
+}
+
+if (str_ends_with($ruta, '/sitio/estado')) {
+    $v = new Validar($datos);
+    $id = $v->entero('id', 1, PHP_INT_MAX);
+    $v->fin();
+    if (!is_bool($datos['activo'] ?? null)) throw new ErrorValidacion(['activo' => 'Sí o no.']);
+    Http::ok(Sitio::cambiarEstado($id, $datos['activo'], Policy::id()));
+}
+
+if (str_ends_with($ruta, '/sitio')) {
+    $r = Sitio::guardar($datos, Policy::id());
+    isset($datos['id']) ? Http::ok($r) : Http::creado($r);
+}
 
 if (str_ends_with($ruta, '/clientes/acceso/baja')) {
     $v = new Validar($datos);
@@ -67,5 +90,5 @@ $v = new Validar($datos);
 $id = $v->entero('id', 1, PHP_INT_MAX);
 $v->fin();
 $campos = array_intersect_key($datos, array_flip(
-    ['razon_social', 'cuit', 'tipo', 'condicion_iva', 'domicilio_fiscal', 'email_facturacion']));
+    ['razon_social', 'cuit', 'tipo', 'condicion_iva', 'domicilio_fiscal', 'email_facturacion', 'registro_por_unidad']));
 Http::ok(Cliente::actualizar($id, $campos, Policy::id()));

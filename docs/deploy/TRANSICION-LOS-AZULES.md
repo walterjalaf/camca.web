@@ -23,12 +23,16 @@ Quién hace cada cosa:
    WebP salen como «foto no disponible» en los PDF. Las de los baños ya salen
    en JPEG.
 3. **Cargar a Los Azules** (H26), desde el panel:
-   - en **Clientes**, Los Azules con *registro por unidad*;
-   - sus nueve puntos como sitios (Predio Calingasta, Km 0, Km 14, Km 19,
-     Km 22, Km 27, Candadito, La Virgencita, Barrealito), con su coordenada;
-   - en **Recursos → Equipos**, los baños con el número que tienen pintado,
-     y las camionetas;
-   - en **Planificación**, la campaña del mes con su cuadrilla y su camioneta.
+   - en **Clientes → Nuevo cliente**, Los Azules (la coordinación); en su
+     ficha, la casilla **Baño por baño**;
+   - en la misma ficha, sus nueve **Puntos de servicio** (Predio Calingasta,
+     Km 0, Km 14, Km 19, Km 22, Km 27, Candadito, La Virgencita, Barrealito),
+     cada uno con su coordenada copiada de Google Maps;
+   - en **Recursos → Equipos**, los baños con el número que tienen pintado
+     (el alta por lote es de administración) y, con **Mover**, cada uno en su
+     punto (la coordinación); y las camionetas;
+   - en **Planificación**, la campaña del mes con su cliente, su punto, su
+     cuadrilla y su camioneta.
 4. **Activar los teléfonos** de los choferes de Los Azules (**Usuarios →
    Código para activar un teléfono**). Cada uno entra una vez con señal y
    elige su PIN.
@@ -60,6 +64,14 @@ Se corta cuando se cumplen **todas**:
 - [ ] todos los choferes de Los Azules tienen el teléfono activado.
 
 ## 4. El día del corte
+
+> **Antes de tocar el Worker o el Supabase: contestar H29.** Juli tiene una
+> segunda app, la de **certificación de servicios** (contratos, parque de
+> baños, remitos y certificados OSSE), con la que hoy se certifica y se cobra
+> a Los Azules. Si comparte este Worker o este proyecto de Supabase, pegar el
+> Worker de corte la apaga y revocar o borrar el proyecto la deja sin datos.
+> En ese caso este corte **espera** y se hace junto con el de la app de
+> certificación (Fase 6, paso FC.16). Si no se sabe, no se corta.
 
 En este orden.
 
@@ -131,6 +143,9 @@ Lo cargado en la plataforma mientras tanto no se pierde.
   único lugar donde quedan los km de la época de la app de Juli.
 - El **Supabase queda en sólo lectura 90 días** después de la importación. Con
   la importación revisada (en **Campañas** y en la certificación de esos
-  meses), se borra el bucket `fotos-turnos` y se da de baja el proyecto.
+  meses), se borra el bucket `fotos-turnos` y se da de baja el proyecto,
+  **salvo que sea también el de la app de certificación** (H29): entonces el
+  proyecto sigue hasta el corte de esa app (Fase 6, FC.16) y sólo se borra
+  el bucket de los turnos.
 - El Worker de corte puede quedar indefinidamente: no guarda nada y sólo
   redirige.

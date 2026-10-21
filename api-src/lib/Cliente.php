@@ -50,7 +50,9 @@ final class Cliente
     public static function listar(): array
     {
         $accesos = self::accesos();
-        return array_map(static fn(array $c) => self::publico($c) + ['accesos' => $accesos[(int) $c['id']] ?? []], Db::todas(
+        $puntos = Sitio::porCliente();
+        return array_map(static fn(array $c) => self::publico($c) + ['accesos' => $accesos[(int) $c['id']] ?? [],
+                                                                    'puntos' => $puntos[(int) $c['id']] ?? []], Db::todas(
             'SELECT c.*, (SELECT COUNT(*) FROM sitio s WHERE s.cliente_id = c.id) AS sitios,
                     (SELECT COUNT(*) FROM remito r WHERE r.cliente_id = c.id) AS remitos,
                     f.nombre AS fusionado_en_nombre
@@ -78,6 +80,7 @@ final class Cliente
             'domicilio_fiscal'  => $c['domicilio_fiscal'],
             'email_facturacion' => $c['email_facturacion'],
             'provisorio'        => (int) $c['provisorio'] === 1,
+            'registro_por_unidad' => (int) $c['registro_por_unidad'] === 1,
             'activo'            => (int) $c['activo'] === 1,
             'fusionado_en'      => $c['fusionado_en'] === null ? null
                 : ['id' => (int) $c['fusionado_en'], 'nombre' => $c['fusionado_en_nombre'] ?? null],
@@ -100,12 +103,46 @@ final class Cliente
     }
 
     // ------------------------------------------------------------------
-    // Edición
+    // Alta y edición
     // ------------------------------------------------------------------
+
+    /**
+     * Un cliente nuevo, sólo con el nombre. Nace provisorio, como los del
+     * dataset: los datos fiscales se completan después en su ficha. Hasta
+     * esto los clientes salían sólo del dataset de la instalación, y Los
+     * Azules no está ahí (supuesto S36).
+     */
+    public static function crear(string $nombre, ?int $usuarioId): array
+    {
+        $nombre = trim((string) preg_replace('/\s+/u', ' ', $nombre));
+        if (mb_strlen($nombre) < 2 || mb_strlen($nombre) > 160) {
+            throw new ErrorValidacion(['nombre' => 'Entre 2 y 160 caracteres.']);
+        }
+        // El UNIQUE de nombre no distingue mayúsculas ni acentos: «los azules» es «Los Azules».
+        $otro = Db::una('SELECT c.nombre, c.activo, f.nombre AS en FROM cliente c LEFT JOIN cliente f ON f.id = c.fusionado_en
+                          WHERE c.nombre = :n', [':n' => $nombre]);
+        if ($otro !== null) {
+            throw new ErrorConflicto((int) $otro['activo'] === 1
+                ? "Ya hay un cliente «{$otro['nombre']}»."
+                : "Ya hubo un cliente «{$otro['nombre']}», que se fusionó en «{$otro['en']}».", 'CLIENTE_REPETIDO');
+        }
+        try {
+            Db::q('INSERT INTO cliente (nombre, provisorio, creado_utc) VALUES (:n, 1, UTC_TIMESTAMP())', [':n' => $nombre]);
+        } catch (PDOException $e) {
+            if (!Db::esDuplicado($e)) throw $e;
+            throw new ErrorConflicto("Ya hay un cliente «{$nombre}».", 'CLIENTE_REPETIDO');
+        }
+        $id = Db::insertarId();
+        Hash::auditar('cliente', $id, 'creado', ['nombre' => $nombre]);
+        return self::publico(Db::una('SELECT * FROM cliente WHERE id = :id', [':id' => $id])) + ['accesos' => [], 'puntos' => []];
+    }
 
     /**
      * Guarda los datos fiscales. Un cliente deja de ser provisorio cuando no
      * le falta nada para facturarle.
+     *
+     * También si el cliente va baño por baño (registro_por_unidad, S29): no
+     * cambia lo que le falta para facturarle.
      */
     public static function actualizar(int $id, array $datos, ?int $usuarioId): array
     {
@@ -153,6 +190,13 @@ final class Cliente
                 throw new ErrorValidacion(['condicion_iva' => 'Condición frente al IVA desconocida.']);
             }
             $cambios['condicion_iva'] = $v === '' ? null : $v;
+        }
+        if (array_key_exists('registro_por_unidad', $datos)) {
+            $v = $datos['registro_por_unidad'];
+            if (!in_array($v, [true, false, 0, 1, '0', '1'], true)) {
+                throw new ErrorValidacion(['registro_por_unidad' => 'Sí o no.']);
+            }
+            $cambios['registro_por_unidad'] = $v === true || $v === 1 || $v === '1' ? 1 : 0;
         }
         if ($cambios === []) return self::publico(Db::una('SELECT * FROM cliente WHERE id = :id', [':id' => $id]));
 

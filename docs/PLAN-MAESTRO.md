@@ -220,6 +220,63 @@ veces no lo era. Se corrigió la prueba.
 
 ---
 
+## 5 ter. Fase 6 — La certificación de Juli en la plataforma (ampliación) · 224 h
+
+Rama `plataforma-fase6`, creada desde `plataforma-fase5`. **Fuera de las 700 h
+del Presupuesto 2**, como la Fase 5: commits con trailer `Obj: 5ter` y
+`Paso: FC.n`. El 20/10/2026 Walter pasó `docs/certificacion-juli/certificacion.html`
+(fuera de git: es código de un tercero): una **segunda** app de Juli,
+«Certificación de servicios» de Los Azules, que ya se usa con datos reales.
+Sólo llegó el HTML (sin su `app.js` ni el esquema de Supabase), así que lo que
+no se ve en la pantalla se dedujo y quedó como supuesto (S37 a S48).
+
+**Lo que hace esa app y la plataforma no:** la oficina carga cada servicio con
+el N.º de remito de papel, el N.º y la fecha de la disposición final OSSE y las
+fotos de los dos papeles; lleva un **parque de baños** por ubicación con fechas
+de instalación y retiro; y cierra el mes con un certificado **con importes**:
+**abono mensual por baño instalado** (las limpiezas no se cobran: son el
+respaldo) y **desagotes según el predio**. Se verificó punto por punto contra
+el código (39 puntos y 21 más que aparecieron, con revisión adversarial de cada
+veredicto) y se diseñó con tres enfoques independientes y dos revisiones del
+plan. El plan aprobado está en `C:\Users\User\.claude\plans\quiero-que-analices-docs-certificacion-j-mellow-taco.md`.
+
+**El modelo.** Los servicios se siguen registrando desde el teléfono (FJ.6): la
+carga manual de la oficina no se trae, porque dos fuentes del mismo servicio
+cuentan y cobran doble. La oficina completa el respaldo y corrige. El cobro
+pasa a ser por cliente y por mes (por visita, abono o externo); el parque es
+declarado por punto, con el total de baños y fechas en hora argentina; el
+abono se prorratea por baño-día; el desagote se cobra por unidad con el precio
+de su punto. La certificación mensual suma un formato 2 con importes
+congelados, y de ella sale la propuesta de factura.
+
+| # | Paso | h | Verificación |
+|---|---|---|---|
+| FC.0 | **Cerrar S36** (deuda de la Fase 5, sus horas no suman acá): alta de clientes y puntos desde el panel, punto en la campaña, `Recursos::mover` rechaza puntos de baja, datos reales fuera de git, H27 condicionado a H29 | (10) | `php tools/prueba_sitios.php`; `prueba_oficina.mjs` §6 |
+| FC.1 | Usuario y «Salir» en el panel de oficina | 4 | `prueba_oficina.mjs` §salir: el token viejo da 401 |
+| FC.2 | Candados de lo congelado: pruebas de oro de una CERT-A formato 1 y de una propuesta aprobada; una certificación alterada no se dibuja; emitir confirma la huella de la vista previa | 8 | `php tools/prueba_congelados.php` |
+| FC.3 | Defectos antes de cobrar (0041): lo que llega después de verificar se guarda como **tardío**; anular un trabajo anula sus servicios; remito de sólo desagote; valores del R28 con origen | 12 | `php tools/prueba_integridad_cobro.php` |
+| FC.4 | Descubrir el esquema de la app de certificación (sólo lectura; Supabase o CSV) | 6 | `node tools/prueba_descubrir_certificacion.mjs` (simulado) |
+| FC.5 | Contrato y modo de cobro por cliente y mes (0042): por visita, abono o externo | 14 | `php tools/prueba_modalidad_cobro.php` |
+| FC.6 | Parque de baños por punto (0043): entrega, retiro, cambio de cantidad, baño-días | 18 | `php tools/prueba_parque.php` |
+| FC.7 | Tarifa por punto (abono y desagote) y prorrateo (0044) | 12 | `php tools/prueba_tarifas_punto.php` |
+| FC.8 | Archivos de oficina (certificado OSSE en la descarga) y backup de `documentos/` con tope por corrida (0045) | 16 | `php tools/prueba_adjuntos_oficina.php` |
+| FC.9 | Lo que la oficina completa (0046): cámara, remito de papel vinculado, nota interna | 10 | `php tools/prueba_respaldo_parada.php` |
+| FC.10 | Lo que la oficina corrige: anular servicio, tardíos, anular remito y devolver a ejecutado | 12 | `prueba_oficina.mjs` |
+| FC.11 | Certificación formato 2, sin plata (0047) | 18 | `php tools/prueba_certificacion_formato2.php` |
+| FC.12 | Certificación con importes (0048) | 22 | `php tools/prueba_certificacion_valorizada.php` |
+| FC.13 | Conformidad del cliente (0049) | 8 | `php tools/prueba_conformidad_certificacion.php` |
+| FC.14 | Facturación desde la certificación (0050). Separable | 24 | `php tools/prueba_facturacion_certificacion.php` |
+| FC.15 | Importar la app de certificación (0051) | 18 | `node tools/prueba_importar_certificacion.mjs` (simulado y CSV) |
+| FC.16 | Corte de la app de certificación | 8 | `prueba_transicion.mjs` ampliada |
+| FC.17 | Aceptación de punta a punta, documentación y revisión adversarial | 14 | `node tools/aceptacion_cobro_los_azules.mjs` y la batería integral |
+
+**Orden:** en el de la tabla. FC.14 se puede postergar: sin ella, Los Azules
+se factura fuera de la plataforma con el total de la certificación. Los
+pendientes humanos de la fase son H29 a H37 (`docs/PENDIENTES-HUMANOS.md`).
+Revisión adversarial al cerrar la fase (§1.9).
+
+---
+
 ## 6. Supuestos por defecto (se aplican sin frenar; todos reversibles)
 
 | # | Decisión que falta | Supuesto por defecto |
@@ -247,6 +304,7 @@ veces no lo era. Se corrigió la prueba.
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
 | Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada** (falta publicarla, con el OK de Walter) |
+| Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 224 | 0 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5 |
 
 ### Fase 5 — pasos cerrados
 
@@ -486,6 +544,7 @@ después del informe final y con qué se verificó cada cosa.
 | **Preprod: el camino correcto en hPanel y un despliegue ensayado de punta a punta.** La guía mandaba a crear el subdominio por «Dominios → Subdominios», que lo deja dentro del sitio real; va como sitio web aparte. `desplegar_preprod.mjs` ahora le pregunta al servidor antes de subir nada, termina limpio en Windows y no da una falla falsa por el 403 de `api/cli` | `96ca77d`, `2f52c89`, `5041a17` | Despliegue completo contra un servidor de mentira (`ssh` y `scp` reemplazados, la estructura de carpetas que deja hPanel): el prevuelo en sus cuatro casos, build, subida, instalación con el instalador real, configuración, sembrado con firma, las 15 pestañas y el portal sin errores de navegador, llegada del token y un segundo despliegue. `verificar()` contra producción, sólo con GET |
 | **La app vuelve a desplazarse con la rueda, el teclado y el dedo.** `html` y `body` compartían dos reglas que dejaban a `body` como un contenedor que no le pasa el gesto a la página; quedan sólo en `html`. En el mapa de Flota la rueda es siempre de la página: el mapa se acerca con Ctrl + rueda, y lo dice (la primera regla, «después de un clic», atrapaba a quien tocaba un camión y quería bajar a leer su recorrido) | `8c070b6`, `05ed581` | `prueba_ui` (+6) mueve la hoja de ruta con la rueda, con AvPág y Fin y con el dedo en un contexto táctil; `prueba_oficina` (+6), el panel y el mapa. Con la hoja de estilos anterior: 4 fallas. `node tools/aceptacion_integral.mjs`: 38 de 38 verdes, 1.498 comprobaciones. Con la rueda de verdad contra los sitios: producción no baja; el preprod y el ensayo local, con el build nuevo, bajan en las 15 pestañas |
 | **Con la sesión vencida, el panel vuelve a la entrada.** La sesión de oficina dura un día; al vencer, el panel decía «Volvé a entrar» pero `/app/` veía la sesión guardada y devolvía al panel, y sólo se salía borrando los datos del sitio. Ahora borra la sesión local y abre el formulario de oficina con el aviso; el portal de clientes, igual | `5de28ca` | Prueba en Chromium contra el ensayo local, con la sesión vencida en la base: al cambiar de pestaña, al recargar, al abrir Flota y en el portal; vuelve al formulario con el aviso, sin sesión guardada, y se vuelve a entrar sin errores (36 comprobaciones). `prueba_ui`: 88, todo verde |
+| **Alta de clientes y de sus puntos desde el panel (S36, paso FC.0).** Los Azules no está en el dataset de la instalación y la publicación de la Fase 5 en el preprod mostró que sólo se podía cargar por SQL. La API ya estaba; faltaba conectar la pantalla («Nuevo cliente», los botones de los puntos y la casilla «Baño por baño» no hacían nada), dos clases sin CSS rompían `guard` y el build, un punto dado de baja podía recibir un baño, la ficha contaba cualquier equipo como baño y la campaña no dejaba elegir su punto. Además: los archivos con datos reales salen de git (`.gitignore`) y el corte de la app de turnos (H27) espera a saber si comparte algo con la app de certificación (H29) | (este commit) | `php tools/prueba_sitios.php`: 47 comprobaciones por HTTP (alta y repetidos sin distinguir mayúsculas ni acentos, (0,0), radios, un punto no cambia de cliente, cliente fusionado, «Baño por baño» y lo que ofrece el teléfono, baja con equipos o con campaña, un baño a un punto de baja → 409 y sin el arreglo pasa: 4 fallas, roles). `prueba_oficina.mjs` §6 y §6e en Chromium: el recorrido entero en pantalla, la ficha a 390 px sin desborde y la campaña con su punto (154 comprobaciones, todo verde) |
 
 **Lo que sigue sin hacerse y hay que decidir** (hallazgos del mismo recorrido,
 verificados en el código y sin tocar):

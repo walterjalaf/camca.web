@@ -98,6 +98,10 @@ return [
     // --- Maestro de clientes (F3.1) ---
     'GET /clientes'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
     'POST /cliente'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    // Alta de clientes y de sus puntos (S36): los carga la coordinación (H26).
+    'POST /cliente/nuevo'          => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sitio'                  => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sitio/estado'           => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
     // Fusionar y deshacer cambian a quién se le factura cada sitio: es de
     // administración, no de la coordinación del día.
     'POST /clientes/fusion'          => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],

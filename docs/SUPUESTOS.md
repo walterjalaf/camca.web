@@ -466,3 +466,14 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | **Por qué** | Lo encontró la revisión de la Fase 5: rechazar la segunda lectura la dejaba trabada en el teléfono para siempre, y deshacer una parada borraba lo de otro turno |
 | **Cómo se revierte** | `Odometro::declarar`, `Servicio::anularDeParada` y `turnoAbierto` en `turno.js` |
 | **Lo introduce** | Revisión de la Fase 5 |
+
+## S36 · Quién da de alta los clientes y sus puntos
+
+| | |
+|---|---|
+| **Falta decidir** | Quién carga un cliente nuevo y sus puntos de servicio, que hasta acá salían sólo del dataset de la instalación |
+| **Se asumió** | **La coordinación**, desde el panel: en **Clientes → Nuevo cliente** sólo con el nombre (nace provisorio) y, en su ficha, los datos fiscales, la casilla «Baño por baño» y los puntos con su coordenada (copiada de Google Maps, también en grados, minutos y segundos) y su radio. Un punto no cambia de cliente (eso es una fusión), no se borra: se da de baja, y sólo sin equipos instalados, sin ruta, sin campaña vigente y sin paradas planificadas; un punto dado de baja no recibe equipos. Fusionar clientes, las tarifas y la facturación siguen siendo de administración |
+| **Por qué** | Los Azules no está en el dataset y la publicación de la Fase 5 en el preprod mostró que sólo se podía cargar por SQL, sin las validaciones ni la auditoría. H26 ya ponía la carga en manos de la coordinación |
+| **Cómo se revierte** | Los roles de `POST /cliente/nuevo`, `/sitio` y `/sitio/estado` en `api-src/rutas.php` |
+| **Lo introduce** | Cierre de la Fase 5 (FC.0) |
+| **Humano** | H26 |

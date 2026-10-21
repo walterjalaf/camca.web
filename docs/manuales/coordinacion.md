@@ -90,8 +90,16 @@ llevan). Avisa si un chofer tiene un documento vencido.
 
 ## De vez en cuando
 
-- **Clientes** y **Tarifas**: consultar datos y cotizar. Cargar y cambiar es
-  de administración.
+- **Clientes**: **Nuevo cliente** lo da de alta sólo con el nombre; en su
+  ficha (**Editar**) se completan los datos fiscales, la casilla **Baño por
+  baño** (el chofer carga cada baño por su número, como en Los Azules) y los
+  **Puntos de servicio**: nombre, coordenada (en Google Maps, clic derecho
+  sobre el lugar y clic en los números de arriba; se pega tal cual) y radio.
+  Un punto mal ubicado se **Corrige**; uno que ya no se usa se **Da de baja**
+  (sólo sin equipos instalados ni campaña o ruta que lo use). Fusionar dos
+  clientes es de administración.
+- **Tarifas**: consultar y cotizar. Cargarlas y cerrarlas es de
+  administración.
 - **Facturación**: ver qué entra en cada propuesta (armar y aprobar es de
   administración).
 - **Recursos**: vencimientos arriba (licencias, aptos, VTV, seguros), personal,

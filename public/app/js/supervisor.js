@@ -647,11 +647,13 @@ function pintarClientes() {
     : '';
 
   $('clientes').innerHTML = sugerencias + fusiones +
-    '<div class="app-tarjeta"><p class="app-nota">' + listos + ' de ' + activos.length +
-    ' clientes tienen todo para facturarles.</p><div class="tabla-envoltorio"><table class="tabla">' +
-    '<thead><tr><th>Cliente</th><th>Razón social</th><th>CUIT</th><th>IVA</th><th class="num">Sitios</th><th></th></tr></thead><tbody>' +
+    '<div class="app-tarjeta"><div class="tar-cabeza"><p class="app-nota">' + listos + ' de ' + activos.length +
+    ' clientes tienen todo para facturarles.</p><button class="app-btn" type="button" data-cli="nuevo">Nuevo cliente</button></div>' +
+    '<div class="tabla-envoltorio"><table class="tabla">' +
+    '<thead><tr><th>Cliente</th><th>Razón social</th><th>CUIT</th><th>IVA</th><th class="num">Puntos</th><th></th></tr></thead><tbody>' +
     activos.map((c) => '<tr><td><b>' + esc(c.nombre) + '</b>' +
-      (c.falta.length ? '<div class="cli-falta">Falta: ' + esc(c.falta.join(', ')) + '</div>' : '') + '</td>' +
+      (c.falta.length ? '<div class="cli-falta">Falta: ' + esc(c.falta.join(', ')) + '</div>' : '') +
+      (c.registro_por_unidad ? '<div class="cli-falta">Baño por baño</div>' : '') + '</td>' +
       '<td>' + esc(c.razon_social || '—') + '</td><td class="trabajo-doc">' + esc(c.cuit || '—') + '</td>' +
       '<td>' + esc(IVA[c.condicion_iva] || '—') + '</td><td class="num">' + c.sitios + '</td>' +
       '<td><button class="app-btn" type="button" data-cli="editar" data-id="' + c.id + '">Editar</button></td></tr>').join('') +
@@ -675,9 +677,25 @@ function formCliente(c) {
         Object.entries(IVA).map(([k, t]) => opt(k, t, c.condicion_iva)).join('') + '</select></div>' +
       '<div class="app-campo"><label for="cli-dom">Domicilio fiscal</label><input id="cli-dom" value="' + esc(c.domicilio_fiscal || '') + '" /></div>' +
       '<div class="app-campo"><label for="cli-mail">Email de facturación</label><input id="cli-mail" type="email" value="' + esc(c.email_facturacion || '') + '" /></div>' +
-    '</form><p class="trabajo-error" id="cli-error" hidden></p>' +
+    '</form>' +
+    // S29: el teléfono pide cada baño por su número, con fotos (Los Azules).
+    '<label class="cli-check"><input type="checkbox" id="cli-unidad"' + (c.registro_por_unidad ? ' checked' : '') + ' />' +
+      '<span><b>Baño por baño</b><span class="cli-falta">El chofer carga cada baño por su número y con fotos, en vez de una cantidad por parada (como en Los Azules).</span></span></label>' +
+    '<p class="trabajo-error" id="cli-error" hidden></p>' +
     '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cli="guardar" data-id="' + c.id + '">Guardar</button>' +
     '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>' +
+    // S36: los puntos del cliente se cargan acá; antes salían sólo del dataset.
+    '<div class="cli-puntos"><p class="app-titulo">Puntos de servicio</p><div id="cli-puntos"></div>' +
+      '<form class="cli-form" id="pt-form">' +
+        '<div class="app-campo"><label for="pt-nombre">Nombre del punto</label><input id="pt-nombre" maxlength="160" placeholder="Km 14" /></div>' +
+        '<div class="app-campo"><label for="pt-coord">Coordenadas</label><input id="pt-coord" inputmode="decimal" placeholder="-31.12345, -69.12345" /></div>' +
+        '<div class="app-campo"><label for="pt-radio">Radio en metros</label><input id="pt-radio" type="number" min="20" max="2000" step="10" value="50" /></div>' +
+      '</form>' +
+      '<p class="cli-falta">Las coordenadas se copian de Google Maps: clic derecho sobre el lugar y clic en los números de arriba. ' +
+        'El radio es hasta dónde el teléfono considera que el chofer está en el punto: 50 m para un baño suelto, de 150 a 300 m para un predio o un campamento.</p>' +
+      '<p class="trabajo-error" id="pt-error" hidden></p><div id="pt-aviso" role="status"></div>' +
+      '<div class="cli-acciones"><button class="app-btn" type="button" id="pt-guardar" data-cli="punto-guardar" data-id="' + c.id + '">Agregar el punto</button>' +
+        '<button class="app-btn" type="button" id="pt-limpiar" data-cli="punto-limpiar" hidden>No corregir</button></div></div>' +
     // F3.10: acceso al portal. La contraseña se muestra una sola vez.
     (soyAdmin
       ? '<div class="cli-acceso"><p class="app-titulo">Acceso al portal de clientes</p><div id="cli-accesos"></div><div class="filtro-fecha">' +
@@ -685,7 +703,94 @@ function formCliente(c) {
         '<button class="app-btn" type="button" data-cli="acceso" data-id="' + c.id + '">Dar acceso</button></div>' +
         '<div id="cli-acc-resultado" role="status"></div></div>'
       : ''));
+  pintarPuntos(c);
   if (soyAdmin) pintarAccesos(c);
+}
+
+/**
+ * «-31.53, -68.53» (lo que copia Google Maps), «-31,53; -68,53», «-31.53 -68.53»
+ * o en grados, minutos y segundos («31°32'15.0"S 68°31'10.2"O»). [lat, lon] o null.
+ */
+function leerCoordenadas(texto) {
+  const t = String(texto ?? '').trim();
+  let par = null;
+  const m = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/) ??
+    t.match(/^(-?\d{1,2}(?:,\d+)?)\s*[;\s]\s*(-?\d{1,3}(?:,\d+)?)$/);
+  if (m) par = [Number(m[1].replace(',', '.')), Number(m[2].replace(',', '.'))];
+  const g = [...t.matchAll(/(\d{1,3})\s*°\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:["″]|'')?\s*([NSEOW])/gi)];
+  if (!par && g.length === 2) {
+    par = g.map(([, gr, mi, se, h]) => (Number(gr) + Number(mi) / 60 + Number(se.replace(',', '.')) / 3600) * (/[SOW]/i.test(h) ? -1 : 1));
+  }
+  if (!par || !par.every(Number.isFinite) || Math.abs(par[0]) > 90 || Math.abs(par[1]) > 180) return null;
+  return par;
+}
+
+function pintarPuntos(c) {
+  const puntos = c.puntos ?? [];
+  $('cli-puntos').innerHTML = puntos.length
+    ? '<ul class="cli-lista">' + puntos.map((p) => '<li><span><b>' + esc(p.nombre) + '</b> <span class="trabajo-doc">' + esc(p.codigo) + '</span>' +
+        '<span class="cli-falta"> · ' + p.lat.toFixed(5) + ', ' + p.lon.toFixed(5) + ' · radio ' + p.radio_m + ' m' +
+        (p.banios ? ' · ' + fmt.plural(p.banios, 'baño', 'baños') : '') + (p.geo_calidad === 'sospechosa' ? ' · coordenada dudosa' : '') + '</span>' +
+        (p.activo ? '' : ' <span class="sello sello--aviso">de baja</span>') + '</span>' +
+        '<a class="app-btn" href="https://www.openstreetmap.org/?mlat=' + p.lat + '&amp;mlon=' + p.lon + '#map=17/' + p.lat + '/' + p.lon +
+          '" target="_blank" rel="noopener">Mapa</a>' +
+        '<button class="app-btn" type="button" data-cli="punto-editar" data-id="' + c.id + '" data-punto="' + p.id + '">Corregir</button>' +
+        '<button class="app-btn" type="button" data-cli="punto-estado" data-id="' + c.id + '" data-punto="' + p.id + '" data-activo="' + (p.activo ? '0' : '1') + '">' +
+          (p.activo ? 'Dar de baja' : 'Volver a dar de alta') + '</button></li>').join('') + '</ul>'
+    : '<p class="app-nota">Todavía no tiene puntos cargados.</p>';
+}
+
+function limpiarPunto() {
+  $('pt-form').reset();
+  delete $('pt-guardar').dataset.punto;
+  $('pt-guardar').textContent = 'Agregar el punto';
+  $('pt-limpiar').hidden = true;
+}
+
+async function accionPunto(b) {
+  const a = b.dataset.cli;
+  const c = clientesDatos.clientes.find((x) => x.id === Number(b.dataset.id));
+  const error = $('pt-error');
+  error.hidden = true;
+  $('pt-aviso').innerHTML = '';
+  if (a === 'punto-limpiar') { limpiarPunto(); return; }
+  if (a === 'punto-editar') {
+    const p = c.puntos.find((x) => x.id === Number(b.dataset.punto));
+    $('pt-nombre').value = p.nombre;
+    $('pt-coord').value = p.lat + ', ' + p.lon;
+    $('pt-radio').value = p.radio_m;
+    $('pt-guardar').dataset.punto = p.id;
+    $('pt-guardar').textContent = 'Guardar la corrección';
+    $('pt-limpiar').hidden = false;
+    $('pt-nombre').focus();
+    return;
+  }
+  b.disabled = true;
+  try {
+    let p;
+    if (a === 'punto-guardar') {
+      const coord = leerCoordenadas($('pt-coord').value);
+      if (!coord) throw new Error('No entiendo esas coordenadas. Copialas de Google Maps: quedan como -31.12345, -69.12345.');
+      const cuerpo = { cliente_id: c.id, nombre: $('pt-nombre').value.trim(), lat: coord[0], lon: coord[1], radio_m: Number($('pt-radio').value) || 50 };
+      if (b.dataset.punto) cuerpo.id = Number(b.dataset.punto);
+      p = await api.pedir('/sitio', { metodo: 'POST', cuerpo });
+      limpiarPunto();
+      $('pt-aviso').innerHTML = '<div class="aviso' + (p.aviso ? '' : ' aviso--decision') + '"><div><b>Punto «' + esc(p.nombre) + '» guardado.</b>' +
+        (p.aviso ? esc(p.aviso) : 'Ya lo ofrece el teléfono.') + '</div></div>';
+    } else if (a === 'punto-estado') {
+      p = await api.pedir('/sitio/estado', { metodo: 'POST', cuerpo: { id: Number(b.dataset.punto), activo: b.dataset.activo === '1' } });
+    }
+    const antes = c.puntos.findIndex((x) => x.id === p.id);
+    if (antes < 0) { c.puntos.push(p); c.sitios++; } else c.puntos[antes] = p;
+    c.puntos.sort((x, y) => (y.activo - x.activo) || x.nombre.localeCompare(y.nombre, 'es'));
+    pintarPuntos(c);
+    pintarClientes();
+  } catch (e) {
+    error.textContent = e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.');
+    error.hidden = false;
+  } finally {
+    b.disabled = false;
+  }
 }
 
 function pintarAccesos(c) {
@@ -704,15 +809,35 @@ function errorCliente(e) {
 
 async function accionCliente(b) {
   const a = b.dataset.cli;
+  // Los botones de los puntos (S36) tienen su propia función y su aviso.
+  if (a.startsWith('punto-')) { accionPunto(b); return; }
   if (a === 'cerrar') { panelCliente(''); return; }
   if (a === 'editar') { formCliente(clientesDatos.clientes.find((c) => c.id === Number(b.dataset.id))); return; }
+  if (a === 'nuevo') {
+    // Sólo el nombre: nace provisorio y los datos fiscales y los puntos se
+    // cargan en su ficha, que se abre sola después.
+    panelCliente('<p class="app-titulo">Nuevo cliente</p>' +
+      '<form class="cli-form" id="cli-form"><div class="app-campo"><label for="cli-nuevo-nombre">Nombre</label>' +
+      '<input id="cli-nuevo-nombre" maxlength="160" placeholder="Los Azules" /></div></form>' +
+      '<p class="cli-falta">El nombre con el que lo conoce la coordinación. La razón social, el CUIT y los puntos se cargan en el paso siguiente.</p>' +
+      '<p class="trabajo-error" id="cli-error" hidden></p>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cli="crear">Crear el cliente</button>' +
+      '<button class="app-btn" type="button" data-cli="cerrar">Cancelar</button></div>');
+    $('cli-nuevo-nombre').focus();
+    return;
+  }
   b.disabled = true;
   try {
-    if (a === 'guardar') {
+    if (a === 'crear') {
+      const c = await api.pedir('/cliente/nuevo', { metodo: 'POST', cuerpo: { nombre: $('cli-nuevo-nombre').value.trim() } });
+      await cargarClientes();
+      formCliente(clientesDatos.clientes.find((x) => x.id === c.id) ?? c);
+    } else if (a === 'guardar') {
       await api.pedir('/cliente', { metodo: 'POST', cuerpo: {
         id: Number(b.dataset.id), razon_social: $('cli-razon').value, cuit: $('cli-cuit').value,
         tipo: $('cli-tipo').value, condicion_iva: $('cli-iva').value,
         domicilio_fiscal: $('cli-dom').value, email_facturacion: $('cli-mail').value,
+        registro_por_unidad: $('cli-unidad').checked,
       } });
       panelCliente('');
       await cargarClientes();
@@ -1548,6 +1673,9 @@ async function accionPlan(b) {
       '<div class="app-campo"><label for="pc-nombre">Nombre</label><input id="pc-nombre" maxlength="120" placeholder="Los Azules" /></div>' +
       '<div class="app-campo"><label for="pc-cliente">Cliente <span class="conf-opcional">(opcional)</span></label><select id="pc-cliente">' +
         opcion('', '—', '') + d.clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      // El punto de la campaña es uno de su cliente (S36): con él, cada día
+      // nace con su parada y los baños reservados se sugieren desde el primero.
+      '<div class="app-campo"><label for="pc-sitio">Punto <span class="conf-opcional">(opcional)</span></label><select id="pc-sitio"></select></div>' +
       '<div class="app-campo"><label for="pc-desde">Desde</label><input id="pc-desde" type="date" value="' + sumarDias(fechaArt(), 1) + '" /></div>' +
       '<div class="app-campo"><label for="pc-hasta">Hasta</label><input id="pc-hasta" type="date" value="' + sumarDias(fechaArt(), 4) + '" /></div>' +
       '<div class="app-campo"><label for="pc-cuadrilla">Cuadrilla</label><select id="pc-cuadrilla">' + cuadrillas + '</select></div>' +
@@ -1556,6 +1684,15 @@ async function accionPlan(b) {
         '<label><input type="checkbox" value="' + x.id + '" /> ' + esc(x.identificador) + '</label>').join('') + '</fieldset>' : '') +
       '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-plan="guardar-campana">Planificar</button>' +
       '<button class="app-btn" type="button" data-plan="cerrar">Cancelar</button></div>');
+    const puntosDelCliente = () => {
+      const cli = Number($('pc-cliente').value);
+      const suyos = cli ? (d.sitios ?? []).filter((s) => s.cliente_id === cli) : [];
+      $('pc-sitio').innerHTML = opcion('', suyos.length ? 'Sin punto fijo' : (cli ? 'Este cliente no tiene puntos' : 'Primero el cliente'), '') +
+        suyos.map((s) => opcion(s.id, s.nombre, '')).join('');
+      $('pc-sitio').disabled = !suyos.length;
+    };
+    puntosDelCliente();
+    $('pc-cliente').addEventListener('change', puntosDelCliente);
     return;
   }
   if (a === 'cancelar' || a === 'cancelar-campana') {
@@ -1580,6 +1717,7 @@ async function accionPlan(b) {
       const cuerpo = { nombre: $('pc-nombre').value.trim(), desde: $('pc-desde').value, hasta: $('pc-hasta').value,
         cuadrilla_id: Number($('pc-cuadrilla').value), activos: [...document.querySelectorAll('.plan-activos input:checked')].map((x) => Number(x.value)) };
       if ($('pc-cliente').value) cuerpo.cliente_id = Number($('pc-cliente').value);
+      if ($('pc-sitio').value) cuerpo.sitio_id = Number($('pc-sitio').value);
       if ($('pc-vehiculo').value) cuerpo.vehiculo_id = Number($('pc-vehiculo').value);
       await api.pedir('/campana', { metodo: 'POST', cuerpo });
     } else if (a === 'confirmar-cancelar' || a === 'confirmar-cancelar-campana') {

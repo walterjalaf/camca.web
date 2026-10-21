@@ -71,7 +71,8 @@
     "aceptacion:los-azules": "node tools/aceptacion_los_azules.mjs",
     "prueba:transicion": "node tools/prueba_transicion.mjs",
     "prueba:revision-fase5": "node tools/prueba_revision_fase5.mjs",
-    "prueba:revision-fase5-servidor": "php tools/prueba_revision_fase5_servidor.php"
+    "prueba:revision-fase5-servidor": "php tools/prueba_revision_fase5_servidor.php",
+    "prueba:sitios": "php tools/prueba_sitios.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

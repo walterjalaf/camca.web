@@ -370,6 +370,46 @@ await page.waitForFunction(() => /20-12345678-6/.test(document.querySelector('#c
 ok(!/Falta/.test(await page.locator('#clientes tbody tr', { hasText: 'Dario Naveda' }).innerText()),
    'con CUIT, razón social e IVA, deja de faltarle algo');
 
+// S36: un cliente nuevo y sus puntos, desde la pantalla (antes, sólo por SQL).
+await page.click('button[data-cli="nuevo"]');
+await page.fill('#cli-nuevo-nombre', 'Los Azules Prueba');
+await page.click('button[data-cli="crear"]');
+await page.waitForSelector('#cli-puntos', { timeout: 8000 });
+ok(/Todavía no tiene puntos/.test(await page.innerText('#cli-puntos')), '«Nuevo cliente» lo crea y abre su ficha, todavía sin puntos');
+const agregarPunto = async (nombre, coord) => {
+  await page.fill('#pt-nombre', nombre);
+  await page.fill('#pt-coord', coord);
+  await page.click('#pt-guardar');
+  await page.waitForFunction((n) => new RegExp(n).test(document.querySelector('#cli-puntos')?.innerText ?? ''), nombre, { timeout: 8000 });
+};
+await agregarPunto('Km 0', '-30.25, -70.45');
+ok(/guardado/.test(await page.innerText('#pt-aviso')), 'se agrega un punto con la coordenada copiada de Google Maps');
+await agregarPunto('Km 22', '30°20\'00.0"S 70°30\'00.0"O');
+ok(/-30\.33333, -70\.50000/.test(await page.innerText('#cli-puntos')), 'también en grados, minutos y segundos');
+await page.locator('#cli-puntos li', { hasText: 'Km 0' }).locator('button[data-cli="punto-editar"]').click();
+ok(await page.textContent('#pt-guardar') === 'Guardar la corrección', '«Corregir» carga el punto en el formulario');
+await page.fill('#pt-coord', '-30.2505, -70.4505');
+await page.click('#pt-guardar');
+await page.waitForFunction(() => /-30\.25050/.test(document.querySelector('#cli-puntos')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await page.textContent('#pt-guardar') === 'Agregar el punto', 'y la corrección queda guardada');
+await page.locator('#cli-puntos li', { hasText: 'Km 22' }).locator('button[data-cli="punto-estado"]').click();
+// «Dar de baja» ya dice «de baja»: se espera el botón que lo reemplaza.
+await page.waitForFunction(() => /Volver a dar de alta/.test(document.querySelector('#cli-puntos')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await page.locator('#cli-puntos li', { hasText: 'Km 22' }).locator('.sello--aviso').count() === 1,
+   'un punto se da de baja (con su sello) y se puede volver a dar de alta');
+await page.check('#cli-unidad');
+await page.click('button[data-cli="guardar"]');
+await page.waitForFunction(() => /Baño por baño/.test(document.querySelector('#clientes tbody')?.innerText ?? ''), null, { timeout: 8000 });
+await page.locator('#clientes tbody tr', { hasText: 'Los Azules Prueba' }).locator('button[data-cli="editar"]').click();
+ok(await page.isChecked('#cli-unidad'), '«Baño por baño» queda guardado al volver a abrir la ficha');
+await page.setViewportSize({ width: 390, height: 844 });
+await esperar(300);
+const desbordeFicha = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+ok(desbordeFicha <= 0, 'la ficha con sus puntos no se desborda a 390 px', desbordeFicha + ' px');
+await page.screenshot({ path: path.join(SALIDA, 'oficina-cliente-puntos-390.png'), fullPage: true });
+await page.setViewportSize({ width: 1280, height: 900 });
+await page.click('button[data-cli="cerrar"]');
+
 // Administración: revisar, confirmar y deshacer una fusión desde la pantalla.
 const ctxAdm = await navegador.newContext({ viewport: { width: 1280, height: 900 } });
 const adm = await ctxAdm.newPage();
@@ -587,6 +627,12 @@ ok(/ya está asignada/.test(await adm.textContent('#plan-error')), 'la misma cua
 await adm.click('button[data-plan="cerrar"]');
 await adm.click('button[data-plan="nueva-campana"]');
 await adm.fill('#pc-nombre', 'Los Azules');
+ok(await adm.isDisabled('#pc-sitio'), 'sin cliente elegido, el punto no se puede elegir');
+await adm.selectOption('#pc-cliente', { label: 'Los Azules Prueba' });
+const puntosCampana = await adm.$$eval('#pc-sitio option', (os) => os.map((o) => o.textContent));
+ok(puntosCampana.includes('Km 0') && !puntosCampana.includes('Km 22'),
+   'la campaña ofrece los puntos activos de su cliente (no el dado de baja)', puntosCampana.join(' | '));
+await adm.selectOption('#pc-sitio', { label: 'Km 0' });
 await adm.locator('.plan-activos input').nth(1).check();
 await adm.click('button[data-plan="guardar-campana"]');
 await adm.waitForFunction(() => /Los Azules/.test(document.getElementById('planificacion')?.innerText ?? ''), null, { timeout: 8000 });

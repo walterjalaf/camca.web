@@ -39,3 +39,10 @@ backup_privada.pem
 # copias de trabajo y material privado: el repositorio es publico
 *.zip
 PRIVADO-no-subir/
+
+# datos reales de Los Azules (nombres, remitos, fotos) y el codigo de un
+# tercero: nunca al repo publico
+CAMCA-JULI/
+docs/referencias/*.xlsx
+docs/Turno_*.pdf
+docs/certificacion-juli/

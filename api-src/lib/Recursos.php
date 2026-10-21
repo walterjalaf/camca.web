@@ -279,7 +279,12 @@ final class Recursos
     public static function mover(int $activoId, ?int $sitioId, ?int $baseId, string $motivo, ?int $usuarioId): array
     {
         if (($sitioId === null) === ($baseId === null)) throw new ErrorValidacion(['destino' => 'Un sitio o una base, uno de los dos.']);
-        if ($sitioId !== null && Db::col('SELECT id FROM sitio WHERE id = :s', [':s' => $sitioId]) === null) throw new ErrorNoEncontrado('No existe ese sitio.');
+        if ($sitioId !== null) {
+            $sitioActivo = Db::col('SELECT activo FROM sitio WHERE id = :s', [':s' => $sitioId]);
+            if ($sitioActivo === null) throw new ErrorNoEncontrado('No existe ese sitio.');
+            // Un punto dado de baja (S36) no recibe equipos: la baja exigió que no los tuviera.
+            if ((int) $sitioActivo !== 1) throw new ErrorConflicto('Ese punto está dado de baja: no se le instalan equipos.', 'PUNTO_DE_BAJA');
+        }
         if ($baseId !== null && Db::col('SELECT id FROM base_operativa WHERE id = :b', [':b' => $baseId]) === null) throw new ErrorNoEncontrado('No existe esa base.');
         try {
             return Db::txReintentable(static function () use ($activoId, $sitioId, $baseId, $motivo, $usuarioId): array {
@@ -435,7 +440,8 @@ final class Recursos
             'activos' => $activos,
             'cuadrillas' => array_values($cuadrillas),
             'bases' => Db::todas('SELECT id, nombre FROM base_operativa ORDER BY nombre'),
-            'sitios' => Db::todas('SELECT s.id, s.nombre, c.nombre AS cliente FROM sitio s LEFT JOIN cliente c ON c.id = s.cliente_id ORDER BY c.nombre, s.nombre'),
+            'sitios' => Db::todas('SELECT s.id, s.nombre, c.nombre AS cliente FROM sitio s LEFT JOIN cliente c ON c.id = s.cliente_id
+                                    WHERE s.activo = 1 ORDER BY c.nombre, s.nombre'),
             'tipos' => self::TIPOS, 'roles' => self::ROLES, 'tipos_activo' => self::TIPOS_ACTIVO,
         ];
     }

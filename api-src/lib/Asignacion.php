@@ -184,6 +184,12 @@ final class Asignacion
         if ($hasta < $desde) throw new ErrorValidacion(['hasta' => 'La campaña termina antes de empezar.']);
         if (self::cantidadDias($desde, $hasta) > self::MAX_DIAS_CAMPANA) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS_CAMPANA . ' días por campaña.']);
         $dias = self::dias($desde, $hasta);
+        if ($sitio !== null) {
+            // Antes un sitio inexistente salía como un 500 de la clave foránea.
+            $s = Db::una('SELECT cliente_id, activo FROM sitio WHERE id = :s', [':s' => $sitio]);
+            if ($s === null || (int) $s['activo'] !== 1) throw new ErrorValidacion(['sitio_id' => 'Ese punto no existe o está dado de baja.']);
+            if ($cliente !== null && $s['cliente_id'] !== null && (int) $s['cliente_id'] !== $cliente) throw new ErrorValidacion(['sitio_id' => 'Ese punto es de otro cliente.']);
+        }
         $activos = array_values(array_unique(array_map('intval', is_array($d['activos'] ?? null) ? $d['activos'] : [])));
         $personas = self::validarBase($cuadrilla, $vehiculo);
 
@@ -311,6 +317,9 @@ final class Asignacion
                                       WHERE j.fecha BETWEEN :d AND :h ORDER BY j.fecha, r.nombre', [':d' => $desde, ':h' => $hasta]),
             'activos' => Db::todas("SELECT id, identificador, tipo FROM activo WHERE estado IN ('disponible','instalado') ORDER BY identificador"),
             'clientes' => Db::todas('SELECT id, nombre FROM cliente WHERE activo = 1 ORDER BY nombre'),
+            // El punto de una campaña es uno de su cliente (S36).
+            'sitios' => array_map(static fn($s) => ['id' => (int) $s['id'], 'nombre' => $s['nombre'], 'cliente_id' => (int) $s['cliente_id']],
+                Db::todas('SELECT id, nombre, cliente_id FROM sitio WHERE activo = 1 AND cliente_id IS NOT NULL ORDER BY nombre')),
         ];
     }
 

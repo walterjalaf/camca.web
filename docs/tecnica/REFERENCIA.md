@@ -41,6 +41,9 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | GET | `/auditoria` | auditoria | supervisor | 120/1 h por usuario | — |
 | GET | `/clientes` | clientes | supervisor | — | — |
 | POST | `/cliente` | clientes | supervisor | — | sí |
+| POST | `/cliente/nuevo` | clientes | supervisor | — | sí |
+| POST | `/sitio` | clientes | supervisor | — | sí |
+| POST | `/sitio/estado` | clientes | supervisor | — | sí |
 | POST | `/clientes/fusion` | clientes | admin | — | sí |
 | POST | `/clientes/fusion/deshacer` | clientes | admin | — | sí |
 | GET | `/tarifas` | tarifas | supervisor | — | — |
@@ -131,7 +134,7 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/instalar` | instalar | publico | — | no |
 | GET | `/verificar/{codigo}` | verificar | publico | 120/1 h por ip | — |
 
-124 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
+127 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
 
 ## Tablas, por migración
 
@@ -178,6 +181,7 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0037_combustible.sql | `carga_combustible` | Cargas de combustible. Fase 5, paso FJ.9. |
 | 0038_certificacion_mensual.sql | `certificacion_mensual` | Certificacion mensual por cliente. Fase 5, paso FJ.12. |
 | 0039_turno_origen.sql | (datos o columnas) | De donde salio un turno. Fase 5, paso FJ.15. |
+| 0040_parada_uuid.sql | (datos o columnas) | Un punto agregado en el campo se identifica por su uuid. Revision de la |
 
 69 tablas.
 
@@ -321,3 +325,7 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:panel-campanas` | `node tools/prueba_panel_campanas.mjs` |
 | `npm run prueba:portal-unidades` | `node tools/prueba_portal_unidades.mjs` |
 | `npm run prueba:importar-juli` | `node tools/prueba_importar_juli.mjs` |
+| `npm run aceptacion:los-azules` | `node tools/aceptacion_los_azules.mjs` |
+| `npm run prueba:transicion` | `node tools/prueba_transicion.mjs` |
+| `npm run prueba:revision-fase5` | `node tools/prueba_revision_fase5.mjs` |
+| `npm run prueba:revision-fase5-servidor` | `php tools/prueba_revision_fase5_servidor.php` |
