@@ -76,7 +76,8 @@
     "prueba:congelados": "php tools/prueba_congelados.php",
     "prueba:integridad-cobro": "php -d extension=sodium tools/prueba_integridad_cobro.php",
     "prueba:leer-certificacion": "node tools/prueba_leer_certificacion.mjs",
-    "prueba:modalidad-cobro": "php -d extension=sodium tools/prueba_modalidad_cobro.php"
+    "prueba:modalidad-cobro": "php -d extension=sodium tools/prueba_modalidad_cobro.php",
+    "prueba:parque": "php tools/prueba_parque.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",

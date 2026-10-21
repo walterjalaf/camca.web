@@ -290,7 +290,8 @@ final class Tarifa
 
     private static function fecha(mixed $v, string $campo): string
     {
-        $s = (string) $v;
+        // Sólo texto: convertir una lista a texto es un error de PHP (500), no una fecha mala (422).
+        $s = is_string($v) ? $v : '';
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) || !checkdate((int) substr($s, 5, 2), (int) substr($s, 8, 2), (int) substr($s, 0, 4))) {
             throw new ErrorValidacion([$campo => 'Fecha inválida (AAAA-MM-DD).']);
         }

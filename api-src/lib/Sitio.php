@@ -205,6 +205,17 @@ final class Sitio
                         'PUNTO_CON_BANIOS'
                     );
                 }
+                // El parque declarado (FC.6): sin baños desde mañana. Un retiro de
+                // hoy todavía cuenta hoy, pero ya deja el punto vacío. Este lock
+                // del punto es el mismo que toma cada escritura del parque.
+                $parque = Parque::alCierre($id, $hoy);
+                if ($parque['saldo'] > 0 || $parque['despues'] > 0) {
+                    throw new ErrorConflicto(
+                        'Tiene ' . ($parque['saldo'] === 1 ? '1 baño' : $parque['saldo'] . ' baños') .
+                        ' en el parque: primero se carga el retiro, en Campañas → Parque de baños.',
+                        'PUNTO_CON_PARQUE'
+                    );
+                }
                 $ruta = Db::col(
                     'SELECT r.nombre FROM parada_plantilla pp JOIN ruta_plantilla r ON r.id = pp.ruta_id
                       WHERE pp.sitio_id = :s AND pp.activa = 1 AND r.activa = 1 LIMIT 1',

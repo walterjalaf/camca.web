@@ -44,6 +44,12 @@ auditoría con el nombre de quien lo hizo.
     remitos de un mes con abono o externo no aparecen en **Facturación**. Un
     mes que ya tiene remitos en una propuesta por visita no cambia: primero
     se descarta la propuesta.
+- **Parque de baños** (Fase 6), en **Campañas**: lo carga coordinación (ver
+  su manual). Administración puede **Corregir** o **Anular** cualquier
+  entrega o retiro, siempre con el motivo; coordinación, sólo lo que cargó
+  en el último día. Nada se borra: lo anulado queda a la vista con quién y
+  por qué. Un punto dado de baja no cambia su parque: para corregirlo se lo
+  vuelve a dar de alta, se corrige y se lo da de baja otra vez.
 
 ## Tarifas y facturación
 

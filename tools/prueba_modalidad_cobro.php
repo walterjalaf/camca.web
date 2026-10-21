@@ -118,7 +118,8 @@ $ok($r['estado'] === 201 && ($k2['moneda'] ?? null) === 'ARS' && array_key_exist
     '…el segundo empieza el mes que viene, en pesos y sin monto', $cod($r));
 $ok((Contrato::vigente($M, $m0 . '-10')['id'] ?? null) === $k1['id'] && (Contrato::vigente($M, $mes(1) . '-10')['id'] ?? null) === $k2['id']
     && Contrato::vigente($M, $mes(-4) . '-10') === null, 'el de cada día se busca por fecha, sin elegirlo');
-foreach ([['moneda' => 'EUR'], ['vigente_desde' => $m2 . '-01', 'vigente_hasta' => $m3 . '-01'], ['monto_cent' => -1], ['numero' => '']] as $malo) {
+foreach ([['moneda' => 'EUR'], ['vigente_desde' => $m2 . '-01', 'vigente_hasta' => $m3 . '-01'], ['monto_cent' => -1], ['numero' => ''],
+          ['vigente_desde' => [$m0 . '-01']]] as $malo) {
     $r = $post('/contrato', $malo + ['cliente_id' => $M, 'numero' => 'OC-X', 'moneda' => 'ARS', 'vigente_desde' => $mes(6) . '-01'], $A);
     $ok($r['estado'] === 422, 'se rechaza ' . json_encode($malo, JSON_UNESCAPED_UNICODE), $cod($r));
 }

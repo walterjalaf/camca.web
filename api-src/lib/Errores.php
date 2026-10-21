@@ -49,8 +49,9 @@ final class ErrorNoEncontrado extends ErrorApi
 
 final class ErrorConflicto extends ErrorApi
 {
-    public function __construct(string $mensaje = 'Conflicto.', string $codigo = 'CONFLICTO')
-    { parent::__construct($codigo, $mensaje); }
+    /** $campos: lo que la pantalla necesita para resolverlo (p. ej. los avisos a confirmar, FC.6). */
+    public function __construct(string $mensaje = 'Conflicto.', string $codigo = 'CONFLICTO', array $campos = [])
+    { parent::__construct($codigo, $mensaje, $campos); }
     public function http(): int { return 409; }
 }
 

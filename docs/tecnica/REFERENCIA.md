@@ -80,6 +80,9 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | GET | `/campanas/fuera-inventario` | campanas | supervisor | — | — |
 | POST | `/campanas/conciliar` | campanas | supervisor | — | sí |
 | GET | `/campanas/consumo` | campanas | supervisor | 240/1 h por usuario | — |
+| GET | `/parque` | parque | supervisor | — | — |
+| POST | `/parque/movimiento` | parque | supervisor | 240/1 h por usuario | sí |
+| POST | `/parque/anular` | parque | supervisor | 240/1 h por usuario | sí |
 | GET | `/indicadores` | indicadores | supervisor | — | — |
 | GET | `/portal` | portal | cliente | 120/1 h por usuario | — |
 | GET | `/portal/remito/{id}` | portal | cliente | 300/1 h por usuario | — |
@@ -136,7 +139,7 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/instalar` | instalar | publico | — | no |
 | GET | `/verificar/{codigo}` | verificar | publico | 120/1 h por ip | — |
 
-129 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
+132 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
 
 ## Tablas, por migración
 
@@ -186,8 +189,9 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0040_parada_uuid.sql | (datos o columnas) | Un punto agregado en el campo se identifica por su uuid. Revision de la |
 | 0041_servicio_tardio.sql | (datos o columnas) | Lo que el teléfono manda después de que la oficina verificó la parada. |
 | 0042_contrato_cobro.sql | `contrato`, `cliente_cobro` | Contrato y modo de cobro. Fase 6, paso FC.5 (supuestos S37 y S38). |
+| 0043_parque.sql | `parque_movimiento` | Parque de baños por punto. Fase 6, paso FC.6 (supuesto S39). |
 
-71 tablas.
+72 tablas.
 
 ## Claves de `camca_priv/config.php`
 
@@ -339,3 +343,4 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:integridad-cobro` | `php -d extension=sodium tools/prueba_integridad_cobro.php` |
 | `npm run prueba:leer-certificacion` | `node tools/prueba_leer_certificacion.mjs` |
 | `npm run prueba:modalidad-cobro` | `php -d extension=sodium tools/prueba_modalidad_cobro.php` |
+| `npm run prueba:parque` | `php tools/prueba_parque.php` |

@@ -354,6 +354,24 @@ import AppLayout from '@layouts/AppLayout.astro';
   .cmp-foto img, .cmp-foto-falta { display: block; width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 6px; background: var(--app-sup-2); }
   .cmp-foto-falta { display: grid; place-items: center; color: var(--app-txt-2); font-size: 13px; border: 1px dashed var(--app-borde); }
   .cmp-foto figcaption { font-size: 12.5px; color: var(--app-txt-2); margin-top: 4px; }
+  /* Parque de baños (FC.6): listas apiladas, nada de una columna por día: a 390 px los botones quedan a la vista. */
+  .prq-puntos, .prq-movs { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 10px; }
+  .prq-punto { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 10px 12px; }
+  .prq-punto p { margin: 2px 0; overflow-wrap: anywhere; }
+  .prq-punto-nombre { font-size: 15px; }
+  .prq-aviso { font-size: 13.5px; color: var(--app-txt-2); }
+  .prq-movs li { display: flex; gap: 8px 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--app-borde); padding-top: 8px; }
+  .prq-movs li > span { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+  .prq-movs .prq-anular { flex: 1 1 100%; }
+  .prq-sub { margin-top: 18px; }
+  .prq-anulados { margin-top: 12px; }
+  .prq-anulados summary { cursor: pointer; font-size: 14px; }
+  .prq-form { border-top: 1px solid var(--app-borde); margin-top: 16px; padding-top: 4px; }
+  .prq-tipo { border: 0; padding: 0; margin: 8px 0 0; display: flex; gap: 8px 18px; flex-wrap: wrap; }
+  .prq-tipo legend { font-weight: 600; font-size: 14px; padding: 0; margin-bottom: 6px; }
+  .prq-tipo label, .prq-desactivado { display: flex; gap: 8px; align-items: center; min-height: 40px; }
+  .prq-desactivado { margin-top: 10px; }
+  .prq-anular-form { margin-top: 8px; }
   .rec-doc { display: inline-flex; gap: 4px; align-items: center; margin: 0 10px 4px 0; font-size: 13.5px; white-space: nowrap; }
   .rec-cuadrillas { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .rec-cuadrilla { border: 1px solid var(--app-borde); border-radius: var(--app-radio); padding: 12px; }

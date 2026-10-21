@@ -288,6 +288,11 @@ final class Recursos
         if ($baseId !== null && Db::col('SELECT id FROM base_operativa WHERE id = :b', [':b' => $baseId]) === null) throw new ErrorNoEncontrado('No existe esa base.');
         try {
             return Db::txReintentable(static function () use ($activoId, $sitioId, $baseId, $motivo, $usuarioId): array {
+                // El punto, compartido, primero: una baja que corre a la vez
+                // (Sitio::cambiarEstado lo bloquea) espera, o espera ésta.
+                if ($sitioId !== null && (int) Db::col('SELECT activo FROM sitio WHERE id = :s LOCK IN SHARE MODE', [':s' => $sitioId]) !== 1) {
+                    throw new ErrorConflicto('Ese punto está dado de baja: no se le instalan equipos.', 'PUNTO_DE_BAJA');
+                }
                 $a = Db::una('SELECT * FROM activo WHERE id = :a FOR UPDATE', [':a' => $activoId]);
                 if ($a === null) throw new ErrorNoEncontrado('No existe ese equipo.');
                 if ($a['estado'] === 'baja') throw new ErrorConflicto("{$a['identificador']} está dado de baja: no se mueve.", 'ACTIVO_DE_BAJA');

@@ -404,7 +404,13 @@ final class Cliente
      */
     public static function deshacer(int $fusionId, ?int $usuarioId): array
     {
-        return Db::txReintentable(static function () use ($fusionId, $usuarioId): array {
+        // Los dos clientes se bloquean antes que la fusión y los puntos: el
+        // mismo orden que fusionar y que cada escritura del parque (cliente,
+        // después punto; FC.6). Al revés, las dos se trababan entre sí.
+        $par = Db::una('SELECT origen_id, destino_id FROM cliente_fusion WHERE id = :id', [':id' => $fusionId]);
+        if ($par === null) throw new ErrorNoEncontrado('No existe esa fusión.');
+        return Db::txReintentable(static function () use ($fusionId, $usuarioId, $par): array {
+            Db::todas('SELECT id FROM cliente WHERE id IN (:a, :b) ORDER BY id FOR UPDATE', [':a' => (int) $par['origen_id'], ':b' => (int) $par['destino_id']]);
             $f = Db::una('SELECT * FROM cliente_fusion WHERE id = :id FOR UPDATE', [':id' => $fusionId]);
             if ($f === null) throw new ErrorNoEncontrado('No existe esa fusión.');
             if ($f['deshecha_utc'] !== null) throw new ErrorConflicto('Esa fusión ya se deshizo.', 'FUSION_DESHECHA');

@@ -163,6 +163,17 @@ return [
     'GET /campanas/consumo'          => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR],
                                         'limite' => ['usuario' => [240, 3600]]],
 
+    // --- Parque de baños por punto (FC.6) ---
+    // Leer no tiene límite (como GET /clientes): la tarjeta lo pide después de
+    // cada escritura y no puede trabar la carga del parque inicial. Anular o
+    // corregir lo de otra persona, o lo de hace más de un día, lo decide PHP
+    // (administración).
+    'GET /parque'                    => ['handler' => 'parque', 'roles' => [Policy::SUPERVISOR]],
+    'POST /parque/movimiento'        => ['handler' => 'parque', 'roles' => [Policy::SUPERVISOR],
+                                        'limite' => ['usuario' => [240, 3600]]],
+    'POST /parque/anular'            => ['handler' => 'parque', 'roles' => [Policy::SUPERVISOR],
+                                        'limite' => ['usuario' => [240, 3600]]],
+
     // --- Dashboards de trazabilidad (F3.9) ---
     'GET /indicadores'           => ['handler' => 'indicadores', 'roles' => [Policy::SUPERVISOR]],
 

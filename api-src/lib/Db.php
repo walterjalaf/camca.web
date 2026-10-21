@@ -29,8 +29,13 @@ final class Db
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
                 PDO::ATTR_EMULATE_PREPARES   => false,
                 PDO::ATTR_PERSISTENT         => false,
+                // En la consola, la conexión aguanta 10 minutos quieta: el MySQL
+                // de Hostinger corta a los 20 s (wait_timeout) y un cron que baja
+                // fotos o arma un backup entre consulta y consulta moría con
+                // «MySQL server has gone away» (importar_juli.php, 21/10/2026).
                 PDO::MYSQL_ATTR_INIT_COMMAND =>
-                    "SET sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION', time_zone='+00:00'",
+                    "SET sql_mode='STRICT_ALL_TABLES,NO_ENGINE_SUBSTITUTION', time_zone='+00:00'" .
+                    (PHP_SAPI === 'cli' ? ', wait_timeout=600' : ''),
             ]);
         } catch (PDOException $e) {
             // El mensaje crudo de PDO trae usuario@host (y segun el driver, mas):
@@ -107,7 +112,10 @@ final class Db
                 return self::tx($fn);
             } catch (PDOException $e) {
                 $codigo = (int) ($e->errorInfo[1] ?? 0);
-                if (($codigo !== 1213 && $codigo !== 1205) || $i >= $intentos) throw $e;
+                // 1020: MariaDB 11.8 con innodb_snapshot_isolation (la de
+                // producción) rechaza escribir una fila que cambió desde la
+                // foto de la transacción. Se resuelve igual que un deadlock.
+                if (!in_array($codigo, [1213, 1205, 1020], true) || $i >= $intentos) throw $e;
                 Log::aviso('tx_reintento', ['error' => $codigo, 'intento' => $i]);
                 // Espera corta y creciente con algo de ruido: si las dos
                 // transacciones esperaran lo mismo volverían a chocar.

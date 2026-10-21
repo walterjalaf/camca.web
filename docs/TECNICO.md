@@ -109,7 +109,7 @@ que no es suyo (nunca 403, que confirmaría que existe).
 | 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Flota`, `Teselas`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Indicadores), `flota.js` con `mapa_calles.js` y `teselas.js` (Flota), `cliente.js` |
 | 5 · SGA e IA | `SgaDocumento`, `Ambiental`, `NoConformidad`, `Ocr` | `sga.js` (Gestión ambiental), `ocr.js` (Remitos en papel) |
 | Fase 5 · Los Azules | `Jornada`, `Turno`, `Servicio`, `Odometro`, `Combustible`, `InformeTurno`, `CertificacionMensual`, `PanelCampana`, `ImportarJuli` | `turno.js` y `unidades.js` (teléfono), `campanas.js` (Campañas), `cliente.js` |
-| Fase 6 · Certificación de Juli (en curso) | `Cobro`, `Contrato`, `ImportarCertificacion` | `supervisor.js` (Clientes: contrato y cobro) |
+| Fase 6 · Certificación de Juli (en curso) | `Cobro`, `Contrato`, `ImportarCertificacion`, `Parque` | `supervisor.js` (Clientes: contrato y cobro), `campanas.js` (Parque de baños) |
 
 ### Fase 5: Los Azules en la plataforma
 
@@ -171,6 +171,25 @@ por pasos (`docs/PLAN-MAESTRO.md` §5 ter). Lo que ya está:
 - **Leer la app de certificación** (`cli/importar_certificacion.php
   --leer`): sólo lectura. Inicia sesión con un usuario de la app, porque sus
   tablas son sólo para usuarios con sesión, o lee los CSV exportados.
+- **Parque de baños** (0043, `Parque.php`). Se guardan movimientos (entrega
+  y retiro, con día y cantidad), no renglones: `total(d) = entregas con fecha
+  <= d − retiros con fecha < d`, y la regla es que al cierre de cada día
+  entregas `<= d` menos retiros `<= d` no baja de 0 (`Parque::faltante`). Tres
+  capas: cuentas puras sin base (`tramos`, `porDia`, `recortar`, `ventana`,
+  `efectiva`; las reusan FC.7, FC.11, FC.12 y FC.15), lecturas (`banoDias`
+  en forma canónica, `estado` para la tarjeta de Campañas, `alCierre`) y una
+  sola escritura (`escribir`: alta, anulación o las dos, que es corregir).
+  **La forma de la escritura**: el cliente del punto se busca antes de abrir
+  la transacción; adentro, `Cobro::bloquear` y el `FOR UPDATE` del punto
+  van primero y recién después se leen los movimientos. Si una fusión movió
+  el punto mientras se esperaba, se vuelve a empezar con el cliente nuevo.
+  `uuid` es la clave de idempotencia (mismo envío → `cambio=false`; otros
+  datos → `UUID_REUSADO`) y se mira antes que la regla. Todo lo que usa «hoy»
+  lo recibe por parámetro. `Parque::verificar` revisa la base entera.
+  `Sitio::cambiarEstado` no da de baja un punto con baños desde mañana.
+- **La conexión de la consola** aguanta 10 minutos quieta (`wait_timeout`):
+  el MySQL de Hostinger corta a los 20 segundos. `Db::txReintentable`
+  reintenta también el error 1020 de MariaDB (`innodb_snapshot_isolation`).
 
 ## 6. Datos
 

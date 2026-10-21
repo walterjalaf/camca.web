@@ -10,7 +10,10 @@
 //   - el consumo de la camioneta en el mes (L/100 km);
 //   - la certificación mensual: vista previa, emitir y anular con motivo,
 //     sin diálogos del sistema;
-//   - un chofer no entra (403).
+//   - un chofer no entra (403);
+//   - el parque de baños (FC.6): cargar diciendo antes cómo queda el punto,
+//     un doble clic o una respuesta perdida no cargan dos veces, anular y
+//     corregir en la página, a 390 px, y el día argentino a las 23:30.
 //
 // Uso:
 //   npm run build
@@ -224,6 +227,117 @@ const [informe, resp] = await Promise.all([
 ok(resp.status() === 200 && (resp.headers()['content-type'] ?? '').includes('application/pdf') && await page.isHidden('#cmp-dia-error'),
    'el informe PDF del turno: otra pestaña en el mismo clic y el PDF del servidor', resp.status() + ' ' + resp.headers()['content-type']);
 await informe.close();
+
+titulo('9. El parque de baños (FC.6)');
+const pq = e.phpJson(`
+  $km0 = (int) Db::col("SELECT id FROM sitio WHERE cliente_id = ${d.cli} ORDER BY id LIMIT 1");
+  Db::q("INSERT INTO usuario (nombre, email, rol, activo, creado_utc) VALUES ('Administración', 'admin@camca.test', 'admin', 1, UTC_TIMESTAMP())");
+  $adm = Db::insertarId();
+  // Uno cargado por administración: coordinación lo ve sin «Corregir» ni «Anular».
+  $m = Parque::registrar(['uuid' => '${randomUUID()}', 'sitio_id' => $km0, 'tipo' => 'entrega', 'fecha' => '${HOY}', 'cantidad' => 1], $adm, true);
+  echo json_encode(['km0' => $km0, 'ajeno' => $m['movimiento']['id']]);`);
+const filasParque = () => e.phpJson(`echo json_encode([(int) Db::col('SELECT COUNT(*) FROM parque_movimiento')]);`)[0];
+// La tarjeta se cargó al abrir Campañas: el movimiento de recién se ve al volver a pedir el mes.
+await page.waitForSelector('#prq-form', { timeout: 15000 });
+await page.dispatchEvent('#prq-mes', 'change');
+await page.waitForFunction(() => /Hoy 1 baño/.test(document.getElementById('prq-datos')?.innerText ?? ''), null, { timeout: 15000 });
+ok(await page.inputValue('#prq-cliente') === String(d.cli), 'la tarjeta arranca con Los Azules (baño por baño primero)');
+ok(await page.inputValue('#prq-fecha') === HOY && await page.inputValue('#prq-mes') === HOY.slice(0, 7), 'el día es hoy en Argentina y el mes, el de hoy');
+ok(await page.getAttribute('#prq-fecha', 'max') === HOY, 'no se cargan días futuros: son hechos, no planes');
+let tarjetaParque = await page.innerText('#prq-datos');
+ok(/Hoy 1 baño/.test(tarjetaParque) && !(await page.locator('#prq-datos button[data-cmp="prq-anular"][data-id="' + pq.ajeno + '"]').count()),
+   'el baño que cargó administración: se ve, sin botones para coordinación', tarjetaParque.replace(/\s+/g, ' ').slice(0, 200));
+await page.fill('#prq-cantidad', '3');
+ok(new RegExp('el ' + HOY.slice(8, 10) + '/' + HOY.slice(5, 7) + ' pasa de 1 baño a 4 baños').test(await page.innerText('#prq-eco')),
+   'antes de guardar dice cómo queda el punto', await page.innerText('#prq-eco'));
+let antes = filasParque();
+await page.dblclick('#prq-guardar');
+await page.waitForFunction(() => /Guardado: entrega de 3 baños/.test(document.getElementById('prq-estado')?.textContent ?? ''), null, { timeout: 15000 });
+ok(filasParque() === antes + 1 && /Hoy 4 baños/.test(await page.innerText('#prq-datos')), 'un doble clic en «Guardar»: un solo movimiento, y la tarjeta dice 4');
+ok(await page.evaluate(() => document.activeElement?.id) === 'prq-cantidad' && await page.inputValue('#prq-cantidad') === '', 'queda listo para la línea siguiente');
+// Se pierde la respuesta: el servidor guardó, la pantalla no se enteró. El reintento lleva el mismo uuid.
+await page.fill('#prq-cantidad', '2');
+let perdida = true;
+await page.route('**/api/v1/parque/movimiento', async (ruta) => {
+  if (!perdida) return ruta.continue();
+  perdida = false;
+  await ruta.fetch();
+  await ruta.abort();
+});
+antes = filasParque();
+await page.click('#prq-guardar');
+await page.waitForFunction(() => !document.getElementById('prq-error').hidden, null, { timeout: 15000 });
+await page.click('#prq-guardar');
+await page.waitForFunction(() => /Ya estaba cargado/.test(document.getElementById('prq-estado')?.textContent ?? ''), null, { timeout: 15000 });
+ok(filasParque() === antes + 1, 'una respuesta perdida y otro clic: una sola fila, y dice que ya estaba');
+await page.unroute('**/api/v1/parque/movimiento');
+// El navegador anota en la consola el pedido cortado a propósito: ése no es un error de la página.
+const cortado = errores.findIndex((x) => /ERR_FAILED/.test(x));
+if (cortado >= 0) errores.splice(cortado, 1);
+await page.check('input[name="prq-tipo"][value="retiro"]');
+ok(/Día del retiro \(ese día todavía cuenta\)/.test(await page.innerText('label[for="prq-fecha"]')), 'la etiqueta del día cambia con el retiro');
+await page.fill('#prq-cantidad', '40');
+await page.click('#prq-guardar');
+await page.waitForFunction(() => !document.getElementById('prq-error').hidden, null, { timeout: 15000 });
+ok(/no se pueden sacar 40/.test(await page.innerText('#prq-error')) && await page.inputValue('#prq-cantidad') === '40',
+   'retirar más de lo que hay: el motivo en la pantalla, y lo escrito se mantiene', await page.innerText('#prq-error'));
+await page.fill('#prq-cantidad', '2');
+await page.click('#prq-guardar');
+await page.waitForFunction(() => /Guardado: retiro de 2 baños/.test(document.getElementById('prq-estado')?.textContent ?? ''), null, { timeout: 15000 });
+ok(/desde mañana 4 baños/.test(await page.innerText('#prq-datos')), 'un retiro de hoy: hoy siguen contando, desde mañana quedan 4');
+// Anular el propio, con el motivo en la página y Enter.
+const propio = e.phpJson(`echo json_encode([(int) Db::col("SELECT id FROM parque_movimiento WHERE tipo = 'retiro' AND estado = 'vigente' ORDER BY id DESC LIMIT 1")]);`)[0];
+await page.click('#prq-datos button[data-cmp="prq-anular"][data-id="' + propio + '"]');
+await page.fill('#prq-motivo-' + propio, 'ab');
+await page.press('#prq-motivo-' + propio, 'Enter');
+ok(/Escribí por qué se anula/.test(await page.innerText('#prq-anular-' + propio)), 'anular pide el motivo, en la página (Enter no recarga)');
+await page.fill('#prq-motivo-' + propio, 'Se cargó dos veces');
+await page.press('#prq-motivo-' + propio, 'Enter');
+await page.waitForFunction(() => /Anulado: retiro de 2 baños/.test(document.getElementById('prq-estado')?.textContent ?? ''), null, { timeout: 15000 });
+ok(e.phpJson(`echo json_encode(Db::una("SELECT estado, motivo_anulacion FROM parque_movimiento WHERE id = ${propio}"));`).estado === 'anulado'
+   && /Anulados \(1\)/.test(await page.innerText('#prq-datos')), 'anulado en el servidor, con su motivo, y queda a la vista entre los anulados');
+// Corregir: el formulario se llena con el movimiento y pide por qué.
+const corregible = e.phpJson(`echo json_encode([(int) Db::col("SELECT id FROM parque_movimiento WHERE tipo = 'entrega' AND estado = 'vigente' AND cantidad = 3 ORDER BY id DESC LIMIT 1")]);`)[0];
+await page.click('#prq-datos button[data-cmp="prq-corregir"][data-id="' + corregible + '"]');
+ok(await page.inputValue('#prq-cantidad') === '3' && /^Corregir: /.test(await page.textContent('#prq-form-titulo')), 'corregir llena el formulario con lo cargado',
+   await page.inputValue('#prq-cantidad') + ' · ' + await page.textContent('#prq-form-titulo'));
+await page.fill('#prq-cantidad', '5');
+await page.click('#prq-guardar');
+ok(/Escribí por qué se corrige/.test(await page.innerText('#prq-error')), 'y pide por qué');
+await page.fill('#prq-motivo', 'Eran cinco');
+await page.click('#prq-guardar');
+await page.waitForFunction(() => /Corregido: entrega de 5 baños/.test(document.getElementById('prq-estado')?.textContent ?? ''), null, { timeout: 15000 });
+// 1 de administración + 5 (corregido de 3) + 2 de la respuesta perdida.
+ok(/Hoy 8 baños/.test(await page.innerText('#prq-datos')), 'corregido en una sola operación: la tarjeta dice 8', (await page.innerText('#prq-datos')).match(/Hoy[^\n]*/)?.[0]);
+await page.setViewportSize({ width: 390, height: 900 });
+await page.locator('#prq-tarjeta').scrollIntoViewIfNeeded();
+const borde = await page.evaluate(() => {
+  const der = (s) => document.querySelector(s)?.getBoundingClientRect().right ?? 0;
+  return { pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+           guardar: der('#prq-guardar'), anular: der('#prq-datos button[data-cmp="prq-anular"]') };
+});
+ok(borde.pagina <= 0 && borde.guardar <= 390 && borde.anular > 0 && borde.anular <= 390, 'a 390 px: la página no se corre y «Guardar» y «Anular» quedan a la vista', JSON.stringify(borde));
+await page.locator('#prq-tarjeta').screenshot({ path: path.join(e.PRIV, 'parque-telefono.png') });
+await page.setViewportSize({ width: 1280, height: 900 });
+// A las 23:30 de Argentina del último día de un mes (en UTC ya es el mes siguiente), el día y el mes son los argentinos.
+const finMesAnt = new Date(Date.parse(HOY.slice(0, 7) + '-01T12:00:00Z') - 86400e3).toISOString().slice(0, 10);
+const ctx2 = await navegador.newContext({ viewport: { width: 1280, height: 900 }, timezoneId: 'UTC' });
+const tarde = await ctx2.newPage();
+await tarde.clock.setFixedTime(new Date(finMesAnt + 'T23:30:00-03:00'));
+await tarde.goto(e.url + '/app/', { waitUntil: 'load' });
+await tarde.waitForSelector('#btn-modo', { state: 'visible', timeout: 10000 });
+if (await tarde.isHidden('#pantalla-oficina')) await tarde.click('#btn-modo');
+await tarde.fill('#email', 'coord@camca.test');
+await tarde.fill('#clave', 'clave-de-prueba-12');
+await tarde.click('#form-oficina button[type=submit]');
+await tarde.waitForURL('**/app/supervisor/**', { timeout: 15000 });
+await tarde.waitForTimeout(1500);
+await tarde.click('.pestana[data-vista="campanas"]');
+await tarde.waitForSelector('#prq-mes', { timeout: 15000 });
+ok(await tarde.inputValue('#prq-mes') === finMesAnt.slice(0, 7) && await tarde.inputValue('#cmp-fecha') === finMesAnt,
+   'con el reloj a las 23:30 de Argentina del ' + finMesAnt + ' (en UTC, ya el mes siguiente), el día y el mes son los de Argentina',
+   await tarde.inputValue('#prq-mes') + ' · ' + await tarde.inputValue('#cmp-fecha'));
+await ctx2.close();
 
 ok(errores.length === 0, 'cero errores de JavaScript y cero diálogos nativos', errores.slice(0, 3).join(' | '));
 await navegador.close();

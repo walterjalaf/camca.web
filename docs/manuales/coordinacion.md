@@ -78,6 +78,21 @@ llevan). Avisa si un chofer tiene un documento vencido.
   **Recursos**.
 - **Consumo de combustible.** Por camioneta y por mes: los litros cargados y
   los litros cada 100 km, con los km del tablero y con los del GPS.
+- **Parque de baños.** Cuántos baños hay instalados en cada punto, día por
+  día: es lo que se cobra cuando el cliente paga por abono (arriba dice cómo
+  se le cobra ese mes). Cada vez que se llevan o se sacan baños, cargá una
+  **Entrega** (se suman, cuentan desde ese día) o un **Retiro** (se sacan;
+  ese día todavía cuenta), con el punto, el día y cuántos. Antes de guardar
+  dice cómo queda el punto («pasa de 5 a 3 baños desde el 16/10»). Se cargan
+  cosas que ya pasaron: hoy o días anteriores, nunca futuros. No deja retirar
+  más de lo que había ese día. Si un baño quedó en el lugar pero sin uso,
+  cargalo como retiro y tildá **Quedó desactivado en el lugar**. Lo que
+  cargaste mal lo podés **Corregir** o **Anular** (con el motivo) durante un
+  día; después, o si lo cargó otra persona, se lo pedís a administración.
+  Si algo se parece a lo ya cargado (el mismo punto, día y cantidad), pide
+  confirmar que es otro. Abajo de cada punto avisa si se atendieron más
+  baños que los del parque, si se limpió con el parque en 0 o si el
+  inventario numerado no coincide: no frena nada, pero conviene mirarlo.
 - **Certificación mensual.** Reemplaza la hoja «Certificación» del REG 28.
   Elegí el cliente y el mes. **Vista previa** muestra cómo saldría (marcada
   BORRADOR) y sus **observaciones**: lo que conviene resolver antes de

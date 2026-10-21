@@ -6,6 +6,10 @@
 // odómetro contra el GPS y el combustible; los números que el chofer anotó y
 // el inventario no reconoció, para vincularlos a su equipo; el consumo de
 // cada camioneta en el mes, y la certificación mensual del cliente (FJ.12).
+//
+// Fase 6, FC.6: el parque de baños de cada punto, con sus entregas y retiros
+// (lo que se cobra por abono). Cada envío lleva su uuid: un doble clic o una
+// respuesta perdida no cargan dos veces; se cambia recién después de guardar.
 // ============================================================
 
 import * as api from './api.js';
@@ -33,6 +37,9 @@ let fuera = null;
 let certificaciones = [];
 let fotosAbiertas = [];   // las URL de las fotos a la vista, para soltarlas al repintar
 let generacion = 0;      // sube al repintar: las descargas de antes se dejan de lado
+let parque = null;       // GET /parque del cliente y mes elegidos
+let prqUuid = null;      // la clave del envío en curso: igual hasta que el servidor lo guarda
+let prqCorrige = null;   // el movimiento que se está corrigiendo, o null
 
 export function iniciar(opciones) {
   ctx = { ...ctx, ...opciones };
@@ -45,6 +52,17 @@ export function iniciar(opciones) {
   $('campanas').addEventListener('change', (ev) => {
     if (ev.target.id === 'cmp-fecha') cargarDia();
     if (ev.target.id === 'cmp-mes') cargarConsumo();
+    if (ev.target.id === 'prq-cliente' || ev.target.id === 'prq-mes') cargarParque();
+    if (ev.target.name === 'prq-tipo' || ev.target.id === 'prq-punto') formParque();
+  });
+  $('campanas').addEventListener('input', (ev) => {
+    if (ev.target.closest('#prq-form')) formParque();
+  });
+  // Formularios de verdad: Enter guarda (o confirma la anulación) sin recargar la página.
+  $('campanas').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    if (ev.target.id === 'prq-form') guardarParque();
+    if (ev.target.classList.contains('prq-anular-form')) anularParque(ev.target);
   });
 }
 
@@ -62,6 +80,12 @@ export async function cargar() {
     '<div class="app-tarjeta tarjeta-filtro"><div class="tar-cabeza"><p class="app-titulo">Consumo de combustible</p>' +
       '<div class="app-campo"><label for="cmp-mes">Mes</label><input id="cmp-mes" type="month" value="' + hoyArt().slice(0, 7) + '" /></div></div>' +
       '<div id="cmp-consumo"><p class="app-nota">Cargando…</p></div></div>' +
+    '<div class="app-tarjeta tarjeta-filtro" id="prq-tarjeta"><p class="app-titulo">Parque de baños</p>' +
+      '<p class="app-nota">Cuántos baños hay instalados en cada punto, día por día, con cada entrega y cada retiro. ' +
+      'Es lo que se cobra cuando el cliente paga por abono. La entrega cuenta desde su día; el retiro, hasta su día inclusive.</p>' +
+      '<div id="prq-filtros"><p class="app-nota">Cargando…</p></div>' +
+      '<div id="prq-datos"></div>' +
+      '<div id="prq-carga"></div></div>' +
     '<div class="app-tarjeta tarjeta-filtro"><p class="app-titulo">Certificación mensual</p>' +
       '<p class="app-nota">Reemplaza la hoja «Certificación» del REG 28: el resumen por punto, el detalle con remito y disposición final, lo que falta y las firmas. Se emite congelada y numerada; para corregirla se anula y se emite otra.</p>' +
       '<div id="cmp-cert"><p class="app-nota">Cargando…</p></div></div>';
@@ -84,8 +108,15 @@ async function cargarDia() {
       if (b) verFotos(b);
     }
     if (!$('cmp-cert-cliente')) pintarCertificaciones();
+    // Una sola vez: repintar los filtros del parque borraría lo que se está cargando.
+    if (!$('prq-cliente')) { pintarFiltrosParque(); cargarParque(); }
   } catch (e) {
     ctx.error('cmp-dia', e);
+    // Sin la lista de clientes, el parque no puede quedar en «Cargando…» para siempre.
+    if (!$('prq-cliente')) {
+      $('prq-filtros').innerHTML = '<p class="trabajo-error" role="alert">No se pudo leer la lista de clientes.</p>' +
+        '<div class="cli-acciones"><button class="app-btn" type="button" data-cmp="hoy">Reintentar</button></div>';
+    }
   }
 }
 
@@ -274,6 +305,312 @@ async function cargarConsumo() {
 }
 
 // ------------------------------------------------------------------
+// Parque de baños (Fase 6, FC.6)
+// ------------------------------------------------------------------
+const banos = (n) => num(n) + (n === 1 ? ' baño' : ' baños');
+const diaSiguiente = (f) => new Date(Date.parse(f + 'T12:00:00Z') + 86400e3).toISOString().slice(0, 10);
+// Las mismas cuentas que Parque.php: la entrega cuenta desde su día y el retiro hasta su día.
+const totalEn = (movs, f) => movs.reduce((t, m) => t + (m.tipo === 'entrega' ? (m.fecha <= f ? m.cantidad : 0) : (m.fecha < f ? -m.cantidad : 0)), 0);
+const faltante = (movs) => {
+  const dias = {};
+  for (const m of movs) (dias[m.fecha] ??= { entrega: 0, retiro: 0 })[m.tipo] += m.cantidad;
+  let saldo = 0;
+  for (const f of Object.keys(dias).sort()) {
+    const habia = saldo + dias[f].entrega;
+    saldo = habia - dias[f].retiro;
+    if (saldo < 0) return { fecha: f, habia, retiro: dias[f].retiro };
+  }
+  return null;
+};
+const textoMov = (m) => ddmm(m.fecha) + ' · ' + (m.tipo === 'entrega' ? 'entrega' : m.desactivado ? 'retiro (desactivado en el lugar)' : 'retiro') +
+  ' de ' + banos(m.cantidad) + ' en ' + m.punto;
+
+function pintarFiltrosParque() {
+  const clientes = dia?.clientes ?? [];
+  $('prq-filtros').innerHTML = clientes.length
+    ? '<div class="cli-form"><div class="app-campo"><label for="prq-cliente">Cliente</label><select id="prq-cliente">' +
+        clientes.map((c) => opcion(c.id, c.nombre, '')).join('') + '</select></div>' +
+      '<div class="app-campo"><label for="prq-mes">Mes</label><input id="prq-mes" type="month" value="' + hoyArt().slice(0, 7) + '" /></div></div>' +
+      '<p class="trabajo-error" id="prq-error-carga" role="alert" hidden></p>'
+    : '<p class="app-nota">Todavía no hay clientes.</p>';
+}
+
+async function cargarParque() {
+  const cliente = $('prq-cliente')?.value;
+  if (!cliente) return;
+  const mes = $('prq-mes').value || hoyArt().slice(0, 7);
+  $('prq-error-carga').hidden = true;
+  try {
+    const nuevo = await api.pedir('/parque?cliente_id=' + encodeURIComponent(cliente) + '&mes=' + encodeURIComponent(mes));
+    const otroCliente = !parque || parque.cliente.id !== nuevo.cliente.id;
+    parque = nuevo;
+    pintarParque();
+    // El formulario se rehace sólo al cambiar de cliente: lo que se está cargando no se pierde.
+    if (otroCliente || !$('prq-form')) pintarFormParque(); else actualizarPuntosForm();
+  } catch (e) {
+    // Con otro cliente elegido, lo de antes no puede quedar a la vista como si fuera suyo.
+    if (parque && String(parque.cliente.id) !== String(cliente)) {
+      parque = null;
+      $('prq-datos').innerHTML = '';
+      $('prq-carga').innerHTML = '';
+    }
+    $('prq-error-carga').textContent = e.message || 'No se pudo leer el parque.';
+    $('prq-error-carga').hidden = false;
+  }
+}
+
+function pintarParque() {
+  const p = parque;
+  const abono = p.modo === 'abono';
+  const activo = (id) => p.puntos.find((x) => x.sitio_id === id)?.activo ?? false;
+  const tramo = (t) => (t.desde === t.hasta ? 'el ' + ddmm(t.desde) : 'del ' + ddmm(t.desde) + ' al ' + ddmm(t.hasta)) + ': ' + banos(t.cantidad);
+  const puntos = p.puntos.length
+    ? '<ul class="prq-puntos">' + p.puntos.map((x) => '<li class="prq-punto">' +
+        '<p class="prq-punto-nombre"><b>' + esc(x.nombre) + '</b>' + (x.activo ? '' : ' <span class="sello sello--gris">de baja</span>') + '</p>' +
+        '<p>Hoy ' + banos(x.hoy) + (x.manana !== x.hoy ? ' · desde mañana ' + banos(x.manana) : '') + '</p>' +
+        '<p>' + (x.bano_dias ? num(x.bano_dias) + ' baño-días en ' + esc(p.mes_nombre) + ' · ' + esc(x.tramos.map(tramo).join('; ')) : 'Sin baños en ' + esc(p.mes_nombre)) + '</p>' +
+        (x.limpiezas || x.inventario ? '<p class="app-nota">Baños atendidos en el mes: ' + num(x.limpiezas) + ' · inventario numerado hoy: ' + num(x.inventario) + '</p>' : '') +
+        // En un mes por abono el aviso es plata: se marca. En los demás, es un dato.
+        x.avisos.map((a) => '<p class="prq-aviso">' + (abono ? '<span class="sello sello--aviso">revisar</span> ' : '') + esc(a) + '</p>').join('') +
+      '</li>').join('') + '</ul>'
+    : '<p class="app-nota">Este cliente todavía no tiene puntos. Se cargan en su ficha, en Clientes.</p>';
+  const vigentes = p.movimientos.filter((m) => m.estado === 'vigente');
+  const anulados = p.movimientos.filter((m) => m.estado === 'anulado');
+  const fila = (m) => '<li><span>' + esc(textoMov(m) + (m.nota ? ' · «' + m.nota + '»' : '') + (m.creado_por ? ' · cargó ' + m.creado_por : '') +
+      (m.origen === 'importacion' ? ' · importado' : '')) + '</span>' +
+    (m.puede_corregir && activo(m.sitio_id)
+      ? '<button class="app-btn rec-mini" type="button" data-cmp="prq-corregir" data-id="' + m.id + '">Corregir<span class="visually-hidden"> ' + esc(textoMov(m)) + '</span></button>' +
+        '<button class="app-btn rec-mini app-btn--peligro" type="button" data-cmp="prq-anular" data-id="' + m.id + '">Anular<span class="visually-hidden"> ' + esc(textoMov(m)) + '</span></button>'
+      : '') +
+    '<div class="prq-anular" id="prq-anular-' + m.id + '"></div></li>';
+  $('prq-datos').innerHTML =
+    '<p class="app-nota">' + (abono ? '<span class="sello sello--aviso">por abono</span> ' : '') + esc(p.modo_texto) + '</p>' +
+    '<ul class="conteos"><li><b>' + num(p.totales.hoy) + '</b><span>baños hoy</span></li>' +
+      '<li><b>' + num(p.totales.bano_dias) + '</b><span>baño-días en ' + esc(p.mes_nombre) + '</span></li></ul>' +
+    puntos +
+    '<p class="app-titulo prq-sub">Movimientos de ' + esc(p.mes_nombre) + '</p>' +
+    (vigentes.length ? '<ul class="prq-movs">' + vigentes.map(fila).join('') + '</ul>' : '<p class="app-nota">Ninguno.</p>') +
+    (anulados.length
+      ? '<details class="prq-anulados"><summary>Anulados (' + anulados.length + ')</summary><ul class="prq-movs">' +
+          anulados.map((m) => '<li><span>' + esc(textoMov(m) + ' · anuló ' + (m.anulado_por ?? '—') + ': «' + (m.motivo ?? '') + '»') + '</span></li>').join('') +
+        '</ul></details>'
+      : '');
+}
+
+function pintarFormParque() {
+  const p = parque;
+  prqCorrige = null;
+  prqUuid = crypto.randomUUID();
+  if (!p.cliente.activo || !p.para_cargar.length) {
+    $('prq-carga').innerHTML = '<p class="app-nota">Para cargar entregas y retiros, el cliente necesita puntos activos.</p>';
+    return;
+  }
+  $('prq-carga').innerHTML =
+    '<form id="prq-form" class="prq-form" novalidate>' +
+      '<p class="app-titulo prq-sub" id="prq-form-titulo">Cargar una entrega o un retiro</p>' +
+      '<fieldset class="prq-tipo"><legend>¿Qué pasó?</legend>' +
+        '<label><input type="radio" name="prq-tipo" value="entrega" checked /> Entrega: se suman baños</label>' +
+        '<label><input type="radio" name="prq-tipo" value="retiro" /> Retiro: se sacan baños</label></fieldset>' +
+      '<div class="cli-form">' +
+        '<div class="app-campo"><label for="prq-punto">Punto</label><select id="prq-punto">' + opcionesPuntos('') + '</select></div>' +
+        '<div class="app-campo"><label for="prq-fecha" id="prq-fecha-etiqueta">Día</label>' +
+          '<input id="prq-fecha" type="date" value="' + esc(p.hoy) + '" min="' + esc(p.ventana[0]) + '" max="' + esc(p.ventana[1]) + '" /></div>' +
+        '<div class="app-campo"><label for="prq-cantidad">Cuántos baños</label>' +
+          '<input id="prq-cantidad" type="number" inputmode="numeric" min="1" max="500" step="1" /></div>' +
+        '<div class="app-campo"><label for="prq-nota">Nota (optativa)</label><input id="prq-nota" maxlength="255" /></div>' +
+        '<div class="app-campo" id="prq-motivo-campo" hidden><label for="prq-motivo">Por qué se corrige</label><input id="prq-motivo" maxlength="255" /></div>' +
+      '</div>' +
+      '<label class="prq-desactivado" id="prq-desactivado-campo" hidden><input type="checkbox" id="prq-desactivado" /> ' +
+        'Quedó desactivado en el lugar (no se lo llevaron)</label>' +
+      '<p class="app-nota" id="prq-eco" aria-live="polite"></p>' +
+      '<div id="prq-decision"></div>' +
+      '<p class="trabajo-error" id="prq-error" role="alert" hidden></p>' +
+      '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="submit" id="prq-guardar">Guardar</button>' +
+        '<button class="app-btn" type="button" data-cmp="prq-no-corregir" id="prq-no-corregir" hidden>No corregir</button></div>' +
+    '</form>' +
+    '<p class="app-nota" id="prq-estado" role="status" aria-live="polite" tabindex="-1"></p>';
+  formParque();
+}
+
+function opcionesPuntos(sel) {
+  return parque.para_cargar.map((x) => opcion(x.id, x.nombre, sel)).join('');
+}
+
+function actualizarPuntosForm() {
+  const s = $('prq-punto');
+  if (!s) return;
+  s.innerHTML = opcionesPuntos(s.value);
+  formParque();
+}
+
+// El formulario habla de movimientos; la gente piensa en totales: antes de
+// guardar se dice cómo queda el punto.
+function formParque() {
+  if (!$('prq-form') || !parque) return;
+  // Una confirmación vale sólo para los datos que se mostraron: si cambian, se vuelve a preguntar.
+  $('prq-decision').innerHTML = '';
+  const tipo = document.querySelector('input[name="prq-tipo"]:checked')?.value ?? 'entrega';
+  $('prq-fecha-etiqueta').textContent = tipo === 'entrega' ? 'Día de la entrega (cuenta desde ese día)' : 'Día del retiro (ese día todavía cuenta)';
+  $('prq-desactivado-campo').hidden = tipo !== 'retiro';
+  if (tipo !== 'retiro') $('prq-desactivado').checked = false;
+  const punto = parque.puntos.find((x) => String(x.sitio_id) === $('prq-punto').value);
+  const fecha = $('prq-fecha').value;
+  const n = Number($('prq-cantidad').value);
+  let eco = '';
+  if (punto && /^\d{4}-\d{2}-\d{2}$/.test(fecha) && Number.isInteger(n) && n >= 1) {
+    // Lo que va a quedar, con la regla del servidor: lo de ahora, sin lo que se corrige, más esto.
+    const ahora = punto.movs;
+    const queda = [...ahora.filter((m) => !prqCorrige || m.id !== prqCorrige.id), { tipo, fecha, cantidad: n }];
+    const falta = faltante(queda);
+    const desde = tipo === 'entrega' ? fecha : diaSiguiente(fecha);
+    if (falta) {
+      eco = punto.nombre + ': el ' + ddmm(falta.fecha) + ' habría ' + banos(falta.habia) + ' y se sacarían ' + num(falta.retiro) + '. No alcanza.';
+    } else {
+      eco = punto.nombre + ': el ' + ddmm(desde) + ' pasa de ' + banos(totalEn(ahora, desde)) + ' a ' + banos(totalEn(queda, desde)) +
+        (parque.hoy > desde ? '; hoy, de ' + banos(totalEn(ahora, parque.hoy)) + ' a ' + banos(totalEn(queda, parque.hoy)) : '') +
+        (tipo === 'retiro' ? ' (el ' + ddmm(fecha) + ' todavía cuenta).' : '.');
+    }
+  }
+  $('prq-eco').textContent = eco;
+}
+
+async function guardarParque(confirmado = []) {
+  const err = $('prq-error');
+  const fallar = (texto, campo) => {
+    err.textContent = texto;
+    err.hidden = false;
+    if (campo) $(campo).focus();
+  };
+  err.hidden = true;
+  $('prq-decision').innerHTML = '';
+  const tipo = document.querySelector('input[name="prq-tipo"]:checked')?.value ?? 'entrega';
+  const cantidad = $('prq-cantidad').value.trim();
+  if (!/^\d{1,3}$/.test(cantidad) || Number(cantidad) < 1 || Number(cantidad) > 500) return fallar('Cuántos baños: un número entero de 1 a 500.', 'prq-cantidad');
+  if (!$('prq-fecha').value) return fallar('Falta el día.', 'prq-fecha');
+  const cuerpo = { uuid: prqUuid, sitio_id: Number($('prq-punto').value), tipo, fecha: $('prq-fecha').value, cantidad: Number(cantidad),
+                   desactivado: tipo === 'retiro' && $('prq-desactivado').checked, confirmado };
+  const nota = $('prq-nota').value.trim();
+  if (nota) cuerpo.nota = nota;
+  if (prqCorrige) {
+    const motivo = $('prq-motivo').value.trim();
+    if (motivo.length < 3) return fallar('Escribí por qué se corrige.', 'prq-motivo');
+    cuerpo.reemplaza_id = prqCorrige.id;
+    cuerpo.motivo = motivo;
+  }
+  const b = $('prq-guardar');
+  b.disabled = true;
+  try {
+    const r = await api.pedir('/parque/movimiento', { metodo: 'POST', cuerpo });
+    // Guardado (o ya estaba): lo próximo es otro envío. Punto, tipo y día
+    // quedan, porque un mismo aviso suele traer varias líneas.
+    terminarCorreccion();
+    prqUuid = crypto.randomUUID();
+    $('prq-cantidad').value = '';
+    $('prq-nota').value = '';
+    $('prq-desactivado').checked = false;
+    await cargarParque();
+    $('prq-estado').textContent = r.mensaje;
+    $('prq-cantidad').focus();
+  } catch (e) {
+    // Si no llegó la respuesta, el mismo uuid reintenta sin cargar dos veces.
+    if (e.codigo === 'CONFIRMAR') return pedirConfirmacion(e, confirmado);
+    if (e.codigo === 'UUID_REUSADO') {
+      // Lo de antes ya se había guardado con otros datos: está en la lista para corregirlo.
+      // Este envío es otro: lleva clave nueva. No se reenvía solo (sumaría dos movimientos).
+      prqUuid = crypto.randomUUID();
+      await cargarParque();
+    }
+    fallar(e.campos && !e.campos.avisos ? Object.values(e.campos).join(' ') : (e.message || 'No se pudo guardar.'),
+           e.campos?.fecha ? 'prq-fecha' : e.campos?.cantidad ? 'prq-cantidad' : undefined);
+  } finally {
+    b.disabled = false;
+  }
+}
+
+// Un movimiento igual ya cargado, o un mes que factura la app anterior: decide una persona.
+function pedirConfirmacion(e, previos) {
+  const avisos = e.campos?.avisos ?? [];
+  const codigos = [...previos, ...avisos.map((a) => a.codigo)];
+  $('prq-decision').innerHTML = '<div class="aviso aviso--decision" role="alert"><div>' +
+    avisos.map((a) => '<p>' + esc(a.texto) + '</p>').join('') +
+    '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cmp="prq-confirmar" data-codigos="' + esc(codigos.join(',')) +
+      '">Guardar igual</button><button class="app-btn" type="button" data-cmp="prq-no-guardar">No guardar</button></div></div></div>';
+  $('prq-decision').querySelector('button').focus();
+}
+
+function empezarCorreccion(id) {
+  const m = parque.movimientos.find((x) => x.id === id);
+  if (!m || !$('prq-form')) return;
+  prqCorrige = m;
+  document.querySelector('input[name="prq-tipo"][value="' + m.tipo + '"]').checked = true;
+  $('prq-punto').value = String(m.sitio_id);
+  $('prq-punto').disabled = true;   // se corrige en el mismo punto; otro punto es anular y cargar de nuevo
+  $('prq-fecha').value = m.fecha;
+  $('prq-cantidad').value = String(m.cantidad);
+  $('prq-nota').value = m.nota ?? '';
+  $('prq-desactivado').checked = m.desactivado;
+  $('prq-motivo').value = '';
+  $('prq-motivo-campo').hidden = false;
+  $('prq-no-corregir').hidden = false;
+  $('prq-guardar').textContent = 'Guardar la corrección';
+  $('prq-form-titulo').textContent = 'Corregir: ' + textoMov(m);
+  $('prq-error').hidden = true;
+  $('prq-decision').innerHTML = '';
+  formParque();
+  $('prq-form').scrollIntoView({ block: 'start' });
+  $('prq-cantidad').focus();
+}
+
+function terminarCorreccion() {
+  prqCorrige = null;
+  if (!$('prq-form')) return;
+  $('prq-decision').innerHTML = '';
+  $('prq-punto').disabled = false;
+  $('prq-motivo').value = '';
+  $('prq-motivo-campo').hidden = true;
+  $('prq-no-corregir').hidden = true;
+  $('prq-guardar').textContent = 'Guardar';
+  $('prq-form-titulo').textContent = 'Cargar una entrega o un retiro';
+}
+
+function abrirAnular(b) {
+  const id = b.dataset.id;
+  $('prq-anular-' + id).innerHTML = '<form class="prq-anular-form" data-id="' + esc(id) + '">' +
+    '<div class="app-campo"><label for="prq-motivo-' + esc(id) + '">Por qué se anula</label><input id="prq-motivo-' + esc(id) + '" maxlength="255" /></div>' +
+    '<p class="trabajo-error" role="alert" hidden></p>' +
+    '<div class="cli-acciones"><button class="app-btn app-btn--peligro" type="submit">Anular</button>' +
+    '<button class="app-btn" type="button" data-cmp="prq-anular-cancelar" data-id="' + esc(id) + '">Cancelar</button></div></form>';
+  $('prq-motivo-' + id).focus();
+}
+
+async function anularParque(form) {
+  const err = form.querySelector('.trabajo-error');
+  const motivo = form.querySelector('input').value.trim();
+  err.hidden = true;
+  if (motivo.length < 3) {
+    err.textContent = 'Escribí por qué se anula.';
+    err.hidden = false;
+    form.querySelector('input').focus();
+    return;
+  }
+  const b = form.querySelector('button[type="submit"]');
+  b.disabled = true;
+  try {
+    const r = await api.pedir('/parque/anular', { metodo: 'POST', cuerpo: { id: Number(form.dataset.id), motivo } });
+    await cargarParque();
+    const estado = $('prq-estado');
+    if (estado) {
+      estado.textContent = r.mensaje;
+      estado.focus();
+    }
+  } catch (e) {
+    b.disabled = false;
+    err.textContent = e.campos ? Object.values(e.campos).join(' ') : (e.message || 'No se pudo anular.');
+    err.hidden = false;
+  }
+}
+
+// ------------------------------------------------------------------
 // Certificación mensual (FJ.12)
 // ------------------------------------------------------------------
 async function cargarCertificaciones() {
@@ -447,6 +784,16 @@ async function accion(b) {
   if (que === 'pedir-anular') return pedirAnular(b);
   if (que === 'anular') return anular(b);
   if (que === 'cerrar') return panel('');
+  if (que === 'prq-confirmar') return guardarParque(b.dataset.codigos.split(',').filter(Boolean));
+  if (que === 'prq-no-guardar') { $('prq-decision').innerHTML = ''; $('prq-cantidad').focus(); return; }
+  if (que === 'prq-corregir') return empezarCorreccion(Number(b.dataset.id));
+  if (que === 'prq-no-corregir') { terminarCorreccion(); formParque(); $('prq-cantidad').focus(); return; }
+  if (que === 'prq-anular') return abrirAnular(b);
+  if (que === 'prq-anular-cancelar') {
+    $('prq-anular-' + b.dataset.id).innerHTML = '';
+    document.querySelector('button[data-cmp="prq-anular"][data-id="' + b.dataset.id + '"]')?.focus();
+    return;
+  }
   if (que === 'cert-previa') {
     errorCert('');
     return abrir('/certificacion-mensual/previa?cliente_id=' + encodeURIComponent($('cmp-cert-cliente').value) +
