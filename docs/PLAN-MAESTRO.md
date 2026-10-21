@@ -306,7 +306,7 @@ Revisión adversarial al cerrar la fase (§1.9).
 | **Fase 3** | **225** | **225** | **32,1 %** |
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
-| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada** (falta publicarla, con el OK de Walter) |
+| Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada**. Publicada en producción el 21/10/2026 con el OK de Walter (`851276c`, con FC.0; batería integral 58 de 58), migraciones 0031 a 0040 aplicadas a mano porque producción todavía no tiene los crons |
 | Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 260 | 50 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5. FC.1 a FC.5 cerrados |
 
 ### Fase 6 — pasos cerrados
