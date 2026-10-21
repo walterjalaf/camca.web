@@ -923,7 +923,13 @@ if (await leer.count()) {
 titulo('6j. Disposición de efluentes (F4.2)');
 await adm.waitForSelector('#amb-disp .tar-cabeza', { timeout: 10000 });
 ok(/No hay plantas cargadas/.test(await adm.innerText('#amb-disp')), 'sin plantas, la pantalla dice que no se puede registrar ninguna descarga');
-await adm.click('#amb-disp button[data-sga="amb-planta"]:not([data-id])');
+await adm.click('#amb-disp .tar-cabeza button[data-sga="amb-nueva"]');
+ok(await adm.isDisabled('#amb-planta') && /cargala primero/.test(await adm.innerText('#amb-panel'))
+   && !(await adm.locator('#amb-panel button[data-sga="amb-guardar"]').count()),
+   'sin plantas, el formulario de descarga no ofrece «Registrar» y la lista de plantas dice por qué está vacía');
+await adm.click('#amb-panel button[data-sga="amb-planta"]');
+await adm.waitForSelector('#pl-nombre', { timeout: 5000 });
+ok(true, 'administración pasa del formulario de descarga al alta de la planta');
 await adm.fill('#pl-nombre', 'Planta depuradora OSSE Rawson');
 await adm.fill('#pl-hab', 'Res. 123/2025');
 await adm.fill('#pl-vence', new Date(Date.now() + 200 * 86400e3).toISOString().slice(0, 10));

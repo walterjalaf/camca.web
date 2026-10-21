@@ -162,7 +162,8 @@ function formDescarga(jornadaId) {
   panel('<p class="app-titulo">Registrar una descarga en planta</p>' +
     '<p class="app-nota">Con el manifiesto que dio la planta. Marcá de qué jornadas es lo que se descargó.</p>' +
     '<form class="cli-form"><div class="app-campo"><label for="amb-fecha">Fecha de la descarga</label><input id="amb-fecha" type="date" value="' + hoyArt() + '" /></div>' +
-    '<div class="app-campo"><label for="amb-planta">Planta</label><select id="amb-planta">' + plantas.map((p) => opcion(p.id, p.nombre, '')).join('') + '</select></div>' +
+    '<div class="app-campo"><label for="amb-planta">Planta</label><select id="amb-planta"' + (plantas.length ? '>' + plantas.map((p) => opcion(p.id, p.nombre, '')).join('')
+      : ' disabled><option value="">ninguna habilitada</option>') + '</select></div>' +
     '<div class="app-campo"><label for="amb-vehiculo">Vehículo <span class="conf-opcional">(opcional)</span></label><select id="amb-vehiculo"><option value="">—</option>' +
       d.vehiculos.map((v) => opcion(v.id, v.patente, '')).join('') + '</select></div>' +
     '<div class="app-campo"><label for="amb-litros">Litros recibidos</label><input id="amb-litros" type="number" min="1" max="60000" inputmode="numeric" /></div>' +
@@ -174,10 +175,13 @@ function formDescarga(jornadaId) {
           fechaCorta(j.fecha) + ' · ' + esc(j.ruta) + ' <span class="cli-falta">' + litros(j.litros_recolectados ?? j.litros_estimados) + (j.disposiciones.length ? ' · ya tiene descarga' : '') + '</span></label>').join('') +
         '</fieldset>'
       : '<p class="app-nota">No hay jornadas con servicios hechos en el período elegido.</p>') +
-    (plantas.length ? '' : '<p class="app-nota">No hay ninguna planta con la habilitación vigente: pedile a administración que la cargue.</p>') +
+    (plantas.length ? '' : ctx.soyAdmin
+      ? '<p class="app-nota">No hay ninguna planta con la habilitación vigente: cargala primero y después registrá la descarga.</p>'
+      : '<p class="app-nota">No hay ninguna planta con la habilitación vigente: pedile a administración que la cargue.</p>') +
     '<p class="trabajo-error" id="sga-error" role="alert" hidden></p>' +
     (plantas.length ? botones('data-sga="amb-guardar"', 'Registrar')
-                    : '<div class="cli-acciones"><button class="app-btn" type="button" data-sga="cerrar">Cerrar</button></div>'));
+                    : '<div class="cli-acciones">' + (ctx.soyAdmin ? '<button class="app-btn" type="button" data-sga="amb-planta">Agregar una planta</button>' : '') +
+                      '<button class="app-btn" type="button" data-sga="cerrar">Cerrar</button></div>'));
   $('amb-litros').focus({ preventScroll: true });
 }
 
