@@ -28,5 +28,15 @@
   "0027_ambiental.sql": "b220439976eb77bccfe0a6389a8cdfbc0ef58e9ad2860573c948eb4c32c6a7dd",
   "0028_no_conformidades.sql": "7f47a5428f3372333085c9e9a4f41f1a05776c301e804ae92a2497d7cabb5d4d",
   "0029_ocr_remitos.sql": "7535723a8b3b7a99788957a90108ce2b5d6d6bb69a5fca2d1e963aeff613f565",
-  "0030_revision_fase4.sql": "3346404852d0429cf7e7b01deb1cc9bbd203d5f08a3f9d8ab6f80f5849a4bd93"
+  "0030_revision_fase4.sql": "3346404852d0429cf7e7b01deb1cc9bbd203d5f08a3f9d8ab6f80f5849a4bd93",
+  "0031_flota_recorrido.sql": "c8300bf67cfd5ec0050544dc8c85d228eb16699877383878e786ef618e9b00ff",
+  "0032_rutas_por_dia.sql": "c505fe61d32223741a6adef6c7bd0ae26bdf97163b10f574199ac8a421caa839",
+  "0033_jornada_campana.sql": "bf9e6e297da847f92001fcb8a5445b237b9fbfdefe86bcbe12fc1182f8369fb2",
+  "0034_turno.sql": "168cfec703d9300c3c4a82551f80a099984bf8977d3f248731cf2020c53032a0",
+  "0035_servicio_unidad.sql": "40124e5af7efeafab611cb30aa95d4d5abfa4cfb13fc90de44376f7124bb4660",
+  "0036_odometro.sql": "1b5049dca3adac4cf5640c6d03b9b4a16e42cfefe9577236551c0c1c6567dec1",
+  "0037_combustible.sql": "f83119c14130884ba4de87bbcffd2aca7227117b96e499a2edd2198c59c49c24",
+  "0038_certificacion_mensual.sql": "c2c5a1c57f7fe185f4bd8a9de71bd72aae191ee144ad5b3f6db2f2332def5006",
+  "0039_turno_origen.sql": "791e2c96b63d53031077a1c4ba1ed63d1b83139678be5d6e29eb0b91bf433fdf",
+  "0040_parada_uuid.sql": "5d30d34793c683d353993699f2c38fc5ae10af0afb90586ff98ed4d06e2676f0"
 }

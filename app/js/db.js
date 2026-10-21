@@ -117,6 +117,12 @@ export async function borrar(almacen, clave) {
   await new Promise((res, rej) => { t.oncomplete = res; t.onerror = () => rej(t.error); });
 }
 
+/** Las claves de un almacén (para limpiar borradores viejos). */
+export async function claves(almacen) {
+  const t = await tx([almacen], 'readonly');
+  return comoPromesa(t.objectStore(almacen).getAllKeys());
+}
+
 export async function todos(almacen, indice, valor) {
   const t = await tx([almacen], 'readonly');
   const st = t.objectStore(almacen);

@@ -40,9 +40,27 @@ return [
     // --- Evidencias (viven fuera de public_html; las sirve PHP con sesión) ---
     'GET /evidencia/{uuid}' => ['handler' => 'evidencia', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR]],
 
+    // --- Informe del turno (FJ.11) ---
+    'GET /turno/{uuid}/informe'  => ['handler' => 'informe_turno', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR],
+                                     'limite' => ['usuario' => [120, 3600]]],
+    'POST /turno/{uuid}/enlace'  => ['handler' => 'informe_turno', 'roles' => [Policy::CHOFER, Policy::SUPERVISOR],
+                                     'limite' => ['usuario' => [120, 3600]]],
+    // Sin sesión: lo abre quien recibe el WhatsApp. Firmado y con vencimiento.
+    'GET /informe-turno/{uuid}'  => ['handler' => 'informe_turno', 'roles' => [Policy::PUBLICO],
+                                     'limite' => ['ip' => [300, 3600]]],
+
     // --- Supervisión ---
     'GET /jornadas'      => ['handler' => 'jornada', 'roles' => [Policy::SUPERVISOR]],
     'GET /flota'         => ['handler' => 'flota',   'roles' => [Policy::SUPERVISOR]],
+    // El recorrido de un día suma miles de posiciones y la pantalla lo pide
+    // cada 30 segundos mientras se mira el día de hoy: límite más bajo.
+    'GET /flota/recorrido' => ['handler' => 'flota', 'roles' => [Policy::SUPERVISOR],
+                               'limite' => ['usuario' => [600, 3600]]],
+    // Mapa de calles del panel: una pantalla son unas veinte teselas, y cada
+    // una que todavía no esté guardada es un pedido al proveedor del mapa.
+    // El tope sobra para una persona mirando; no alcanza para bajarse una zona.
+    'GET /tesela/{z}/{x}/{y}' => ['handler' => 'tesela', 'roles' => [Policy::SUPERVISOR],
+                                  'limite' => ['usuario' => [3000, 3600]]],
     'GET /consultas'     => ['handler' => 'consultas', 'roles' => [Policy::SUPERVISOR]],
     // Recorre hasta 92 días de paradas y lo calcula al vuelo: el límite es
     // más bajo que el del resto a propósito.
@@ -63,6 +81,15 @@ return [
     'POST /remito'         => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
     'GET /remito/{id}'     => ['handler' => 'remito', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Certificación mensual por cliente (FJ.12) ---
+    // Como el remito, emitirla es un acto de la oficina. La vista previa arma
+    // el mes entero desde las tablas vivas: límite por usuario.
+    'GET /certificaciones-mensuales'    => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+    'GET /certificacion-mensual/previa' => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR],
+                                            'limite' => ['usuario' => [240, 3600]]],
+    'POST /certificacion-mensual'       => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+    'GET /certificacion-mensual/{id}'   => ['handler' => 'certificacion_mensual', 'roles' => [Policy::SUPERVISOR]],
+
     // --- Auditoría (F2.5) ---
     // Con ?verificar=1 recorre las dos cadenas enteras: límite más bajo.
     'GET /auditoria'       => ['handler' => 'auditoria', 'roles' => [Policy::SUPERVISOR],
@@ -71,6 +98,10 @@ return [
     // --- Maestro de clientes (F3.1) ---
     'GET /clientes'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
     'POST /cliente'                => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    // Alta de clientes y de sus puntos (S36): los carga la coordinación (H26).
+    'POST /cliente/nuevo'          => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sitio'                  => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
+    'POST /sitio/estado'           => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
     // Fusionar y deshacer cambian a quién se le factura cada sitio: es de
     // administración, no de la coordinación del día.
     'POST /clientes/fusion'          => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
@@ -119,6 +150,14 @@ return [
     'POST /campana'              => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
     'POST /campana/cancelar'     => ['handler' => 'asignaciones', 'roles' => [Policy::SUPERVISOR]],
 
+    // --- Panel de campañas (FJ.13) ---
+    // El consumo mide el GPS de cada día con odómetro: límite por usuario.
+    'GET /campanas/dia'              => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'GET /campanas/fuera-inventario' => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'POST /campanas/conciliar'       => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR]],
+    'GET /campanas/consumo'          => ['handler' => 'campanas', 'roles' => [Policy::SUPERVISOR],
+                                        'limite' => ['usuario' => [240, 3600]]],
+
     // --- Dashboards de trazabilidad (F3.9) ---
     'GET /indicadores'           => ['handler' => 'indicadores', 'roles' => [Policy::SUPERVISOR]],
 
@@ -130,6 +169,9 @@ return [
                                      'limite' => ['usuario' => [120, 3600]]],
     'GET /portal/remito/{id}'    => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
                                      'limite' => ['usuario' => [300, 3600]]],
+    // Sus certificaciones mensuales (FJ.14): misma regla, una ajena da 404.
+    'GET /portal/certificacion/{id}' => ['handler' => 'portal', 'roles' => [Policy::CLIENTE],
+                                         'limite' => ['usuario' => [300, 3600]]],
     'POST /clientes/acceso'      => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
     'POST /clientes/acceso/baja' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 

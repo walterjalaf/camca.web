@@ -13,6 +13,7 @@
 import * as camara from './camara.js';
 import { PadFirma } from './firma.js';
 import * as cola from './cola.js';
+import * as unidades from './unidades.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -33,8 +34,15 @@ export function cerrarParada(parada, contexto = {}) {
       resolver,
     };
 
-    $('dlg-titulo').textContent = parada.nombre;
-    $('dlg-sub').textContent = parada.direccion || ('Parada ' + parada.orden);
+    // «Sumar baños» (revisión de la Fase 5): en una parada ya hecha, otro
+    // turno suma los suyos sin deshacerla. Sin fotos de la parada ni
+    // conformidad: eso fue del cierre.
+    const solo = !!contexto.soloUnidades;
+    $('dlg-col-fotos').hidden = solo;
+    $('dlg-conformidad').hidden = solo;
+    $('dlg-titulo').textContent = solo ? 'Sumar baños · ' + parada.nombre : parada.nombre;
+    $('dlg-sub').textContent = solo ? 'Los baños y desagotes de este turno. Lo que cargaron otros turnos queda como está.'
+      : (parada.direccion || ('Parada ' + parada.orden));
     $('dlg-cantidad').value = String(parada.cantidad_plan ?? 1);
     $('dlg-error').textContent = '';
     $('dlg-miniaturas').innerHTML = '';
@@ -70,7 +78,12 @@ export function cerrarParada(parada, contexto = {}) {
     // la primera vez que ese bloque se muestra.
     elegirConformidad('nadie');
 
-    $('dlg-cantidad').focus();
+    // Registro baño por baño (FJ.6): si el cliente lo pide, el diálogo
+    // cambia la cantidad por la lista de baños y desagotes, y recupera el
+    // borrador si había uno a medio cargar.
+    unidades.preparar(parada, contexto).then((porUnidad) => {
+      if (!porUnidad) $('dlg-cantidad').focus();
+    });
   });
 }
 
@@ -126,6 +139,8 @@ function faltaEnConformidad() {
 
 function cerrarDialogo(resultado) {
   if (!estado) return;
+  // Cancelar no borra el borrador de los baños: lo cargado no se pierde.
+  if (resultado === null) unidades.soltar();
   estado.camaraViva?.cerrar();
   estado.pad?.destruir();
   $('dialogo').hidden = true;
@@ -203,6 +218,8 @@ function pintarMiniaturas() {
 // Conexion con la pantalla
 // ------------------------------------------------------------------
 export function montarDialogo() {
+  unidades.montarUnidades();
+
   // --- Cámara en vivo ---
   $('dlg-abrir-camara')?.addEventListener('click', async () => {
     if (!estado) return;
@@ -286,13 +303,22 @@ export function montarDialogo() {
   // --- Confirmar ---
   $('dlg-confirmar')?.addEventListener('click', async () => {
     if (!estado) return;
-    const cantidad = parseInt($('dlg-cantidad').value, 10);
-    if (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99) {
+    const porUnidad = unidades.activas();
+    const cantidad = porUnidad ? null : parseInt($('dlg-cantidad').value, 10);
+    if (porUnidad) {
+      const faltaUnidad = unidades.falta();
+      if (faltaUnidad) {
+        $('dlg-error').textContent = faltaUnidad;
+        return;
+      }
+    } else if (!Number.isFinite(cantidad) || cantidad < 0 || cantidad > 99) {
       $('dlg-error').textContent = 'La cantidad tiene que ser un número entre 0 y 99.';
       return;
     }
 
-    const falta = faltaEnConformidad();
+    const soloUnidades = !!estado.contexto.soloUnidades;
+    if (soloUnidades && !porUnidad) return;
+    const falta = soloUnidades ? null : faltaEnConformidad();
     if (falta) {
       $('dlg-error').textContent = falta;
       return;
@@ -306,10 +332,11 @@ export function montarDialogo() {
       const { parada, contexto } = estado;
       const adjuntos = [];
 
-      for (const f of estado.fotos) {
+      for (const f of soloUnidades ? [] : estado.fotos) {
         const uuid = await cola.encolarAdjunto('foto', f.blob, {
           jornada_id: contexto.jornada_id,
           parada_orden: parada.orden,
+          parada_uuid: parada.uuid ?? null,
           sha256: f.sha256,
         });
         adjuntos.push({ uuid, tipo: 'foto' });
@@ -317,7 +344,7 @@ export function montarDialogo() {
 
       let firma = null;
       let firmaUuid = null;
-      if (estado.conformidad !== 'nadie' && estado.pad?.hayFirma()) {
+      if (!soloUnidades && estado.conformidad !== 'nadie' && estado.pad?.hayFirma()) {
         firma = await estado.pad.aBlob({
           firmante: $('dlg-firmante').value.trim() || parada.responsable || '',
           sitio: parada.nombre,
@@ -325,6 +352,7 @@ export function montarDialogo() {
         const uuid = await cola.encolarAdjunto('firma', firma.blob, {
           jornada_id: contexto.jornada_id,
           parada_orden: parada.orden,
+          parada_uuid: parada.uuid ?? null,
           sha256: firma.sha256,
         });
         adjuntos.push({ uuid, tipo: 'firma' });
@@ -332,7 +360,7 @@ export function montarDialogo() {
       }
 
       const texto = (id) => $(id).value.trim() || null;
-      const conformidad = estado.conformidad === 'nadie' ? null : {
+      const conformidad = soloUnidades || estado.conformidad === 'nadie' ? null : {
         resultado: estado.conformidad,
         receptor_nombre: texto('dlg-firmante'),
         receptor_documento: texto('dlg-receptor-doc'),
@@ -341,13 +369,21 @@ export function montarDialogo() {
         firma_uuid: firmaUuid,
       };
 
+      // Los baños y desagotes: sus fotos a la cola, y los servicios para que
+      // campo.js los mande antes del cierre de la parada (FJ.6).
+      // El borrador se borra en campo.js, cuando el cierre ya está en la cola.
+      const u = porUnidad ? await unidades.encolar() : null;
+      const borrador = porUnidad ? unidades.claveBorrador() : null;
+
       cerrarDialogo({
-        cantidad_real: cantidad,
+        cantidad_real: porUnidad ? u.cantidad : cantidad,
         firmante: conformidad ? conformidad.receptor_nombre : null,
         firmada: !!firma,
-        fotos: estado?.fotos.length ?? 0,
-        adjuntos,
+        fotos: (estado?.fotos.length ?? 0) + (u?.fotos ?? 0),
+        adjuntos: [...adjuntos, ...(u?.adjuntos ?? [])],
         conformidad,
+        servicios: u?.servicios ?? [],
+        borrador,
       });
     } catch (e) {
       $('dlg-error').textContent = 'No se pudo guardar: ' + e.message;

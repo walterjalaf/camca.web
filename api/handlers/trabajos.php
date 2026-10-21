@@ -74,7 +74,7 @@ $paradas = Db::todas(
     "SELECT pe.id, pe.jornada_id, pe.orden, pe.estado, pe.flujo, pe.motivo,
             pe.cantidad_plan, pe.cantidad_real, pe.conciliacion,
             s.nombre AS sitio, c.nombre AS cliente,
-            r.nombre AS ruta,
+            COALESCE(r.nombre, cj.nombre) AS ruta,
             (SELECT COUNT(*) FROM evidencia e WHERE e.parada_id = pe.id AND e.completa = 1) AS ev_ok,
             (SELECT COUNT(*) FROM evidencia e WHERE e.parada_id = pe.id AND e.completa = 0) AS ev_incompletas,
             (SELECT g.id FROM registro g WHERE g.unico_activo = CONCAT('R28-', pe.id)) AS r28_id,
@@ -86,11 +86,12 @@ $paradas = Db::todas(
               WHERE m.unico_activo = CONCAT('REM-', pe.id) AND e.tipo = 'emision') AS remito_firma
        FROM parada_ejecucion pe
        JOIN jornada j        ON j.id = pe.jornada_id
-       JOIN ruta_plantilla r ON r.id = j.ruta_id
+  LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+  LEFT JOIN campana cj       ON cj.id = j.campana_id
        JOIN sitio s          ON s.id = pe.sitio_id
   LEFT JOIN cliente c        ON c.id = s.cliente_id
       WHERE j.fecha = :f
-      ORDER BY r.dia_semana, pe.jornada_id, pe.orden",
+      ORDER BY COALESCE(r.dia_semana, 9), pe.jornada_id, pe.orden",
     [':f' => $fecha]
 );
 

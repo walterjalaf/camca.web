@@ -99,13 +99,16 @@ function pintarDisposicion() {
     '<li><b>' + r.con_disposicion + '</b><span>con descarga trazada</span></li>' +
     '<li><b>' + r.pendientes + '</b><span>en plazo</span></li>' +
     '<li><b>' + r.sin_disposicion + '</b><span>sin descarga</span></li>' +
-    '<li><b>' + litros(r.litros_dispuestos) + '</b><span>recibidos en planta, de ' + litros(r.litros_estimados) + ' estimados</span></li></ul>';
+    '<li><b>' + litros(r.litros_dispuestos) + '</b><span>recibidos en planta, de ' + litros(r.litros_recolectados ?? r.litros_estimados) + ' recolectados' +
+      (r.litros_desagote ? ' (' + litros(r.litros_estimados) + ' estimados por baños y ' + litros(r.litros_desagote) + ' medidos en desagotes)' : ' estimados') +
+      '</span></li></ul>';
 
   const jornadas = d.jornadas.length
     ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Jornada</th><th>Servicios</th><th>Estimado</th>' +
       '<th>Descarga en planta</th><th>Estado</th><th></th></tr></thead><tbody>' +
       d.jornadas.map((j) => '<tr data-jornada="' + j.jornada_id + '"><td><b>' + fechaCorta(j.fecha) + '</b><div class="cli-falta">' + esc(j.ruta) + '</div></td>' +
-        '<td>' + j.servicios + '<div class="cli-falta">' + j.banos + ' baños</div></td><td class="trabajo-doc">' + litros(j.litros_estimados) + '</td>' +
+        '<td>' + j.servicios + '<div class="cli-falta">' + j.banos + ' baños</div></td><td class="trabajo-doc">' + litros(j.litros_estimados) +
+        (j.litros_desagote ? '<div class="cli-falta">+ ' + litros(j.litros_desagote) + ' medidos en desagotes</div>' : '') + '</td>' +
         '<td>' + (j.disposiciones.length
           ? j.disposiciones.map((x) => fechaCorta(x.fecha) + ' · ' + esc(x.planta) + '<div class="cli-falta">manifiesto ' + esc(x.manifiesto) + ' · ' + litros(x.litros_asignados) + '</div>').join('')
           : '—') + '</td>' +
@@ -146,7 +149,7 @@ function pintarDisposicion() {
     '<button class="app-btn" type="button" data-sga="amb-ver">Ver</button></div>' + conteos +
     '<p class="app-titulo sga-sub">Alertas</p>' + alertas +
     '<p class="app-titulo sga-sub">Jornadas</p>' + jornadas +
-    '<p class="app-nota">Estimado: baños atendidos × ' + d.config.litros_por_bano + ' L. Plazo para descargar: ' + d.config.plazo_dias + ' días desde la jornada.</p>' +
+    '<p class="app-nota">Estimado: baños atendidos × ' + d.config.litros_por_bano + ' L. Medido: lo que el chofer anotó en cada desagote, que es un dato. Plazo para descargar: ' + d.config.plazo_dias + ' días desde la jornada.</p>' +
     '<p class="app-titulo sga-sub">Descargas</p>' + descargas +
     '<p class="app-titulo sga-sub">Plantas de tratamiento</p>' + plantas +
     '<p class="trabajo-error" id="amb-error-lista" role="alert" hidden></p></div>';
@@ -168,7 +171,7 @@ function formDescarga(jornadaId) {
     (candidatas.length
       ? '<fieldset class="plan-activos"><legend>Jornadas que vacía</legend>' + candidatas.map((j) =>
           '<label><input type="checkbox" name="amb-jornada" value="' + j.jornada_id + '"' + (String(j.jornada_id) === String(jornadaId) ? ' checked' : '') + ' /> ' +
-          fechaCorta(j.fecha) + ' · ' + esc(j.ruta) + ' <span class="cli-falta">' + litros(j.litros_estimados) + (j.disposiciones.length ? ' · ya tiene descarga' : '') + '</span></label>').join('') +
+          fechaCorta(j.fecha) + ' · ' + esc(j.ruta) + ' <span class="cli-falta">' + litros(j.litros_recolectados ?? j.litros_estimados) + (j.disposiciones.length ? ' · ya tiene descarga' : '') + '</span></label>').join('') +
         '</fieldset>'
       : '<p class="app-nota">No hay jornadas con servicios hechos en el período elegido.</p>') +
     (plantas.length ? '' : '<p class="app-nota">No hay ninguna planta con la habilitación vigente: pedile a administración que la cargue.</p>') +

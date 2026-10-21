@@ -105,7 +105,7 @@ final class Formulario
     {
         $p = Db::una(
             'SELECT pe.*, j.fecha, j.r23_numero, j.km_fuente,
-                    r.nombre AS ruta,
+                    COALESCE(r.nombre, cj.nombre) AS ruta,
                     s.nombre AS sitio_nombre, s.direccion AS sitio_direccion,
                     s.lat, s.lon, s.geo_calidad, s.geo_nota,
                     c.id AS cliente_id, c.nombre AS cliente_nombre, c.provisorio AS cliente_provisorio,
@@ -116,7 +116,8 @@ final class Formulario
                       WHERE e.parada_id = pe.id AND e.tipo = :firma AND e.completa = 1) AS firmas
                FROM parada_ejecucion pe
                JOIN jornada j        ON j.id = pe.jornada_id
-               JOIN ruta_plantilla r ON r.id = j.ruta_id
+          LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+          LEFT JOIN campana cj       ON cj.id = j.campana_id
                JOIN sitio s          ON s.id = pe.sitio_id
           LEFT JOIN cliente c        ON c.id = s.cliente_id
           LEFT JOIN usuario u        ON u.id = j.chofer_id

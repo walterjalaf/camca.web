@@ -194,11 +194,14 @@ final class Ambiental
         $tol = self::tolerancia();
 
         $servicios = Db::todas(
-            "SELECT pe.id AS parada_id, pe.jornada_id, j.fecha, r.nombre AS ruta, s.nombre AS sitio, c.nombre AS cliente,
-                    COALESCE(pe.cantidad_real, pe.cantidad_plan) AS banos
+            "SELECT pe.id AS parada_id, pe.jornada_id, j.fecha, COALESCE(r.nombre, cj.nombre) AS ruta, s.nombre AS sitio, c.nombre AS cliente,
+                    COALESCE(pe.cantidad_real, pe.cantidad_plan) AS banos,
+                    (SELECT COALESCE(SUM(su.litros), 0) FROM servicio_unidad su
+                      WHERE su.parada_id = pe.id AND su.tipo = 'desagote' AND su.estado = 'vigente') AS litros_desagote
                FROM parada_ejecucion pe
                JOIN jornada j         ON j.id = pe.jornada_id
-               JOIN ruta_plantilla r  ON r.id = j.ruta_id
+               LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id
+               LEFT JOIN campana cj   ON cj.id = j.campana_id
                JOIN sitio s           ON s.id = pe.sitio_id
                LEFT JOIN cliente c    ON c.id = s.cliente_id
               WHERE pe.estado = 'ejecutada' AND j.fecha BETWEEN :d AND :h
@@ -210,10 +213,15 @@ final class Ambiental
         foreach ($servicios as $s) {
             $j = (int) $s['jornada_id'];
             $jornadas[$j] ??= ['jornada_id' => $j, 'fecha' => $s['fecha'], 'ruta' => $s['ruta'], 'servicios' => 0, 'banos' => 0,
-                               'litros_estimados' => 0, 'litros_dispuestos' => 0, 'disposiciones' => [], 'alertas' => []];
+                               'litros_estimados' => 0, 'litros_desagote' => 0, 'litros_recolectados' => 0,
+                               'litros_dispuestos' => 0, 'disposiciones' => [], 'alertas' => []];
             $jornadas[$j]['servicios']++;
             $jornadas[$j]['banos'] += (int) $s['banos'];
+            // Lo recolectado es lo ESTIMADO por baño (S17) más lo MEDIDO en
+            // cada desagote (FJ.7): el desagote es un dato, no una estimación.
             $jornadas[$j]['litros_estimados'] += (int) $s['banos'] * $lxb;
+            $jornadas[$j]['litros_desagote'] += (int) $s['litros_desagote'];
+            $jornadas[$j]['litros_recolectados'] = $jornadas[$j]['litros_estimados'] + $jornadas[$j]['litros_desagote'];
         }
 
         if ($jornadas !== []) {
@@ -234,13 +242,16 @@ final class Ambiental
                 $dids = implode(',', array_unique(array_map(static fn($x) => (int) $x['id'], $disp)));
                 foreach (Db::todas(
                     "SELECT dj.disposicion_id, dj.jornada_id,
-                            COALESCE(SUM(CASE WHEN pe.estado = 'ejecutada' THEN COALESCE(pe.cantidad_real, pe.cantidad_plan) END), 0) AS banos
+                            COALESCE(SUM(CASE WHEN pe.estado = 'ejecutada' THEN COALESCE(pe.cantidad_real, pe.cantidad_plan) END), 0) AS banos,
+                            (SELECT COALESCE(SUM(su.litros), 0) FROM servicio_unidad su JOIN parada_ejecucion px ON px.id = su.parada_id
+                              WHERE su.jornada_id = dj.jornada_id AND su.tipo = 'desagote' AND su.estado = 'vigente' AND px.estado = 'ejecutada') AS desagote
                        FROM amb_disposicion_jornada dj
                        LEFT JOIN parada_ejecucion pe ON pe.jornada_id = dj.jornada_id
                       WHERE dj.disposicion_id IN ($dids)
                       GROUP BY dj.disposicion_id, dj.jornada_id"
                 ) as $x) {
-                    $estPorDisp[(int) $x['disposicion_id']][(int) $x['jornada_id']] = (int) $x['banos'] * $lxb;
+                    // Se reparte en proporción a lo recolectado, desagotes incluidos.
+                    $estPorDisp[(int) $x['disposicion_id']][(int) $x['jornada_id']] = (int) $x['banos'] * $lxb + (int) $x['desagote'];
                 }
             }
             $reparto = [];
@@ -270,9 +281,10 @@ final class Ambiental
                 $jornadas[$j]['alertas'][] = ['codigo' => 'fuera_de_plazo', 'nivel' => 'media',
                     'texto' => 'Descargada el ' . $primera . ', fuera del plazo de ' . $plazo . ' días.'];
             }
-            if ($x['litros_dispuestos'] < $x['litros_estimados'] * (1 - $tol)) {
+            if ($x['litros_dispuestos'] < $x['litros_recolectados'] * (1 - $tol)) {
                 $jornadas[$j]['alertas'][] = ['codigo' => 'volumen_bajo', 'nivel' => 'media',
-                    'texto' => 'La planta recibió ' . $x['litros_dispuestos'] . ' L de unos ' . $x['litros_estimados'] . ' L estimados.'];
+                    'texto' => 'La planta recibió ' . $x['litros_dispuestos'] . ' L de unos ' . $x['litros_recolectados'] . ' L recolectados' .
+                               ($x['litros_desagote'] > 0 ? ' (' . $x['litros_estimados'] . ' estimados por baños y ' . $x['litros_desagote'] . ' medidos en desagotes).' : ' estimados.')];
             }
         }
 
@@ -281,6 +293,7 @@ final class Ambiental
             return [
                 'parada_id' => (int) $s['parada_id'], 'jornada_id' => (int) $s['jornada_id'], 'fecha' => $s['fecha'], 'ruta' => $s['ruta'],
                 'sitio' => $s['sitio'], 'cliente' => $s['cliente'], 'banos' => (int) $s['banos'], 'litros_estimados' => (int) $s['banos'] * $lxb,
+                'litros_desagote' => (int) $s['litros_desagote'], 'litros_recolectados' => (int) $s['banos'] * $lxb + (int) $s['litros_desagote'],
                 'disposiciones' => array_map(static fn($d) => ['id' => $d['id'], 'fecha' => $d['fecha'], 'planta' => $d['planta'],
                                                               'manifiesto' => $d['manifiesto']], $j['disposiciones']),
                 'alertas' => $j['alertas'],
@@ -329,8 +342,9 @@ final class Ambiental
             'jornadas' => $d['jornadas'] ?? '',
         ], Db::todas(
             "SELECT d.*, p.nombre AS planta, v.patente,
-                    (SELECT GROUP_CONCAT(CONCAT(DATE_FORMAT(j.fecha, '%d/%m'), ' ', r.nombre) ORDER BY j.fecha SEPARATOR ' · ')
-                       FROM amb_disposicion_jornada dj JOIN jornada j ON j.id = dj.jornada_id JOIN ruta_plantilla r ON r.id = j.ruta_id
+                    (SELECT GROUP_CONCAT(CONCAT(DATE_FORMAT(j.fecha, '%d/%m'), ' ', COALESCE(r.nombre, cj.nombre)) ORDER BY j.fecha SEPARATOR ' · ')
+                       FROM amb_disposicion_jornada dj JOIN jornada j ON j.id = dj.jornada_id
+                       LEFT JOIN ruta_plantilla r ON r.id = j.ruta_id LEFT JOIN campana cj ON cj.id = j.campana_id
                       WHERE dj.disposicion_id = d.id) AS jornadas
                FROM amb_disposicion d JOIN amb_planta p ON p.id = d.planta_id LEFT JOIN vehiculo v ON v.id = d.vehiculo_id
               WHERE d.fecha BETWEEN :d AND :h ORDER BY d.fecha DESC, d.id DESC",
@@ -346,6 +360,7 @@ final class Ambiental
                 'servicios' => count($t['servicios']), 'con_disposicion' => $conDisp, 'pendientes' => $pend,
                 'sin_disposicion' => count($t['servicios']) - $conDisp - $pend,
                 'litros_estimados' => $sumar('litros_estimados'), 'litros_dispuestos' => $sumar('litros_dispuestos'),
+                'litros_desagote' => $sumar('litros_desagote'), 'litros_recolectados' => $sumar('litros_recolectados'),
             ],
             'jornadas' => $t['jornadas'], 'alertas' => $alertas, 'descargas' => $descargas, 'plantas' => $plantas,
             'vehiculos' => array_map(static fn($v) => ['id' => (int) $v['id'], 'patente' => $v['patente']],
@@ -370,9 +385,10 @@ final class Ambiental
                 $e($fc($d['fecha'])) . ' · ' . $e($d['planta']) . ' · manifiesto ' . $e($d['manifiesto']) . ' · ' . $e($d['litros_asignados']) . ' L', $j['disposiciones']));
             $alertas = $j['alertas'] === [] ? 'Trazada' : implode('<br>', array_map(static fn($a) => $e($a['texto']), $j['alertas']));
             $filas .= '<tr><td>' . $e($fc($j['fecha'])) . '</td><td>' . $e($j['ruta']) . '</td><td class="n">' . $j['servicios'] . '</td>' .
-                      '<td class="n">' . $j['banos'] . '</td><td class="n">' . $j['litros_estimados'] . '</td><td>' . $desc . '</td><td>' . $alertas . '</td></tr>';
+                      '<td class="n">' . $j['banos'] . '</td><td class="n">' . $j['litros_estimados'] . '</td><td class="n">' .
+                      ($j['litros_desagote'] > 0 ? $j['litros_desagote'] : '—') . '</td><td>' . $desc . '</td><td>' . $alertas . '</td></tr>';
         }
-        if ($filas === '') $filas = '<tr><td colspan="7">No hubo servicios ejecutados en el período.</td></tr>';
+        if ($filas === '') $filas = '<tr><td colspan="8">No hubo servicios ejecutados en el período.</td></tr>';
         $plantas = implode('', array_map(static fn($x) => '<tr><td>' . $e($x['nombre']) . '</td><td>' . $e($x['operador'] ?? '') . '</td><td>' .
             $e($x['habilitacion']) . '</td><td>' . $e($x['habilitacion_vence'] ? $fc($x['habilitacion_vence']) : 'sin vencimiento declarado') . '</td></tr>', $p['plantas']));
         $r = $p['resumen'];
@@ -401,11 +417,11 @@ table.datos td.n { text-align: right; font-variant-numeric: tabular-nums; }
   <section class="bloque"><h2>Resumen</h2>
     <p class="resumen"><span>{$r['servicios']} servicios ejecutados</span><span>{$r['con_disposicion']} con descarga trazada</span>
       <span>{$r['pendientes']} en plazo</span><span>{$r['sin_disposicion']} sin descarga</span>
-      <span>{$r['litros_estimados']} L estimados</span><span>{$r['litros_dispuestos']} L recibidos en planta</span></p>
-    <p>Litros estimados: baños atendidos × {$p['config']['litros_por_bano']} L. Plazo para descargar: {$p['config']['plazo_dias']} días desde la jornada.</p>
+      <span>{$r['litros_estimados']} L estimados</span><span>{$r['litros_desagote']} L medidos en desagotes</span><span>{$r['litros_dispuestos']} L recibidos en planta</span></p>
+    <p>Litros estimados: baños atendidos × {$p['config']['litros_por_bano']} L. Litros medidos: los que el chofer anotó en cada desagote; son un dato, no una estimación. Plazo para descargar: {$p['config']['plazo_dias']} días desde la jornada.</p>
   </section>
   <section class="bloque"><h2>Jornadas</h2>
-    <table class="datos"><thead><tr><th>Fecha</th><th>Ruta</th><th>Servicios</th><th>Baños</th><th>Litros est.</th><th>Descarga en planta</th><th>Estado</th></tr></thead>
+    <table class="datos"><thead><tr><th>Fecha</th><th>Ruta</th><th>Servicios</th><th>Baños</th><th>Litros est.</th><th>Desagotes (L medidos)</th><th>Descarga en planta</th><th>Estado</th></tr></thead>
     <tbody>{$filas}</tbody></table></section>
   <section class="bloque"><h2>Plantas de tratamiento</h2>
     <table class="datos"><thead><tr><th>Planta</th><th>Operador</th><th>Habilitación</th><th>Vence</th></tr></thead><tbody>{$plantas}</tbody></table></section>

@@ -17,7 +17,10 @@ require_once dirname(__DIR__) . '/lib/Pin.php';
 function preguntar(string $texto, bool $oculto = false): string
 {
     fwrite(STDOUT, $texto);
-    if ($oculto && PHP_OS_FAMILY !== 'Windows') {
+    // En Hostinger compartido shell_exec esta en disable_functions y en PHP 8
+    // llamarla corta el script aunque lleve @. Sin stty la clave se ve al
+    // tipearla, pero el script sigue.
+    if ($oculto && PHP_OS_FAMILY !== 'Windows' && function_exists('shell_exec')) {
         @shell_exec('stty -echo 2>/dev/null');
         $v = trim((string) fgets(STDIN));
         @shell_exec('stty echo 2>/dev/null');

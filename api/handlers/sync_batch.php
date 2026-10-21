@@ -42,6 +42,7 @@ $ahora = time();
 $aceptados = [];
 $duplicados = [];
 $rechazados = [];
+$jornadasTocadas = [];   // jornadas con algun evento aceptado en este lote
 
 foreach ($eventos as $ev) {
     $uuid = is_string($ev['uuid'] ?? null) ? strtolower($ev['uuid']) : null;
@@ -62,6 +63,23 @@ foreach ($eventos as $ev) {
     // Un telefono viejo no la manda: es la ronda 0, que es lo que siempre fue.
     $ronda     = isset($ev['ronda']) ? max(0, min(999, (int) $ev['ronda'])) : 0;
 
+    // Un punto agregado en el campo se busca por su uuid y no por el número
+    // que le puso el teléfono (revisión de la Fase 5): dos teléfonos de la
+    // misma cuadrilla sin señal pueden haber elegido el mismo número, y con
+    // él el cierre de uno se tomaba por un reenvío del otro. Se resuelve
+    // ANTES de guardar el evento, para que su clave de negocio sea la de la
+    // parada de verdad.
+    $datosEv = is_array($ev['datos'] ?? null) ? $ev['datos'] : [];
+    if ($jornadaId !== null && $tipo !== 'parada_agregada' && isset($datosEv['parada_uuid'])) {
+        $real = Servicio::ordenDePunto($jornadaId, $datosEv['parada_uuid']);
+        if ($real === null) {
+            $rechazados[] = ['uuid' => $uuid, 'motivo' => 'El punto agregado todavía no llegó al servidor.', 'codigo' => 'PARADA_DESCONOCIDA'];
+            continue;
+        }
+        if ($orden !== null) $orden = $real;
+        if (isset($datosEv['parada_orden'])) $ev['datos']['parada_orden'] = $real;
+    }
+
     // Hora del telefono y desfase respecto del servidor. Se guardan los dos:
     // un reloj corrido tiene que poder verse, no descubrirse en una auditoria.
     $ocurridoMs = isset($ev['ocurrido_ms']) ? (int) $ev['ocurrido_ms'] : $ahora * 1000;
@@ -74,9 +92,12 @@ foreach ($eventos as $ev) {
     // papel que el cliente ve y que después se certifica. Misma regla que
     // jornada.php: la jornada sin dueño se acepta (el cron la crea sin chofer),
     // la de otro no. Se rechaza con motivo y el teléfono lo deja en su cola.
+    // La regla vive en Jornada::puedeEscribir (FJ.3: también la cuadrilla
+    // asignada ese día). Una jornada que no existe pasa como siempre: el
+    // evento se guarda y no tiene efecto.
     if ($jornadaId !== null) {
-        $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
-        if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+        $existe = Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+        if ($existe !== null && $existe !== false && !Jornada::puedeEscribir($jornadaId, (int) $u['id'])) {
             Log::aviso('sync_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
             $rechazados[] = ['uuid' => $uuid, 'motivo' => 'la jornada es de otro chofer'];
             continue;
@@ -84,7 +105,11 @@ foreach ($eventos as $ev) {
     }
 
     try {
-        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId) {
+        Db::tx(static function () use ($ev, $uuid, $tipo, $jornadaId, $orden, $ronda, $sitioId, $ocurridoUtc, $delta, $dispositivoId, $u) {
+            // El duplicado es el del evento, no cualquier clave repetida al
+            // aplicarlo (revisión de la Fase 5): ésas se tomaban también por
+            // «ya estaba» y el dato se perdía en silencio.
+            try {
             Db::q(
                 'INSERT INTO evento_sync (uuid, jornada_id, sitio_id, parada_orden, ronda, dispositivo_id, tipo, payload, ocurrido_utc, recibido_utc, delta_reloj_ms)
                  VALUES (:u, :j, :s, :o, :r, :d, :t, :p, :oc, UTC_TIMESTAMP(), :dr)',
@@ -101,24 +126,40 @@ foreach ($eventos as $ev) {
                     ':dr' => $delta,
                 ]
             );
+            } catch (PDOException $e) {
+                if (Db::esDuplicado($e)) throw new CamcaEventoDuplicado();
+                throw $e;
+            }
             camca_aplicar_evento($tipo, $jornadaId, $orden, $ev['datos'] ?? [], $ocurridoUtc, [
-                'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId,
+                'uuid' => $uuid, 'ronda' => $ronda, 'dispositivo_id' => $dispositivoId, 'usuario_id' => (int) $u['id'],
             ]);
         });
         $aceptados[] = $uuid;
+        if ($jornadaId !== null) $jornadasTocadas[$jornadaId] = true;
+    } catch (CamcaEventoDuplicado) {
+        // Ya estaba: el cliente puede sacarlo de la cola con tranquilidad.
+        $duplicados[] = $uuid;
     } catch (PDOException $e) {
         if (Db::esDuplicado($e)) {
-            // Ya estaba: el cliente puede sacarlo de la cola con tranquilidad.
-            $duplicados[] = $uuid;
+            Log::aviso('sync_choque', ['uuid' => $uuid, 'tipo' => $tipo]);
+            $rechazados[] = ['uuid' => $uuid, 'motivo' => 'choca con un dato que ya está cargado', 'codigo' => 'DATO_REPETIDO'];
         } else {
             Log::error('sync_evento', ['uuid' => $uuid, 'sqlstate' => $e->getCode()]);
             $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al guardar'];
         }
+    } catch (ErrorConflicto $e) {
+        // Un conflicto de negocio se dice con su motivo y el teléfono lo deja
+        // en la cola: puede resolverse solo cuando llegue lo que falta (un
+        // cierre del día antes que el evento de una parada, por ejemplo).
+        $rechazados[] = ['uuid' => $uuid, 'motivo' => $e->getMessage(), 'codigo' => $e->codigo];
     } catch (Throwable $e) {
         Log::error('sync_evento', ['uuid' => $uuid, 'detalle' => $e->getMessage()]);
         $rechazados[] = ['uuid' => $uuid, 'motivo' => 'error al aplicar'];
     }
 }
+
+/** El evento ya estaba en evento_sync: un reenvío. */
+final class CamcaEventoDuplicado extends RuntimeException {}
 
 /**
  * Aplica el efecto del evento sobre la jornada.
@@ -131,6 +172,59 @@ foreach ($eventos as $ev) {
  */
 function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array $datos, string $ocurridoUtc, array $evento = []): void
 {
+    // El cierre del día es de la jornada, no de una parada (FJ.2). Antes se
+    // guardaba y no se aplicaba: las jornadas quedaban «en curso».
+    if ($tipo === 'jornada_cerrada') {
+        if ($jornadaId !== null && isset($evento['usuario_id'])) {
+            Jornada::cerrar($jornadaId, (int) $evento['usuario_id'], 'telefono', $ocurridoUtc);
+        }
+        return;
+    }
+
+    // Servicio por unidad (FJ.6): un baño o un desagote. Viaja sin
+    // parada_orden en el evento —son varios por parada y la clave de negocio
+    // del lote es una por parada y tipo— y lleva la parada en los datos.
+    if ($tipo === 'servicio_registrado') {
+        if ($jornadaId === null) throw new ErrorConflicto('El servicio llegó sin jornada.', 'SERVICIO_INVALIDO');
+        Servicio::registrar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc);
+        return;
+    }
+
+    // Un punto agregado en el campo (FJ.6): la parada todavía no existe.
+    // Viaja sin parada_orden en el evento: el número que eligió el teléfono va
+    // en los datos y el servidor puede darle otro (revisión de la Fase 5).
+    if ($tipo === 'parada_agregada') {
+        $pedido = isset($datos['orden']) ? (int) $datos['orden'] : $orden;
+        if ($jornadaId === null || $pedido === null) throw new ErrorConflicto('La parada llegó sin jornada o sin número.', 'PARADA_INVALIDA');
+        Servicio::agregarParada($jornadaId, $pedido, $datos);
+        return;
+    }
+
+    // Odómetro declarado (FJ.8): de la camioneta y el día, no de una parada.
+    if ($tipo === 'odometro_declarado') {
+        if ($jornadaId === null) throw new ErrorConflicto('La lectura llegó sin jornada.', 'ODOMETRO_INVALIDO');
+        Odometro::declarar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc);
+        return;
+    }
+
+    // Combustible (FJ.9): de la camioneta, al cerrar el turno.
+    if ($tipo === 'combustible_cargado') {
+        if ($jornadaId === null) throw new ErrorConflicto('La carga llegó sin jornada.', 'COMBUSTIBLE_INVALIDO');
+        Combustible::registrar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc);
+        return;
+    }
+
+    // Turnos (FJ.5): son de la jornada, no de una parada.
+    if ($tipo === 'turno_iniciado' || $tipo === 'turno_cerrado') {
+        if ($jornadaId === null) throw new ErrorConflicto('El turno llegó sin jornada.', 'TURNO_INVALIDO');
+        if ($tipo === 'turno_iniciado') {
+            Turno::iniciar($jornadaId, (int) ($evento['usuario_id'] ?? 0), $datos, $ocurridoUtc, $evento['dispositivo_id'] ?? null);
+        } else {
+            Turno::cerrar($jornadaId, $datos, $ocurridoUtc);
+        }
+        return;
+    }
+
     if ($jornadaId === null || $orden === null) return;
 
     $p = Db::una(
@@ -196,6 +290,8 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
                 ]
             );
             camca_registrar_conformidad((int) $p['id'], (int) $jornadaId, $datos, $ocurridoUtc, $evento);
+            // Baño por baño, la cantidad son los baños vigentes de todos los turnos.
+            Servicio::recontar((int) $p['id']);
             break;
 
         case 'parada_no_ejecutada':
@@ -231,6 +327,9 @@ function camca_aplicar_evento(string $tipo, ?int $jornadaId, ?int $orden, array 
             // de valer, pero queda: que un cliente haya firmado conforme sobre
             // una parada que después se reabrió es un hecho, no un error.
             Db::q('UPDATE conformidad SET vigente = 0 WHERE parada_id = :p AND vigente = 1', [':p' => $p['id']]);
+            // Lo mismo los baños y desagotes de ese cierre (FJ.6); si la reabre
+            // un turno, sólo los suyos.
+            Servicio::anularDeParada((int) $p['id'], 'parada reabierta', $datos['turno_uuid'] ?? null);
             break;
 
         case 'arribo':
@@ -308,14 +407,14 @@ function camca_registrar_conformidad(int $paradaId, int $jornadaId, array $datos
     );
 }
 
-// Si la jornada quedo con todas sus paradas resueltas, se marca en curso o
-// cerrada segun corresponda. No se toca una jornada ya cerrada y confirmada.
-if ($aceptados !== []) {
-    $jornadas = array_values(array_unique(array_filter(array_map(
-        static fn($e) => isset($e['jornada_id']) ? (int) $e['jornada_id'] : null,
-        $eventos
-    ))));
-    foreach ($jornadas as $jid) {
+// La jornada con trabajo aceptado pasa a «en curso», y si no tenia dueño la
+// toma este chofer (FJ.3): desde ahi no le aparece a otro que no sea de la
+// cuadrilla. Solo las jornadas con algun evento ACEPTADO: antes se marcaban
+// todas las del lote, incluso una ajena cuyo evento se habia rechazado.
+if ($jornadasTocadas !== []) {
+    foreach (array_keys($jornadasTocadas) as $jid) {
+        if (Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jid]) === null) continue;
+        Jornada::tomar($jid, (int) $u['id']);
         Db::q(
             "UPDATE jornada SET estado = 'en_curso', abierta_utc = COALESCE(abierta_utc, UTC_TIMESTAMP())
               WHERE id = :j AND estado = 'planificada'",

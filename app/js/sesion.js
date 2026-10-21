@@ -48,6 +48,11 @@ async function derivar(pin, sal, uso) {
 
 /** Guarda todo lo que hace falta para entrar despues, con o sin red. */
 export async function establecer({ token, usuario, dispositivo, offline, servidor_utc }, pin) {
+  // Sin el secreto no se guarda nada: cifrar un vacío deja al chofer afuera en
+  // la entrada siguiente. Mejor que falle acá, con la sesión anterior intacta.
+  if (typeof dispositivo !== 'string' || dispositivo.length < 32) {
+    throw new Error('Falta el secreto del teléfono para guardar la sesión.');
+  }
   const sal = offline?.sal || usuario.id + '|camca';
 
   const verificador = await derivar(pin, sal, 'verificador');

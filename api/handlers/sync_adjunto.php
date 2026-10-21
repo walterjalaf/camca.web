@@ -40,7 +40,23 @@ $offset = $v->entero('offset', 0, 12 * 1024 * 1024);
 $sha    = $v->texto('sha256', 64, 64, false);
 $jornadaId = $v->entero('jornada_id', 1, 4294967295, false);
 $orden     = $v->entero('parada_orden', 1, 999, false);
+// De qué baño o desagote es la foto y qué muestra (FJ.6). Por uuid: la foto
+// puede llegar antes o después del evento del servicio.
+$servicioUuid = $v->uuid('servicio_uuid', false);
+$categoria    = $v->enum('categoria', Servicio::CATEGORIAS, false);
+// La foto o la firma de un punto agregado en el campo: por su uuid, como sus
+// eventos (revisión de la Fase 5).
+$paradaUuid   = $v->uuid('parada_uuid', false);
 $v->fin();
+
+// La foto de un baño va con la jornada de ese baño (revisión de la Fase 5):
+// con el uuid de un servicio ajeno se le podía cambiar la foto al informe.
+if ($servicioUuid !== null) {
+    $deServicio = Db::col('SELECT jornada_id FROM servicio_unidad WHERE uuid = :u', [':u' => $servicioUuid]);
+    if ($deServicio !== null && ($jornadaId === null || (int) $deServicio !== $jornadaId)) {
+        throw new ErrorNoEncontrado('No existe ese servicio.');
+    }
+}
 
 $u = Policy::usuario();
 
@@ -48,8 +64,8 @@ $u = Policy::usuario();
 // jornada de otro chofer. Sin esto, un chofer podía poner su firma en la
 // parada ajena. 404 y no 403, como jornada.php: no se confirma que exista.
 if ($jornadaId !== null) {
-    $duenio = Db::col('SELECT chofer_id FROM jornada WHERE id = :j', [':j' => $jornadaId]);
-    if ($duenio !== null && $duenio !== false && (int) $duenio !== (int) $u['id']) {
+    $existe = Db::col('SELECT 1 FROM jornada WHERE id = :j', [':j' => $jornadaId]);
+    if ($existe !== null && $existe !== false && !Jornada::puedeEscribir($jornadaId, (int) $u['id'])) {
         Log::aviso('adjunto_jornada_ajena', ['jornada' => $jornadaId, 'quien' => (int) $u['id']]);
         throw new ErrorNoEncontrado('No existe esa jornada.');
     }
@@ -67,23 +83,32 @@ if (!is_dir($carpeta) && !@mkdir($carpeta, 0700, true) && !is_dir($carpeta)) {
     throw new ErrorMantenimiento('SIN_ALMACENAMIENTO', 'No se pudo preparar el almacenamiento.');
 }
 
+// La extensión de una foto es PROVISORIA: el teléfono manda WebP, pero si el
+// navegador no lo codifica (Safari en iPhone) manda JPEG. El formato real se
+// mira en los bytes al completar (FJ.1), no se supone.
 $extension = match ($tipo) {
     'firma' => 'svg',
     'nota'  => 'txt',
     default => 'webp',
 };
-$relativa = gmdate('Y/m') . '/' . $uuid . '.' . $extension;
+
+$fila = Db::una('SELECT id, offset_bytes, completa, bytes_esperados, ruta_relativa FROM evidencia WHERE uuid = :u', [':u' => $uuid]);
+
+// Un adjunto que se retoma sigue escribiendo en SU archivo parcial: si la
+// subida empezó el 31 y sigue el 1, la carpeta del mes ya es otra.
+$relativa = $fila !== null ? (string) $fila['ruta_relativa'] : gmdate('Y/m') . '/' . $uuid . '.' . $extension;
 $absoluta = $raiz . '/' . $relativa;
 $parcial  = $absoluta . '.part';
-
-$fila = Db::una('SELECT id, offset_bytes, completa, bytes_esperados FROM evidencia WHERE uuid = :u', [':u' => $uuid]);
+if (!is_dir(dirname($absoluta))) @mkdir(dirname($absoluta), 0700, true);
 
 if ($fila === null) {
     Db::q(
-        'INSERT INTO evidencia (uuid, parada_id, jornada_id, tipo, ruta_relativa, bytes_esperados, sha256, mime, offset_bytes, completa, creado_utc)
-         VALUES (:u, NULL, :j, :t, :r, :be, :s, :m, 0, 0, UTC_TIMESTAMP())',
+        'INSERT INTO evidencia (uuid, parada_id, servicio_uuid, jornada_id, tipo, categoria, ruta_relativa, bytes_esperados, sha256, mime, offset_bytes, completa, creado_utc)
+         VALUES (:u, NULL, :su, :j, :t, :ca, :r, :be, :s, :m, 0, 0, UTC_TIMESTAMP())',
         [
             ':u'  => $uuid,
+            ':su' => $servicioUuid,
+            ':ca' => $categoria,
             ':j'  => $jornadaId,
             ':t'  => $tipo,
             ':r'  => $relativa,
@@ -149,10 +174,33 @@ if ($completa) {
                   'mensaje' => 'La evidencia llegó dañada. Se vuelve a pedir.']);
     }
 
+    // El formato de una foto, por sus primeros bytes. Algo que no es una
+    // imagen conocida NO se rechaza: un 422 traba para siempre el carril de
+    // fotos del teléfono (sync.js corta en el primer error) y lo que venga
+    // detrás no sube nunca. Se guarda como binario, se sirve como descarga y
+    // queda el aviso en el log.
+    $mime = $tipo === 'firma' ? 'image/svg+xml' : ($tipo === 'nota' ? 'text/plain' : 'image/webp');
+    if ($tipo === 'foto') {
+        $cabeza = (string) @file_get_contents($parcial, false, null, 0, 16);
+        [$extReal, $mime] = match (true) {
+            str_starts_with($cabeza, "\xFF\xD8\xFF")                         => ['jpg', 'image/jpeg'],
+            str_starts_with($cabeza, 'RIFF') && substr($cabeza, 8, 4) === 'WEBP'  => ['webp', 'image/webp'],
+            str_starts_with($cabeza, "\x89PNG\r\n\x1A\n")                  => ['png', 'image/png'],
+            default                                                                => ['bin', 'application/octet-stream'],
+        };
+        if ($extReal === 'bin') Log::aviso('evidencia_formato_desconocido', ['uuid' => $uuid]);
+        $relativa = (string) preg_replace('/\.[a-z0-9]+$/', '.' . $extReal, $relativa);
+        $absoluta = $raiz . '/' . $relativa;
+    }
+
     @rename($parcial, $absoluta);
 
     // Se enlaza con la parada, si vino identificada.
     $paradaId = null;
+    if ($jornadaId !== null && $paradaUuid !== null) {
+        $real = Servicio::ordenDePunto($jornadaId, $paradaUuid);
+        if ($real !== null) $orden = $real;
+    }
     if ($jornadaId !== null && $orden !== null) {
         $paradaId = Db::col(
             'SELECT id FROM parada_ejecucion WHERE jornada_id = :j AND orden = :o',
@@ -161,13 +209,16 @@ if ($completa) {
     }
 
     Db::q(
-        'UPDATE evidencia SET completa = 1, bytes = :b, sha256 = :s, parada_id = :p WHERE uuid = :u',
-        [':b' => $offsetServidor, ':s' => $hashReal, ':p' => $paradaId, ':u' => $uuid]
+        'UPDATE evidencia SET completa = 1, bytes = :b, sha256 = :s, parada_id = :p, ruta_relativa = :r, mime = :m WHERE uuid = :u',
+        [':b' => $offsetServidor, ':s' => $hashReal, ':p' => $paradaId, ':r' => $relativa, ':m' => $mime, ':u' => $uuid]
     );
 
     Hash::auditar('evidencia', (int) Db::col('SELECT id FROM evidencia WHERE uuid = :u', [':u' => $uuid]), 'recibida', [
         'uuid' => $uuid, 'tipo' => $tipo, 'bytes' => $offsetServidor, 'sha256' => $hashReal,
     ]);
+
+    // La última foto de un día cerrado sin señal lo confirma (FJ.2).
+    if ($jornadaId !== null) Jornada::confirmarSiCompleta($jornadaId);
 }
 
 Http::ok([

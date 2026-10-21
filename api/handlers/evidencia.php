@@ -28,7 +28,7 @@ $u = Policy::usuario();
 
 $e = Db::una(
     'SELECT ev.uuid, ev.ruta_relativa, ev.mime, ev.bytes, ev.completa, ev.tipo,
-            j.chofer_id
+            j.chofer_id, ev.jornada_id
        FROM evidencia ev
        LEFT JOIN jornada j ON j.id = ev.jornada_id
       WHERE ev.uuid = :u
@@ -41,7 +41,9 @@ if ($e === null || (int) $e['completa'] !== 1) {
 }
 
 // Un chofer solo accede a lo suyo. 404, nunca 403.
-if (Policy::esChofer() && $e['chofer_id'] !== null && (int) $e['chofer_id'] !== Policy::id()) {
+// Por su jornada o su cuadrilla (revisión de la Fase 5): una jornada de
+// campaña nace sin chofer, y con «sin chofer» pasaba cualquiera.
+if (Policy::esChofer() && ($e['jornada_id'] === null || !Jornada::puedeEscribir((int) $e['jornada_id'], Policy::id()))) {
     Log::aviso('evidencia_ajena', ['uuid' => $uuid, 'usuario' => Policy::id()]);
     throw new ErrorNoEncontrado('Evidencia no encontrada.');
 }

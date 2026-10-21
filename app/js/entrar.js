@@ -160,7 +160,10 @@ $('form-pin')?.addEventListener('submit', async (ev) => {
   if (navigator.onLine) {
     try {
       const datos = await api.entrarConPin(secreto, pin);
-      await sesion.establecer(datos, pin);
+      // POST /auth/pin no devuelve el secreto del teléfono: se entrega una sola
+      // vez, al activarlo. Sin pasarlo acá se guardaba cifrada una cadena vacía
+      // y en la entrada siguiente el PIN correcto daba «PIN incorrecto» (FJ.1).
+      await sesion.establecer({ ...datos, dispositivo: secreto }, pin);
     } catch (e) {
       if (e.esAuth) {
         // El servidor rechazo el dispositivo (revocado desde el panel).
@@ -284,6 +287,16 @@ $('btn-modo')?.addEventListener('click', () => {
     }
 
     $('cambiar-modo').hidden = false;
+
+    // Viene del panel o del portal con la sesión vencida: directo al
+    // formulario de oficina diciendo por qué, no a la pantalla del chofer.
+    if (new URLSearchParams(location.search).has('vencida') && !(await sesion.hayDispositivo())) {
+      history.replaceState(null, '', '/app/');
+      alternarModo(true);
+      error('error-oficina', 'Tu sesión venció. Volvé a entrar.');
+      $('email')?.focus();
+      return;
+    }
 
     if (await sesion.hayDispositivo()) {
       const u = await sesion.usuario();

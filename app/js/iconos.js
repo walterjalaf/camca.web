@@ -62,6 +62,9 @@ const D = {
   relojTachado: '<circle cx="12" cy="12" r="8.6"/><path d="M12 6.9V12l3.4 2"/><path d="M5.4 5.4 18.6 18.6"/>',
   odometro:     '<circle cx="12" cy="12" r="8.6"/><path d="m12 12 4.2-3.2"/><path d="M12 3.4V5M20.6 12H19M12 20.6V19M3.4 12H5"/>',
 
+  // --- Los Azules (FJ.6) ---
+  gota:         '<path d="M12 3.2c3.4 4.6 6.2 8 6.2 11.2a6.2 6.2 0 0 1-12.4 0c0-3.2 2.8-6.6 6.2-11.2z"/><path d="M9.4 15.2a2.8 2.8 0 0 0 2.6 2.6"/>',
+
   // --- Sistema ---
   sinred:     '<path d="M4.2 9.2A12.4 12.4 0 0 1 12 6.4c2.9 0 5.6 1 7.8 2.8M7.4 13a8 8 0 0 1 9.2 0M10.4 16.6a3.4 3.4 0 0 1 3.2 0"/><circle cx="12" cy="20" r="1.1" fill="currentColor" stroke="none"/><path d="m3 3 18 18"/>',
   reintentar: '<path d="M20.4 12a8.4 8.4 0 1 1-2.6-6.1"/><path d="M20.6 3.4v5h-5"/>',

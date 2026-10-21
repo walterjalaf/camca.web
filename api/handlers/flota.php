@@ -3,14 +3,15 @@ declare(strict_types=1);
 if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
 
 /**
- * GET /api/v1/flota
+ * Panel de flota (F3.8).
  *
- * Última posición conocida de cada unidad, el rastro de la última hora y qué
- * cuadrilla lleva hoy cada camioneta. Es el panel de flota en vivo (F3.8).
+ *   GET /api/v1/flota                              última posición de cada unidad, el rastro de
+ *                                                  la última hora y quién la lleva hoy
+ *   GET /api/v1/flota/recorrido?unidad=&fecha=     por dónde anduvo una unidad un día entero
  *
  * WIALON NUNCA LLEGA AL NAVEGADOR. El token vive en camca_priv/config.php y
- * sólo lo usa el cron (api/cli/gps_poll.php) del lado del servidor; esta
- * respuesta sale de la base, y la pantalla la pide cada 30 segundos. La CSP
+ * sólo lo usa el cron (api/cli/gps_poll.php) del lado del servidor; estas
+ * respuestas salen de la base, y la pantalla las pide cada 30 segundos. La CSP
  * (connect-src 'self') impide además que el navegador hable con Wialon aunque
  * alguien lo intentara.
  *
@@ -19,14 +20,36 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  * eso serían 120 filas por hora y por unidad de una sola persona mirando la
  * misma pantalla, que no dicen nada más que una; se anota una vez cada diez
  * minutos por persona y unidad. La pregunta que ese registro responde —¿quién
- * miró dónde estaba el camión el martes?— sigue teniendo respuesta.
+ * miró dónde estaba el camión el martes?— sigue teniendo respuesta, y con el
+ * recorrido también dice QUÉ DÍA se miró.
  */
 
 const RASTRO_MIN = 60;
-const LOG_CADA_MIN = 10;
 
 $u = Policy::usuario();
+$ruta = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?: '';
 
+// ------------------------------------------------------------------
+// Recorrido de un día
+// ------------------------------------------------------------------
+if (str_ends_with(rtrim($ruta, '/'), '/flota/recorrido')) {
+    $v = new Validar($_GET);
+    $unidad = (int) $v->entero('unidad', 1, 4294967295);
+    $fecha = (string) $v->texto('fecha', 10, 10);
+    $v->fin();
+    $partes = explode('-', $fecha);
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $fecha) || !checkdate((int) $partes[1], (int) $partes[2], (int) $partes[0])) {
+        throw new ErrorValidacion(['fecha' => 'Formato esperado AAAA-MM-DD.']);
+    }
+
+    $recorrido = Flota::recorrido($unidad, $fecha);
+    Flota::anotarAcceso((int) $u['id'], [$unidad], $fecha);
+    Http::ok($recorrido + ['generado' => gmdate('c'), 'mapa' => Teselas::config()]);
+}
+
+// ------------------------------------------------------------------
+// Flota en vivo
+// ------------------------------------------------------------------
 $unidades = Db::todas(
     'SELECT gu.id, gu.nombre, gu.reporta_odo, gu.vehiculo_id, v.patente,
             p.ts_utc, p.lat, p.lon, p.velocidad, p.curso, p.satelites, p.odo_m
@@ -39,16 +62,7 @@ $unidades = Db::todas(
       ORDER BY gu.nombre'
 );
 
-$recientes = [];
-foreach (Db::todas('SELECT unidad_id FROM gps_acceso_log WHERE usuario_id = :u AND creado_utc > UTC_TIMESTAMP() - INTERVAL ' . LOG_CADA_MIN . ' MINUTE',
-                   [':u' => $u['id']]) as $x) {
-    $recientes[(int) $x['unidad_id']] = true;
-}
-foreach ($unidades as $un) {
-    if (isset($recientes[(int) $un['id']])) continue;
-    Db::q('INSERT INTO gps_acceso_log (usuario_id, unidad_id, creado_utc) VALUES (:u, :n, UTC_TIMESTAMP())',
-          [':u' => $u['id'], ':n' => $un['id']]);
-}
+Flota::anotarAcceso((int) $u['id'], array_map(static fn($un) => (int) $un['id'], $unidades));
 
 // El rastro: las posiciones de la última hora, para ver hacia dónde va.
 $rastro = [];
@@ -68,17 +82,19 @@ foreach (Db::todas("SELECT a.vehiculo_id, cu.nombre AS cuadrilla, r.nombre AS ru
     $asignado[(int) $a['vehiculo_id']] = $a['cuadrilla'] . ($a['ruta'] ? ' · ruta ' . $a['ruta'] : ($a['campana'] ? ' · ' . $a['campana'] : ''));
 }
 
-$estado = Db::una('SELECT ultimo_ok_utc, ultimo_error, backoff_hasta FROM gps_estado WHERE id = 1');
-$vivo = $estado !== null && $estado['ultimo_ok_utc'] !== null
-     && strtotime((string) $estado['ultimo_ok_utc']) > time() - 1800;
+$rastreo = Flota::estadoRastreo();
 
 Http::ok([
     'generado'     => gmdate('c'),
-    'rastreo_vivo' => $vivo,
+    'hoy'          => $hoy,
     // Si el enlace está caído se dice, en vez de mostrar posiciones viejas
-    // como si fueran actuales.
-    'ultimo_ok'    => $estado['ultimo_ok_utc'] ?? null,
-    'ultimo_error' => $vivo ? null : ($estado['ultimo_error'] ?? null),
+    // como si fueran actuales. Y se dice POR QUÉ: sin token, rechazado por
+    // Wialon o sin muestreo no los arregla la misma persona.
+    'rastreo'      => $rastreo,
+    'rastreo_vivo' => $rastreo['vivo'],
+    'ultimo_ok'    => $rastreo['ultimo_ok'],
+    'ultimo_error' => $rastreo['vivo'] ? null : $rastreo['detalle'],
+    'mapa'         => Teselas::config(),
     'bases'        => array_map(static fn($b) => ['nombre' => $b['nombre'], 'lat' => (float) $b['lat'], 'lon' => (float) $b['lon']],
                                 Db::todas('SELECT nombre, lat, lon FROM base_operativa')),
     'unidades' => array_map(static function ($un) use ($rastro, $asignado) {

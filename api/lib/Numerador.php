@@ -100,7 +100,9 @@ final class Numerador
                     UNION ALL
                     SELECT IF(tipo = \'credito\', \'NC\', \'ND\') AS tipo, serie, numero_seq FROM factura_ajuste
                     UNION ALL
-                    SELECT \'SGA\' AS tipo, \'NC\' AS serie, numero_seq FROM sga_nc) AS emitidos';
+                    SELECT \'SGA\' AS tipo, \'NC\' AS serie, numero_seq FROM sga_nc
+                    UNION ALL
+                    SELECT \'CERT\' AS tipo, serie, numero_seq FROM certificacion_mensual) AS emitidos';
 
         $series = Db::todas(
             "SELECT tipo, serie,

@@ -7,6 +7,11 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *
  *   GET /api/v1/portal                          sus remitos, cuáles están certificados, y sus desvíos
  *   GET /api/v1/portal/remito/{id}?formato=     un remito suyo, en HTML o PDF
+ *   GET /api/v1/portal/certificacion/{id}?formato=   una certificación mensual suya (FJ.14)
+ *
+ * Desde la Fase 5 (FJ.14) también los baños atendidos día por día, con su
+ * número, y las certificaciones mensuales. Las fotos NO (supuesto S33): las
+ * ve el cliente cuando apruebe verlas (H24).
  *
  * AISLAMIENTO. Todo se filtra por el cliente de la SESIÓN, nunca por un
  * parámetro del pedido. Un remito de otro cliente contesta exactamente lo
@@ -30,7 +35,7 @@ if (preg_match('#/portal/remito/(\d+)$#', $ruta, $m)) {
     // La misma respuesta para «no existe» y «no es tuyo».
     $propio = Db::col("SELECT id FROM remito WHERE id = :i AND cliente_id IN ($marcas)", [':i' => $id]);
     if ($propio === null) throw new ErrorNoEncontrado('No encontrado.');
-    $formato = (string) ($_GET['formato'] ?? 'html');
+    $formato = is_string($_GET['formato'] ?? null) ? $_GET['formato'] : 'html';
     if ($formato === 'pdf') {
         $r = Remito::leer($id);
         $pdf = Remito::pdf($id);
@@ -45,6 +50,29 @@ if (preg_match('#/portal/remito/(\d+)$#', $ruta, $m)) {
     header('X-Robots-Tag: noindex, nofollow');
     Hash::auditar('portal', $id, 'remito_visto', ['usuario' => $u['id'], 'formato' => $formato]);
     echo $pdf;
+    exit;
+}
+
+if (preg_match('#/portal/certificacion/(\d+)$#', $ruta, $m)) {
+    $id = (int) $m[1];
+    // Como el remito: la misma respuesta para «no existe» y «no es tuya».
+    $propia = Db::col("SELECT id FROM certificacion_mensual WHERE id = :i AND cliente_id IN ($marcas)", [':i' => $id]);
+    if ($propia === null) throw new ErrorNoEncontrado('No encontrado.');
+    $formato = is_string($_GET['formato'] ?? null) ? $_GET['formato'] : 'html';
+    if ($formato === 'pdf') {
+        $c = CertificacionMensual::leer($id);
+        $doc = CertificacionMensual::pdf($id);
+        header('Content-Type: application/pdf');
+        header('Content-Length: ' . strlen($doc));
+        header('Content-Disposition: inline; filename="' . preg_replace('/[^A-Za-z0-9._-]/', '', $c['numero']) . '.pdf"');
+    } else {
+        $doc = CertificacionMensual::html($id);
+        header('Content-Type: text/html; charset=utf-8');
+    }
+    header('Cache-Control: no-store, private');
+    header('X-Robots-Tag: noindex, nofollow');
+    Hash::auditar('portal', $id, 'certificacion_vista', ['usuario' => $u['id'], 'formato' => $formato]);
+    echo $doc;
     exit;
 }
 
@@ -84,8 +112,42 @@ foreach ($ids as $cid) {
 }
 usort($desvios, static fn($a, $b) => strcmp($b['fecha'], $a['fecha']));
 
+// Los baños atendidos día por día en sus sitios, con el número que tienen
+// pintado (FJ.14): lo que Los Azules recibía en el PDF de cada turno, sin
+// las fotos (S33). Últimos 60 días.
+$dias = [];
+foreach (Db::todas(
+    "SELECT j.fecha, s.nombre AS sitio, su.tipo, su.numero, a.identificador, su.litros, su.hora_utc
+       FROM servicio_unidad su
+       JOIN jornada j ON j.id = su.jornada_id
+       JOIN parada_ejecucion pe ON pe.id = su.parada_id
+       JOIN sitio s ON s.id = pe.sitio_id
+       LEFT JOIN activo a ON a.id = su.activo_id
+      WHERE s.cliente_id IN ($marcas) AND su.estado = 'vigente' AND j.fecha >= :d
+      ORDER BY j.fecha DESC, su.hora_utc, su.id
+      LIMIT 3000",
+    [':d' => gmdate('Y-m-d', time() - 3 * 3600 - 59 * 86400)]
+) as $x) {
+    $f = (string) $x['fecha'];
+    $dias[$f] ??= ['fecha' => $f, 'banios' => 0, 'desagotes' => 0, 'litros' => 0, 'servicios' => []];
+    if ($x['tipo'] === 'limpieza') $dias[$f]['banios']++; else { $dias[$f]['desagotes']++; $dias[$f]['litros'] += (int) $x['litros']; }
+    $dias[$f]['servicios'][] = [
+        'sitio' => $x['sitio'], 'tipo' => $x['tipo'], 'numero' => $x['numero'] ?? $x['identificador'],
+        'litros' => $x['litros'] === null ? null : (int) $x['litros'],
+        'hora' => gmdate('H:i', (int) strtotime($x['hora_utc'] . ' UTC') - 3 * 3600),
+    ];
+}
+
+$certificaciones = array_map(static fn($c) => [
+    'id' => (int) $c['id'], 'numero' => $c['numero'], 'mes' => CertificacionMensual::nombreMes((string) $c['periodo']),
+    'estado' => $c['estado'], 'limpiezas' => (int) $c['limpiezas'], 'desagotes' => (int) $c['desagotes'],
+], Db::todas("SELECT id, numero, periodo, estado, limpiezas, desagotes FROM certificacion_mensual
+               WHERE cliente_id IN ($marcas) ORDER BY periodo DESC, id DESC LIMIT 60"));
+
 Http::ok([
     'cliente' => $cliente['razon_social'] ?: $cliente['nombre'],
     'remitos' => $remitos,
     'desvios' => $desvios,
+    'unidades' => array_values($dias),
+    'certificaciones' => $certificaciones,
 ]);

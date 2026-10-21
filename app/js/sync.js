@@ -32,7 +32,16 @@ function avisar(estado, texto) {
   window.dispatchEvent(new CustomEvent('camca:estado', { detail: { estado, texto } }));
 }
 
-export async function sincronizarAhora() {
+// Quien pide sincronizar mientras ya hay una corriendo espera ESA (revisión de
+// la Fase 5): antes volvía al instante, y «Preparar el informe» armaba el PDF
+// con las fotos todavía subiendo.
+let enCurso = null;
+export function sincronizarAhora() {
+  if (!enCurso) enCurso = sincronizarUnaVez().finally(() => { enCurso = null; });
+  return enCurso;
+}
+
+async function sincronizarUnaVez() {
   if (corriendo) return;
   if (!navigator.onLine) { avisar('sin-red', 'sin red'); return; }
 
@@ -135,6 +144,11 @@ async function carrilAdjuntos() {
             sha256: a.sha256,
             jornada_id: a.jornada_id,
             parada_orden: a.parada_orden,
+            // Sólo si vienen: un adjunto encolado por una versión vieja de
+            // la app no los tiene, y el servidor los toma como optativos.
+            ...(a.servicio_uuid ? { servicio_uuid: a.servicio_uuid } : {}),
+            ...(a.categoria ? { categoria: a.categoria } : {}),
+            ...(a.parada_uuid ? { parada_uuid: a.parada_uuid } : {}),
           }),
           'Content-Type': 'application/octet-stream',
         },

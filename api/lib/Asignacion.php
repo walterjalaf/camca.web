@@ -184,6 +184,12 @@ final class Asignacion
         if ($hasta < $desde) throw new ErrorValidacion(['hasta' => 'La campaña termina antes de empezar.']);
         if (self::cantidadDias($desde, $hasta) > self::MAX_DIAS_CAMPANA) throw new ErrorValidacion(['hasta' => 'Hasta ' . self::MAX_DIAS_CAMPANA . ' días por campaña.']);
         $dias = self::dias($desde, $hasta);
+        if ($sitio !== null) {
+            // Antes un sitio inexistente salía como un 500 de la clave foránea.
+            $s = Db::una('SELECT cliente_id, activo FROM sitio WHERE id = :s', [':s' => $sitio]);
+            if ($s === null || (int) $s['activo'] !== 1) throw new ErrorValidacion(['sitio_id' => 'Ese punto no existe o está dado de baja.']);
+            if ($cliente !== null && $s['cliente_id'] !== null && (int) $s['cliente_id'] !== $cliente) throw new ErrorValidacion(['sitio_id' => 'Ese punto es de otro cliente.']);
+        }
         $activos = array_values(array_unique(array_map('intval', is_array($d['activos'] ?? null) ? $d['activos'] : [])));
         $personas = self::validarBase($cuadrilla, $vehiculo);
 
@@ -216,9 +222,12 @@ final class Asignacion
                 foreach ($activos as $aid) Db::q('INSERT INTO campana_activo (campana_id, activo_id) VALUES (:c, :a)', [':c' => $id, ':a' => $aid]);
                 $asig = [];
                 foreach ($dias as $f) $asig[] = self::insertar($f, $cuadrilla, $vehiculo, null, $id, null, $personas, $usuarioId);
+                // Cada día con su jornada (FJ.4): sin ella el chofer no tiene
+                // hoja de ruta ni dónde cargar lo que hace.
+                $jornadas = Jornada::deCampana($id);
                 Hash::auditar('campana', $id, 'planificada', ['nombre' => $nombre, 'desde' => $desde, 'hasta' => $hasta,
-                    'cuadrilla' => $cuadrilla, 'vehiculo' => $vehiculo, 'activos' => $activos, 'dias' => count($dias)]);
-                return ['id' => $id, 'asignaciones' => $asig];
+                    'cuadrilla' => $cuadrilla, 'vehiculo' => $vehiculo, 'activos' => $activos, 'dias' => count($dias), 'jornadas' => $jornadas]);
+                return ['id' => $id, 'asignaciones' => $asig, 'jornadas' => $jornadas];
             });
         } catch (PDOException $e) {
             if (Db::esDuplicado($e)) throw new ErrorConflicto('Otra planificación tomó alguno de esos días en este momento. Volvé a mirar.', 'ASIGNACION_SIMULTANEA');
@@ -234,10 +243,16 @@ final class Asignacion
             if ($c === null) throw new ErrorNoEncontrado('No existe esa campaña.');
             if ($c['estado'] === 'cancelada') throw new ErrorConflicto('Ya estaba cancelada.', 'YA_CANCELADA');
             Db::q("UPDATE campana SET estado = 'cancelada', cancelada_motivo = :m WHERE id = :i", [':m' => mb_substr(trim($motivo), 0, 255), ':i' => $id]);
-            foreach (Db::todas("SELECT id FROM asignacion WHERE campana_id = :c AND estado = 'planificada'", [':c' => $id]) as $a) {
+            $jornadas = [];
+            foreach (Db::todas("SELECT id, jornada_id FROM asignacion WHERE campana_id = :c AND estado = 'planificada'", [':c' => $id]) as $a) {
                 self::apagar((int) $a['id'], 'Campaña cancelada: ' . $motivo);
+                if ($a['jornada_id'] !== null) $jornadas[] = (int) $a['jornada_id'];
             }
-            Hash::auditar('campana', $id, 'cancelada', ['motivo' => $motivo, 'por' => $usuarioId]);
+            // Los días que nadie trabajó pierden su jornada; los que tienen
+            // trabajo hecho la conservan (FJ.4).
+            $retiradas = array_values(array_filter($jornadas, static fn(int $j) => Jornada::retirarSiVacia($j)));
+            Hash::auditar('campana', $id, 'cancelada', ['motivo' => $motivo, 'por' => $usuarioId,
+                'jornadas_retiradas' => $retiradas, 'jornadas_con_trabajo' => array_values(array_diff($jornadas, $retiradas))]);
         });
     }
 
@@ -302,6 +317,9 @@ final class Asignacion
                                       WHERE j.fecha BETWEEN :d AND :h ORDER BY j.fecha, r.nombre', [':d' => $desde, ':h' => $hasta]),
             'activos' => Db::todas("SELECT id, identificador, tipo FROM activo WHERE estado IN ('disponible','instalado') ORDER BY identificador"),
             'clientes' => Db::todas('SELECT id, nombre FROM cliente WHERE activo = 1 ORDER BY nombre'),
+            // El punto de una campaña es uno de su cliente (S36).
+            'sitios' => array_map(static fn($s) => ['id' => (int) $s['id'], 'nombre' => $s['nombre'], 'cliente_id' => (int) $s['cliente_id']],
+                Db::todas('SELECT id, nombre, cliente_id FROM sitio WHERE activo = 1 AND cliente_id IS NOT NULL ORDER BY nombre')),
         ];
     }
 

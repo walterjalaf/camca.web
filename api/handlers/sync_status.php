@@ -17,15 +17,19 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
 $u = Policy::usuario();
 $hoy = gmdate('Y-m-d', time() - 3 * 3600);
 
+// La jornada de hoy de ESTE chofer (FJ.3), o la que pide con ?jornada_id=
+// si es una que puede ver. Antes era la primera del dia, de quien fuera.
+[$visible, $pv] = Jornada::condicionVisible('j', (int) $u['id']);
+$pedida = isset($_GET['jornada_id']) && ctype_digit((string) $_GET['jornada_id']) ? (int) $_GET['jornada_id'] : null;
 $jornada = Db::una(
-    'SELECT j.id, j.estado, j.km_odo, j.km_hav, j.km_fuente,
+    "SELECT j.id, j.estado, j.km_odo, j.km_hav, j.km_fuente,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id) AS total,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id AND p.estado = :e1) AS hechas,
             (SELECT COUNT(*) FROM parada_ejecucion p WHERE p.jornada_id = j.id AND p.estado = :e2) AS no_hechas
        FROM jornada j
-      WHERE j.fecha = :f
-      ORDER BY j.id LIMIT 1',
-    [':e1' => 'ejecutada', ':e2' => 'no_ejecutada', ':f' => $hoy]
+      WHERE " . ($pedida !== null ? 'j.id = :jp' : 'j.fecha = :f') . " AND $visible
+      ORDER BY j.id LIMIT 1",
+    [':e1' => 'ejecutada', ':e2' => 'no_ejecutada'] + ($pedida !== null ? [':jp' => $pedida] : [':f' => $hoy]) + $pv
 );
 
 $incompletas = [];
