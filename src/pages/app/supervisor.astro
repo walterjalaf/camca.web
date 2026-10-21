@@ -22,6 +22,12 @@ import AppLayout from '@layouts/AppLayout.astro';
        (cerrar el día, emitir sus documentos, mirar la flota y los desvíos), y
        lo que se abre de vez en cuando. Siete pestañas iguales en fila no
        decían cuál es el trabajo y cuál la trastienda. -->
+  <!-- Quién está conectado y «Salir» (FC.1): en una PC compartida la sesión
+       de oficina quedaba abierta hasta un día. -->
+  <div class="oficina-quien">
+    <span class="oficina-usuario" id="oficina-usuario"></span>
+    <button type="button" class="app-btn oficina-salir" id="oficina-salir">Salir</button>
+  </div>
   <nav class="pestanas" id="pestanas" aria-label="Secciones del panel">
     <div class="pestanas-grupo" role="group" aria-label="Todos los días">
       <button type="button" class="pestana" data-vista="jornadas" aria-pressed="true">Cierre del día</button>
@@ -227,6 +233,9 @@ import AppLayout from '@layouts/AppLayout.astro';
 </AppLayout>
 
 <style is:global>
+  .oficina-quien { display: flex; gap: 8px 12px; align-items: center; justify-content: flex-end; flex-wrap: wrap; margin: 0 0 12px; }
+  .oficina-usuario { font-size: 14px; color: var(--app-txt-2); overflow-wrap: anywhere; }
+  .oficina-salir { width: auto; min-width: 0; min-height: 40px; padding: 6px 14px; font-size: 14px; }
   .pestanas { display: flex; gap: 8px 24px; flex-wrap: wrap; margin-bottom: 20px; align-items: center; }
   .pestanas-grupo { display: flex; gap: 8px; flex-wrap: wrap; }
   /* Lo ocasional se corre a la derecha y pesa menos: sin borde de control. */

@@ -94,7 +94,9 @@ async function abrir(b) {
   }
   $('portal-salir').addEventListener('click', async () => {
     try { await api.pedir('/auth/salir', { metodo: 'POST' }); } catch { /* igual se sale */ }
-    await afuera();
+    // Salir a propósito no es una sesión vencida: la entrada no lo avisa.
+    await sesion.cerrar();
+    location.replace('/app/?salio');
   });
   try {
     pintar(await api.pedir('/portal'));

@@ -59,6 +59,19 @@ async function afuera() {
   location.replace('/app/?vencida');
 }
 
+// «Salir» a propósito (FC.1): en una PC compartida la sesión de oficina
+// quedaba abierta hasta un día. Se revoca el token en el servidor y se vuelve
+// al formulario de oficina sin el aviso de sesión vencida. Sin red se sale
+// igual: la sesión local se borra y el token vence a su hora.
+async function salir() {
+  if (saliendo) return;
+  saliendo = true;
+  $('oficina-salir').disabled = true;
+  try { await api.pedir('/auth/salir', { metodo: 'POST' }); } catch { /* igual se sale */ }
+  await sesion.cerrar();
+  location.replace('/app/?salio');
+}
+
 function error(contenedor, e) {
   if (e?.esAuth) { afuera(); return; }
   marcarConexion(false, 'sin conexión');
@@ -1980,6 +1993,8 @@ function destacarJornada() {
   $('aud-entidad').addEventListener('change', () => cargarAuditoria(false));
   $('aud-verificar').addEventListener('click', verificarCadenas);
   soyAdmin = u.rol === 'admin';
+  $('oficina-usuario').textContent = (u.nombre || 'Oficina') + ' · ' + (soyAdmin ? 'administración' : 'coordinación');
+  $('oficina-salir').addEventListener('click', salir);
   sga.iniciar({ soyAdmin, marcarConexion, error });
   ocr.iniciar({ marcarConexion, error });
   usuarios.iniciar({ soyAdmin, yo: u.id, marcarConexion, error });

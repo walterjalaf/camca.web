@@ -1074,9 +1074,36 @@ await page.setViewportSize({ width: 390, height: 844 });
 await esperar(300);
 const desborde = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 ok(desborde <= 0, 'la página no se desborda a 390 px (la tabla hace scroll adentro de su tarjeta)', desborde + ' px');
+ok(await page.isVisible('#oficina-salir'), '«Salir» está a la vista a 390 px');
 await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-390.png'), fullPage: true });
 await page.setViewportSize({ width: 1280, height: 900 });
 await page.screenshot({ path: path.join(SALIDA, 'oficina-documentos-1280.png'), fullPage: true });
+
+titulo('7b. Salir (FC.1)');
+const quien = (await page.textContent('#oficina-usuario')).trim();
+ok(/ · coordinación$/.test(quien), 'el panel dice quién está conectado y con qué rol', quien);
+const sesionDe = (p) => p.evaluate(async () => {
+  const s = await import('/app/js/sesion.js');
+  return { token: await s.token(), guardada: !!(await s.actual()) };
+});
+const tokenViejo = (await sesionDe(page)).token;
+// El cuerpo se lee siempre: si no, el fetch de Node se cae cuando `php -S`
+// cierra la conexión con la respuesta a medio consumir.
+const conToken = (t) => fetch(URL_BASE + '/api/v1/clientes', { headers: { Authorization: 'Bearer ' + t, Accept: 'application/json' } })
+  .then(async (r) => { await r.arrayBuffer(); return r.status; });
+ok(await conToken(tokenViejo) === 200, 'antes de salir, el token de la sesión sirve');
+const contarSalidas = path.join(SALIDA, 'oficina_salidas.php');
+fs.writeFileSync(contarSalidas, `<?php require '${distFw}/api/lib/bootstrap.php';
+echo (int) Db::col("SELECT COUNT(*) FROM auditoria WHERE accion = 'logout'");`);
+const salidas = () => Number(execSync(`"${PHP}" ${PHP_ARGS.join(' ')} "${contarSalidas}"`, { encoding: 'utf8', env: { ...process.env, CAMCA_PRIV: sem.priv } }).trim());
+const salidasAntes = salidas();
+await page.click('#oficina-salir');
+await page.waitForURL((u) => new URL(u).pathname === '/app/', { timeout: 10000 });
+await page.waitForSelector('#pantalla-oficina:not([hidden])', { timeout: 10000 });
+ok(!/venció/.test(await page.innerText('body')), '«Salir» vuelve al formulario de oficina, sin el aviso de sesión vencida');
+ok(!(await sesionDe(page)).guardada, 'y sin sesión guardada en el navegador');
+ok(await conToken(tokenViejo) === 401, 'el token de la sesión cerrada ya no sirve (antes quedaba vivo hasta un día)');
+ok(salidas() === salidasAntes + 1, 'salir deja su eslabón de auditoría');
 
 titulo('8. Nada se rompió por el camino');
 ok(erroresJs.length === 0, 'cero errores de JavaScript y cero diálogos nativos', erroresJs.slice(0, 3).join(' | '));
