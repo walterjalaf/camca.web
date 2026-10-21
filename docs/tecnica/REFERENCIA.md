@@ -44,6 +44,8 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/cliente/nuevo` | clientes | supervisor | — | sí |
 | POST | `/sitio` | clientes | supervisor | — | sí |
 | POST | `/sitio/estado` | clientes | supervisor | — | sí |
+| POST | `/contrato` | clientes | admin | 120/1 h por usuario | sí |
+| POST | `/cliente/cobro` | clientes | admin | 120/1 h por usuario | sí |
 | POST | `/clientes/fusion` | clientes | admin | — | sí |
 | POST | `/clientes/fusion/deshacer` | clientes | admin | — | sí |
 | GET | `/tarifas` | tarifas | supervisor | — | — |
@@ -134,7 +136,7 @@ Generada por `node tools/doc_tecnica.mjs` desde el código. **No se edita a mano
 | POST | `/instalar` | instalar | publico | — | no |
 | GET | `/verificar/{codigo}` | verificar | publico | 120/1 h por ip | — |
 
-127 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
+129 rutas. Admin puede todo lo de supervisor (`Policy::IMPLICA`); supervisor no puede lo de chofer; un cliente recibe 404 —nunca 403 ni 405— en todo lo que no es suyo.
 
 ## Tablas, por migración
 
@@ -183,8 +185,9 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0039_turno_origen.sql | (datos o columnas) | De donde salio un turno. Fase 5, paso FJ.15. |
 | 0040_parada_uuid.sql | (datos o columnas) | Un punto agregado en el campo se identifica por su uuid. Revision de la |
 | 0041_servicio_tardio.sql | (datos o columnas) | Lo que el teléfono manda después de que la oficina verificó la parada. |
+| 0042_contrato_cobro.sql | `contrato`, `cliente_cobro` | Contrato y modo de cobro. Fase 6, paso FC.5 (supuestos S37 y S38). |
 
-69 tablas.
+71 tablas.
 
 ## Claves de `camca_priv/config.php`
 
@@ -335,3 +338,4 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:congelados` | `php tools/prueba_congelados.php` |
 | `npm run prueba:integridad-cobro` | `php -d extension=sodium tools/prueba_integridad_cobro.php` |
 | `npm run prueba:leer-certificacion` | `node tools/prueba_leer_certificacion.mjs` |
+| `npm run prueba:modalidad-cobro` | `php -d extension=sodium tools/prueba_modalidad_cobro.php` |

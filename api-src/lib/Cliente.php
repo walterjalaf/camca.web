@@ -51,8 +51,12 @@ final class Cliente
     {
         $accesos = self::accesos();
         $puntos = Sitio::porCliente();
+        $contratos = Contrato::porCliente();
+        $cobros = Cobro::historias();
         return array_map(static fn(array $c) => self::publico($c) + ['accesos' => $accesos[(int) $c['id']] ?? [],
-                                                                    'puntos' => $puntos[(int) $c['id']] ?? []], Db::todas(
+                                                                    'puntos' => $puntos[(int) $c['id']] ?? [],
+                                                                    'contratos' => $contratos[(int) $c['id']] ?? [],
+                                                                    'cobro' => Cobro::estado($cobros[(int) $c['id']] ?? [])], Db::todas(
             'SELECT c.*, (SELECT COUNT(*) FROM sitio s WHERE s.cliente_id = c.id) AS sitios,
                     (SELECT COUNT(*) FROM remito r WHERE r.cliente_id = c.id) AS remitos,
                     f.nombre AS fusionado_en_nombre
@@ -134,7 +138,8 @@ final class Cliente
         }
         $id = Db::insertarId();
         Hash::auditar('cliente', $id, 'creado', ['nombre' => $nombre]);
-        return self::publico(Db::una('SELECT * FROM cliente WHERE id = :id', [':id' => $id])) + ['accesos' => [], 'puntos' => []];
+        return self::publico(Db::una('SELECT * FROM cliente WHERE id = :id', [':id' => $id]))
+            + ['accesos' => [], 'puntos' => [], 'contratos' => [], 'cobro' => Cobro::estado([])];
     }
 
     /**
@@ -208,18 +213,29 @@ final class Cliente
         $par = [':id' => $id];
         foreach ($cambios as $k => $v) $par[':' . $k] = $v;
 
-        try {
-            Db::q("UPDATE cliente SET $sets, actualizado_utc = UTC_TIMESTAMP() WHERE id = :id", $par);
-        } catch (PDOException $e) {
-            if (!Db::esDuplicado($e)) throw $e;
-            $otro = Db::una('SELECT id, nombre FROM cliente WHERE cuit_activo = :c', [':c' => $cambios['cuit_activo']]);
-            throw new ErrorConflicto(
-                "Ese CUIT ya lo tiene «" . ($otro['nombre'] ?? '?') . "». Si son el mismo cliente, fusionalos.",
-                'CUIT_DUPLICADO'
-            );
-        }
-
-        Hash::auditar('cliente', $id, 'actualizado', ['cambios' => array_diff_key($cambios, ['cuit_activo' => 1])]);
+        Db::tx(static function () use ($id, $sets, $par, $cambios): void {
+            // Con abono, el cliente va baño por baño (FC.5): el parque y la
+            // certificación se arman con cada baño. Bajo el lock del cobro,
+            // para que nadie le cargue el abono mientras tanto.
+            if (($cambios['registro_por_unidad'] ?? null) === 0) {
+                Cobro::bloquear($id);
+                if (Cobro::conAbono(Cobro::historia($id))) {
+                    throw new ErrorConflicto('Mientras se le cobre por abono, este cliente va baño por baño: el parque y la ' .
+                        'certificación se arman con cada baño. Primero se cambia el cobro.', 'ABONO_EXIGE_UNIDAD');
+                }
+            }
+            try {
+                Db::q("UPDATE cliente SET $sets, actualizado_utc = UTC_TIMESTAMP() WHERE id = :id", $par);
+            } catch (PDOException $e) {
+                if (!Db::esDuplicado($e)) throw $e;
+                $otro = Db::una('SELECT id, nombre FROM cliente WHERE cuit_activo = :c', [':c' => $cambios['cuit_activo']]);
+                throw new ErrorConflicto(
+                    "Ese CUIT ya lo tiene «" . ($otro['nombre'] ?? '?') . "». Si son el mismo cliente, fusionalos.",
+                    'CUIT_DUPLICADO'
+                );
+            }
+            Hash::auditar('cliente', $id, 'actualizado', ['cambios' => array_diff_key($cambios, ['cuit_activo' => 1])]);
+        });
         return self::publico(Db::una('SELECT * FROM cliente WHERE id = :id', [':id' => $id]));
     }
 
@@ -309,6 +325,7 @@ final class Cliente
             'aviso_cuit' => $conflictoCuit
                 ? "Tienen CUIT distintos ({$o['cuit']} y {$d['cuit']}): casi seguro NO son el mismo cliente."
                 : null,
+            'aviso_cobro' => self::choqueDeCobro($origenId, $destinoId, $o, $d)[1] ?? null,
             'confirmacion' => self::clave($origenId, $destinoId, $sitios, $o, $d),
         ];
     }
@@ -339,6 +356,8 @@ final class Cliente
             if ($o['cuit'] !== null && $d['cuit'] !== null && $o['cuit'] !== $d['cuit']) {
                 throw new ErrorConflicto('Tienen CUIT distintos: no son el mismo cliente.', 'CUIT_DISTINTO');
             }
+            $choque = self::choqueDeCobro($origenId, $destinoId, $o, $d);
+            if ($choque !== null) throw new ErrorConflicto($choque[1], $choque[0]);
 
             if ($sitios !== []) {
                 Db::q('UPDATE sitio SET cliente_id = :d WHERE cliente_id = :o', [':d' => $destinoId, ':o' => $origenId]);
@@ -553,6 +572,26 @@ final class Cliente
         if ((int) $o['activo'] !== 1) throw new ErrorConflicto("«{$o['nombre']}» ya está fusionado en otro cliente.", 'CLIENTE_FUSIONADO');
         if ((int) $d['activo'] !== 1) throw new ErrorConflicto("«{$d['nombre']}» ya está fusionado en otro cliente.", 'CLIENTE_FUSIONADO');
         return [$o, $d];
+    }
+
+    /**
+     * Por qué el cobro no deja fusionar a estos dos (FC.5), como [código,
+     * texto], o null. Si a uno se le cobra distinto que al otro algún mes, lo
+     * del origen pasaría a cobrarse como el destino; y un contrato del origen
+     * quedaría en un cliente que ya no existe.
+     */
+    private static function choqueDeCobro(int $origenId, int $destinoId, array $o, array $d): ?array
+    {
+        if (Db::col('SELECT id FROM contrato WHERE cliente_id = :c LIMIT 1', [':c' => $origenId]) !== null) {
+            return ['CONTRATO_EN_ORIGEN', "«{$o['nombre']}» tiene un contrato cargado: no se fusiona en otro, porque el contrato " .
+                'quedaría en un cliente dado de baja. Si son el mismo cliente, se fusiona al revés.'];
+        }
+        $modos = static fn(int $id) => array_map(static fn($f) => [$f['desde'], $f['modo']], Cobro::historia($id));
+        if ($modos($origenId) !== $modos($destinoId)) {
+            return ['COBRO_DISTINTO', "A «{$o['nombre']}» y a «{$d['nombre']}» no se les cobra igual todos los meses (por visita, " .
+                'por abono o externo): fusionados, lo de uno pasaría a cobrarse como el otro. Primero se iguala el cobro de los dos.'];
+        }
+        return null;
     }
 
     /** La huella del estado que se previsualizó. */

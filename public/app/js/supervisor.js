@@ -666,7 +666,8 @@ function pintarClientes() {
     '<thead><tr><th>Cliente</th><th>Razón social</th><th>CUIT</th><th>IVA</th><th class="num">Puntos</th><th></th></tr></thead><tbody>' +
     activos.map((c) => '<tr><td><b>' + esc(c.nombre) + '</b>' +
       (c.falta.length ? '<div class="cli-falta">Falta: ' + esc(c.falta.join(', ')) + '</div>' : '') +
-      (c.registro_por_unidad ? '<div class="cli-falta">Baño por baño</div>' : '') + '</td>' +
+      (c.registro_por_unidad ? '<div class="cli-falta">Baño por baño</div>' : '') +
+      (c.cobro && c.cobro.actual !== 'visita' ? '<div class="cli-falta">Se le cobra ' + esc(MODOS_COBRO[c.cobro.actual]) + '</div>' : '') + '</td>' +
       '<td>' + esc(c.razon_social || '—') + '</td><td class="trabajo-doc">' + esc(c.cuit || '—') + '</td>' +
       '<td>' + esc(IVA[c.condicion_iva] || '—') + '</td><td class="num">' + c.sitios + '</td>' +
       '<td><button class="app-btn" type="button" data-cli="editar" data-id="' + c.id + '">Editar</button></td></tr>').join('') +
@@ -709,6 +710,34 @@ function formCliente(c) {
       '<p class="trabajo-error" id="pt-error" hidden></p><div id="pt-aviso" role="status"></div>' +
       '<div class="cli-acciones"><button class="app-btn" type="button" id="pt-guardar" data-cli="punto-guardar" data-id="' + c.id + '">Agregar el punto</button>' +
         '<button class="app-btn" type="button" id="pt-limpiar" data-cli="punto-limpiar" hidden>No corregir</button></div></div>' +
+    // FC.5: el contrato y cómo se le cobra cada mes (S37, S38). Los carga
+    // administración; la coordinación los ve.
+    '<div class="cli-cobro"><p class="app-titulo">Contrato y cobro</p><div id="cli-cobro"></div>' +
+      (soyAdmin
+        ? '<p class="app-nota"><b>Cambiar el cobro</b></p><form class="cli-form" id="cobro-form">' +
+            '<div class="app-campo"><label for="cobro-desde">Desde el mes</label><input id="cobro-desde" type="month" placeholder="AAAA-MM" value="' + fechaArt().slice(0, 7) + '" /></div>' +
+            '<div class="app-campo"><label for="cobro-modo">Se le cobra</label><select id="cobro-modo">' +
+              Object.entries(MODOS_COBRO).map(([k, t]) => '<option value="' + k + '">' + esc(t[0].toUpperCase() + t.slice(1)) + '</option>').join('') + '</select></div>' +
+            '<div class="app-campo"><label for="cobro-motivo">Por qué</label><input id="cobro-motivo" maxlength="255" placeholder="Abono desde el mes de corte" /></div>' +
+          '</form>' +
+          '<p class="cli-falta">Vale desde ese mes entero hasta el próximo cambio. Por abono se cobra el parque de baños con la certificación ' +
+            'mensual (hace falta «Baño por baño»); externo, lo factura otra app (los meses de Los Azules hasta el corte). Un mes que ya tiene ' +
+            'remitos en una propuesta por visita no cambia.</p>' +
+          '<p class="trabajo-error" id="cobro-error" hidden></p><div id="cobro-aviso" role="status"></div>' +
+          '<div class="cli-acciones"><button class="app-btn" type="button" data-cli="cobro-guardar" data-id="' + c.id + '">Guardar el cobro</button></div>' +
+          '<p class="app-nota"><b>Agregar un contrato</b> (o «Corregir» uno de la lista)</p><form class="cli-form" id="ctr-form">' +
+            '<div class="app-campo"><label for="ctr-numero">N.º de contrato u orden de compra</label><input id="ctr-numero" maxlength="60" /></div>' +
+            '<div class="app-campo"><label for="ctr-proyecto">Proyecto</label><input id="ctr-proyecto" maxlength="160" /></div>' +
+            '<div class="app-campo"><label for="ctr-desc">Descripción</label><input id="ctr-desc" maxlength="255" placeholder="Alquiler de sanitarios y desagote" /></div>' +
+            '<div class="app-campo"><label for="ctr-moneda">Moneda</label><select id="ctr-moneda"><option value="ARS">Pesos</option><option value="USD">Dólares</option></select></div>' +
+            '<div class="app-campo"><label for="ctr-monto">Monto neto total, sin IVA</label><input id="ctr-monto" inputmode="decimal" placeholder="1.234.567,89" /></div>' +
+            '<div class="app-campo"><label for="ctr-desde">Vale desde</label><input id="ctr-desde" type="date" /></div>' +
+            '<div class="app-campo"><label for="ctr-hasta">Hasta (vacío: sin fecha de fin)</label><input id="ctr-hasta" type="date" /></div>' +
+          '</form>' +
+          '<p class="trabajo-error" id="ctr-error" hidden></p>' +
+          '<div class="cli-acciones"><button class="app-btn" type="button" id="ctr-guardar" data-cli="contrato-guardar" data-id="' + c.id + '">Agregar el contrato</button>' +
+            '<button class="app-btn" type="button" id="ctr-limpiar" data-cli="contrato-limpiar" hidden>No corregir</button></div>'
+        : '') + '</div>' +
     // F3.10: acceso al portal. La contraseña se muestra una sola vez.
     (soyAdmin
       ? '<div class="cli-acceso"><p class="app-titulo">Acceso al portal de clientes</p><div id="cli-accesos"></div><div class="filtro-fecha">' +
@@ -717,7 +746,90 @@ function formCliente(c) {
         '<div id="cli-acc-resultado" role="status"></div></div>'
       : ''));
   pintarPuntos(c);
+  pintarCobro(c);
   if (soyAdmin) pintarAccesos(c);
+}
+
+const MODOS_COBRO = { visita: 'por visita', abono: 'por abono mensual', externo: 'con otra app (externo)' };
+const mesCorto = (m) => m.slice(5) + '/' + m.slice(0, 4);
+
+function pintarCobro(c) {
+  const cobro = c.cobro ?? { actual: 'visita', historia: [] };
+  const contratos = c.contratos ?? [];
+  $('cli-cobro').innerHTML =
+    '<p class="app-nota">Este mes se le cobra <b>' + esc(MODOS_COBRO[cobro.actual]) + '</b>.</p>' +
+    (cobro.historia.length
+      ? '<ul class="cli-lista">' + cobro.historia.map((h) => '<li><span><b>Desde ' + esc(mesCorto(h.desde)) + ':</b> ' + esc(MODOS_COBRO[h.modo]) +
+          '<span class="cli-falta"> · ' + esc(h.motivo) + '</span></span></li>').join('') + '</ul>'
+      : '') +
+    (contratos.length
+      ? '<ul class="cli-lista">' + contratos.map((k) => '<li><span><b>Contrato ' + esc(k.numero) + '</b>' + (k.proyecto ? ' · ' + esc(k.proyecto) : '') +
+          '<span class="cli-falta"> · ' + (k.monto_cent === null ? 'sin monto' : esc(fmt.importe(k.monto_cent, k.moneda))) +
+          ' · del ' + esc(fechaCorta(k.vigente_desde)) + (k.vigente_hasta ? ' al ' + esc(fechaCorta(k.vigente_hasta)) : ' en adelante') + '</span></span>' +
+          (soyAdmin ? '<button class="app-btn" type="button" data-cli="contrato-editar" data-id="' + c.id + '" data-contrato="' + k.id + '">Corregir</button>' : '') +
+          '</li>').join('') + '</ul>'
+      : '<p class="app-nota">Sin contrato cargado.</p>');
+}
+
+function limpiarContrato() {
+  $('ctr-form').reset();
+  delete $('ctr-guardar').dataset.contrato;
+  $('ctr-guardar').textContent = 'Agregar el contrato';
+  $('ctr-limpiar').hidden = true;
+}
+
+async function accionCobro(b) {
+  const a = b.dataset.cli;
+  const c = clientesDatos.clientes.find((x) => x.id === Number(b.dataset.id));
+  const deContrato = a.startsWith('contrato-');
+  const error = $(deContrato ? 'ctr-error' : 'cobro-error');
+  error.hidden = true;
+  if (a === 'contrato-limpiar') { limpiarContrato(); return; }
+  if (a === 'contrato-editar') {
+    const k = c.contratos.find((x) => x.id === Number(b.dataset.contrato));
+    $('ctr-numero').value = k.numero;
+    $('ctr-proyecto').value = k.proyecto ?? '';
+    $('ctr-desc').value = k.descripcion ?? '';
+    $('ctr-moneda').value = k.moneda;
+    $('ctr-monto').value = k.monto_cent === null ? '' : fmt.pesos(k.monto_cent).replace('$ ', '');
+    $('ctr-desde').value = k.vigente_desde;
+    $('ctr-hasta').value = k.vigente_hasta ?? '';
+    $('ctr-guardar').dataset.contrato = k.id;
+    $('ctr-guardar').textContent = 'Guardar la corrección';
+    $('ctr-limpiar').hidden = false;
+    $('ctr-numero').focus();
+    return;
+  }
+  b.disabled = true;
+  try {
+    if (a === 'cobro-guardar') {
+      $('cobro-aviso').innerHTML = '';
+      const r = await api.pedir('/cliente/cobro', { metodo: 'POST', cuerpo: {
+        cliente_id: c.id, desde: $('cobro-desde').value.trim(), modo: $('cobro-modo').value, motivo: $('cobro-motivo').value.trim() } });
+      c.cobro = { actual: r.actual, historia: r.historia };
+      $('cobro-motivo').value = '';
+      $('cobro-aviso').innerHTML = '<div class="aviso' + (r.aviso ? '' : ' aviso--decision') + '"><div><b>' +
+        (r.cambio ? 'Cobro guardado.' : 'Ya se le cobraba así: no cambió nada.') + '</b>' + (r.aviso ? esc(r.aviso) : '') + '</div></div>';
+    } else if (a === 'contrato-guardar') {
+      const txt = $('ctr-monto').value.trim().replace(/^US/i, '');
+      const monto = txt === '' ? null : fmt.centavos(txt);
+      if (txt !== '' && monto === null) throw new Error('«' + txt + '» no es un importe. Escribilo como 1.234.567,89.');
+      const cuerpo = { cliente_id: c.id, numero: $('ctr-numero').value.trim(), proyecto: $('ctr-proyecto').value.trim(),
+        descripcion: $('ctr-desc').value.trim(), moneda: $('ctr-moneda').value, monto_cent: monto,
+        vigente_desde: $('ctr-desde').value, vigente_hasta: $('ctr-hasta').value };
+      if (b.dataset.contrato) cuerpo.id = Number(b.dataset.contrato);
+      const k = await api.pedir('/contrato', { metodo: 'POST', cuerpo });
+      c.contratos = [...(c.contratos ?? []).filter((x) => x.id !== k.id), k].sort((x, y) => y.vigente_desde.localeCompare(x.vigente_desde));
+      limpiarContrato();
+    }
+    pintarCobro(c);
+    pintarClientes();
+  } catch (e) {
+    error.textContent = e?.campos ? Object.values(e.campos).join(' ') : (e?.message || 'No se pudo.');
+    error.hidden = false;
+  } finally {
+    b.disabled = false;
+  }
 }
 
 /**
@@ -824,6 +936,8 @@ async function accionCliente(b) {
   const a = b.dataset.cli;
   // Los botones de los puntos (S36) tienen su propia función y su aviso.
   if (a.startsWith('punto-')) { accionPunto(b); return; }
+  // El contrato y el cobro (FC.5), también.
+  if (a.startsWith('cobro-') || a.startsWith('contrato-')) { accionCobro(b); return; }
   if (a === 'cerrar') { panelCliente(''); return; }
   if (a === 'editar') { formCliente(clientesDatos.clientes.find((c) => c.id === Number(b.dataset.id))); return; }
   if (a === 'nuevo') {
@@ -879,6 +993,7 @@ async function accionCliente(b) {
           esc(p.destino.nombre) + '». Los ' + p.documentos_que_no_cambian + ' documentos ya emitidos NO cambian.</p>' +
         (p.nombres_sitios.length ? '<ul class="cli-lista">' + p.nombres_sitios.map((n) => '<li>' + esc(n) + '</li>').join('') + '</ul>' : '') +
         (p.aviso_cuit ? '<div class="app-pendientes">' + esc(p.aviso_cuit) + '</div>' : '') +
+        (p.aviso_cobro ? '<div class="app-pendientes">' + esc(p.aviso_cobro) + '</div>' : '') +
         '<div class="app-campo"><label for="cli-motivo">¿Por qué son el mismo cliente?</label><input id="cli-motivo" /></div>' +
         '<p class="trabajo-error" id="cli-error" hidden></p>' +
         '<div class="cli-acciones"><button class="app-btn app-btn--peligro" type="button" data-cli="fusionar" data-origen="' + p.origen.id +

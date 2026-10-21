@@ -439,6 +439,49 @@ await adm.click('button[data-cli="deshacer"]');
 await adm.waitForFunction(() => !document.querySelector('button[data-cli="deshacer"]'), null, { timeout: 8000 });
 ok(true, 'y se deshace desde la misma pantalla');
 
+// FC.5: el contrato y el cobro, en la ficha. Los carga administración.
+await adm.locator('#clientes tbody tr', { hasText: 'Los Azules Prueba' }).locator('button[data-cli="editar"]').click();
+await adm.waitForSelector('#ctr-form', { timeout: 8000 });
+ok(/Sin contrato cargado/.test(await adm.innerText('#cli-cobro')) && /se le cobra por visita/.test(await adm.innerText('#cli-cobro')),
+   'la ficha dice que no tiene contrato y que este mes se le cobra por visita');
+await adm.fill('#ctr-numero', 'OC-PRUEBA-77');
+await adm.fill('#ctr-proyecto', 'Proyecto de Prueba');
+await adm.selectOption('#ctr-moneda', 'USD');
+await adm.fill('#ctr-monto', '120.000,50');
+await adm.fill('#ctr-desde', '2026-01-01');
+await adm.click('#ctr-guardar');
+await adm.waitForFunction(() => /OC-PRUEBA-77/.test(document.querySelector('#cli-cobro')?.innerText ?? ''), null, { timeout: 8000 });
+ok(/US\$ 120\.000,50/.test(await adm.innerText('#cli-cobro')), 'administración carga el contrato en dólares, y se ve con su moneda',
+   await adm.innerText('#cli-cobro'));
+const mesHoy = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 7);
+const [anioHoy, nMes] = mesHoy.split('-').map(Number);
+const mesProx = nMes === 12 ? `${anioHoy + 1}-01` : `${anioHoy}-${String(nMes + 1).padStart(2, '0')}`;
+await adm.fill('#cobro-desde', mesProx);
+await adm.selectOption('#cobro-modo', 'abono');
+await adm.click('button[data-cli="cobro-guardar"]');
+await adm.waitForSelector('#cobro-error:not([hidden])', { timeout: 5000 });
+ok(/por qué/.test(await adm.textContent('#cobro-error')), 'sin motivo no cambia el cobro, y lo dice en la pantalla');
+await adm.fill('#cobro-motivo', 'Abono desde el corte (prueba)');
+await adm.click('button[data-cli="cobro-guardar"]');
+await adm.waitForFunction(() => /Cobro guardado/.test(document.querySelector('#cobro-aviso')?.innerText ?? ''), null, { timeout: 8000 });
+ok(await adm.innerText('#cli-cobro').then((t) => t.includes('Desde ' + mesProx.slice(5) + '/' + mesProx.slice(0, 4) + ': por abono mensual')),
+   'el abono desde el mes que viene queda en la historia del cobro');
+await adm.setViewportSize({ width: 390, height: 844 });
+await esperar(300);
+const desbordeCobro = await adm.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+ok(desbordeCobro <= 0, 'la ficha con el contrato y el cobro no se desborda a 390 px', desbordeCobro + ' px');
+await adm.screenshot({ path: path.join(SALIDA, 'oficina-cliente-cobro-390.png'), fullPage: true });
+await adm.setViewportSize({ width: 1280, height: 900 });
+// Cada pestaña carga sus datos una vez: la coordinación recarga para ver lo nuevo.
+await page.reload({ waitUntil: 'load' });
+if (await page.isHidden('#clientes table')) await page.click('.pestana[data-vista="clientes"]');
+await page.waitForFunction(() => /Los Azules Prueba/.test(document.querySelector('#clientes tbody')?.innerText ?? ''), null, { timeout: 10000 });
+await page.locator('#clientes tbody tr', { hasText: 'Los Azules Prueba' }).locator('button[data-cli="editar"]').click();
+await page.waitForSelector('#cli-cobro', { timeout: 8000 });
+ok(/OC-PRUEBA-77/.test(await page.innerText('#cli-cobro')) && await page.locator('#ctr-form, #cobro-form').count() === 0,
+   'la coordinación ve el contrato y el cobro, sin poder cambiarlos');
+await page.click('button[data-cli="cerrar"]');
+
 titulo('6b. Tarifas (F3.2)');
 await adm.click('.pestana[data-vista="tarifas"]');
 await adm.waitForSelector('button[data-tar="nueva"]', { timeout: 10000 });

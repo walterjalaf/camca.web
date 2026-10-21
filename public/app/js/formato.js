@@ -53,6 +53,15 @@ export function pesos(cent) {
 }
 
 /**
+ * Un importe en la moneda de su contrato (FC.5): "$ 12.500,50" en pesos y
+ * "US$ 12.500,50" en dólares. También sólo para mostrar.
+ */
+export function importe(cent, moneda = 'ARS') {
+  const p = pesos(cent);
+  return moneda === 'USD' ? p.replace('$ ', 'US$ ') : p;
+}
+
+/**
  * Lo que alguien escribe como precio, a centavos enteros. Sin pasar por un
  * float: "0,1 + 0,2" no puede terminar en una factura como 0,30000000000000004.
  *

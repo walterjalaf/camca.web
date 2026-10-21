@@ -97,7 +97,10 @@ llevan). Avisa si un chofer tiene un documento vencido.
   sobre el lugar y clic en los números de arriba; se pega tal cual) y radio.
   Un punto mal ubicado se **Corrige**; uno que ya no se usa se **Da de baja**
   (sólo sin equipos instalados ni campaña o ruta que lo use). Fusionar dos
-  clientes es de administración.
+  clientes es de administración. Al final de la ficha, **Contrato y cobro**
+  dice cómo se le cobra este mes (por visita, por abono mensual o con otra
+  app) y su contrato: lo carga administración. Mientras a un cliente se le
+  cobre por abono, **Baño por baño** no se puede destildar.
 - **Tarifas**: consultar y cotizar. Cargarlas y cerrarlas es de
   administración.
 - **Facturación**: ver qué entra en cada propuesta (armar y aprobar es de

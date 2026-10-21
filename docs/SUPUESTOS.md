@@ -216,6 +216,10 @@ La propuesta **no es la factura**: es lo que la oficina revisa y aprueba (F3.4)
 antes de pasarlo al sistema contable (F3.5). La emisión fiscal ante ARCA sigue
 fuera de alcance (S6).
 
+Desde FC.5, la factura por visita vale **salvo los meses que a un cliente se le
+cobran por abono o con otra app (S38)**: los de abono se cobran con la
+certificación con importes, y los externos no se facturan acá.
+
 ## S13 · Formato de la exportación contable
 
 | | |
@@ -477,3 +481,25 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | **Cómo se revierte** | Los roles de `POST /cliente/nuevo`, `/sitio` y `/sitio/estado` en `api-src/rutas.php` |
 | **Lo introduce** | Cierre de la Fase 5 (FC.0) |
 | **Humano** | H26 |
+
+## S37 · El contrato de un cliente
+
+| | |
+|---|---|
+| **Falta decidir** | Si la plataforma necesita los «contratos» de la app de certificación de Juli, y con qué datos |
+| **Se asumió** | Un **contrato** por cliente y por día, mínimo: N.º de contrato u orden de compra, proyecto, descripción, **moneda (pesos o dólares)**, monto neto total (optativo) y desde/hasta. Dos contratos del mismo cliente no se pisan: primero se cierra el anterior. El de un mes se busca por fecha, sin elegirlo en ninguna pantalla. Lo carga y lo corrige **administración**, con su eslabón de auditoría; cada certificación con importes congela el suyo (FC.12). Un cliente con contrato no se fusiona en otro |
+| **Por qué** | El certificado que hoy recibe Los Azules lleva el N.º de orden de compra, el proyecto, la moneda del contrato y un control financiero contra el monto total. En la app de Juli hay un solo contrato activo: con uno por cliente y por día alcanza, pero la moneda y el monto tienen que estar en algún lado |
+| **Cómo se revierte** | La tabla `contrato` (0042) es aditiva: sin contratos cargados, nada cambia. Varios contratos a la vez para un mismo cliente pedirían elegirlo al certificar |
+| **Lo introduce** | FC.5 |
+| **Humano** | H30 (si se factura en dólares o en pesos) y H31 (cómo figura Los Azules: razón social, CUIT, proyecto, N.º de orden de compra) |
+
+## S38 · Cómo se le cobra a cada cliente cada mes
+
+| | |
+|---|---|
+| **Falta decidir** | Cómo convive el cobro por visita (S12) con el abono mensual de Los Azules, y qué pasa con los meses que se facturan con la app de Juli |
+| **Se asumió** | Un **modo de cobro por cliente y por mes entero**, desde un mes en adelante: **por visita** (como hasta ahora: sin cargar nada, todos los clientes van así), **por abono mensual** (se cobra el parque de baños con la certificación con importes, FC.12; exige «Baño por baño», que mientras dure no se destilda) o **externo** (lo factura otra app: los meses de Los Azules hasta el corte, S48). Un remito de un mes con abono o externo no entra a la propuesta por visita, ni a «por facturar», ni al tablero, que lo cuenta aparte. Un mes que ya tiene remitos en una propuesta por visita (borrador o aprobada) no pasa a abono ni a externo. Lo carga **administración**, con el motivo; no se fusionan clientes que se cobran distinto algún mes |
+| **Por qué** | Los Azules paga un abono por baño instalado y las limpiezas no se le cobran: facturarle además cada visita sería cobrarle dos veces. Por mes entero, porque el certificado y la factura son mensuales |
+| **Cómo se revierte** | Cargar «por visita» desde el mes que corresponda: sin filas, todo vuelve a ser por visita. La tabla `cliente_cobro` (0042) es aditiva |
+| **Lo introduce** | FC.5 |
+| **Humano** | H33 (el mes de corte y desde qué mes el teléfono atiende a Los Azules) |

@@ -30,6 +30,20 @@ auditoría con el nombre de quien lo hizo.
   se mueve y después se confirma. Se puede deshacer.
 - **Acceso al portal**: en la ficha del cliente, un email → contraseña
   generada, mostrada una vez. Quitar el acceso corta la sesión en el acto.
+- **Contrato y cobro** (Fase 6), en la ficha del cliente (**Clientes** →
+  **Editar** → **Contrato y cobro**, al final):
+  - **Agregar un contrato**: N.º de contrato u orden de compra, proyecto,
+    moneda (pesos o dólares), monto neto total sin IVA (optativo, se escribe
+    como 1.234.567,89) y desde qué día vale. Un cliente tiene un contrato por
+    día: para cargar uno nuevo, primero se **Corrige** el anterior con su
+    fecha de fin. Lo usa la certificación con importes.
+  - **Cambiar el cobro**: desde qué mes se le cobra **por visita** (como a
+    todos, sin cargar nada), **por abono mensual** (el parque de baños, con
+    la certificación; hace falta la casilla **Baño por baño**) o **con otra
+    app (externo)**, con el motivo. Vale hasta el próximo cambio cargado. Los
+    remitos de un mes con abono o externo no aparecen en **Facturación**. Un
+    mes que ya tiene remitos en una propuesta por visita no cambia: primero
+    se descarta la propuesta.
 
 ## Tarifas y facturación
 

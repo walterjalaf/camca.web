@@ -109,6 +109,7 @@ que no es suyo (nunca 403, que confirmaría que existe).
 | 4 · Logística y tableros | `Recursos`, `Asignacion`, `WialonClient`, `Flota`, `Teselas`, `Indicadores` | `supervisor.js` (Recursos, Planificación, Indicadores), `flota.js` con `mapa_calles.js` y `teselas.js` (Flota), `cliente.js` |
 | 5 · SGA e IA | `SgaDocumento`, `Ambiental`, `NoConformidad`, `Ocr` | `sga.js` (Gestión ambiental), `ocr.js` (Remitos en papel) |
 | Fase 5 · Los Azules | `Jornada`, `Turno`, `Servicio`, `Odometro`, `Combustible`, `InformeTurno`, `CertificacionMensual`, `PanelCampana`, `ImportarJuli` | `turno.js` y `unidades.js` (teléfono), `campanas.js` (Campañas), `cliente.js` |
+| Fase 6 · Certificación de Juli (en curso) | `Cobro`, `Contrato`, `ImportarCertificacion` | `supervisor.js` (Clientes: contrato y cobro) |
 
 ### Fase 5: Los Azules en la plataforma
 
@@ -145,6 +146,31 @@ pasó a la plataforma. Lo que cambia respecto del modelo de los objetivos 1 a 5:
   su huella, una viva por cliente y mes.
 - **Importación** (`cli/importar_juli.php`): idempotente por uuid derivado del
   id de la fila de Juli; sólo baja fotos del mismo servidor que el Supabase.
+
+### Fase 6: la certificación de Juli en la plataforma (en curso)
+
+La segunda app de Juli (certificación mensual con abono, en Supabase) se suma
+por pasos (`docs/PLAN-MAESTRO.md` §5 ter). Lo que ya está:
+
+- **Lo congelado tiene candado** (FC.2). `tools/prueba_congelados.php` guarda
+  las huellas de una CERT-A y de una propuesta aprobada hechas con el código
+  anterior a la fase. Una certificación alterada en la base no se dibuja
+  (409) y emitir confirma la huella de la vista previa.
+- **Tardío** (0041). Lo que el teléfono manda para una parada que la oficina
+  ya verificó queda con `servicio_unidad.estado = 'tardio'`: no cuenta, porque
+  todo filtra `vigente`, hasta que la oficina lo resuelva (FC.10).
+- **Contrato y modo de cobro** (0042). `contrato` es uno por cliente y por
+  día, en pesos o en dólares. `cliente_cobro` guarda el modo por mes en forma
+  canónica, sólo los meses en que cambia. `Facturacion::pendientes`,
+  `porFacturar` e `Indicadores` dejan afuera los meses que no son por visita,
+  y `Facturacion::verificar` lo controla sobre toda la base (`COBRO_CRUZADO`).
+  **El lock del cobro** es la fila del cliente (`Cobro::bloquear`, un `SELECT
+  … FOR UPDATE` dentro de la transacción). Lo toman cambiar el modo, «baño
+  por baño», el contrato y armar una propuesta, siempre antes que las
+  tarifas y las filas.
+- **Leer la app de certificación** (`cli/importar_certificacion.php
+  --leer`): sólo lectura. Inicia sesión con un usuario de la app, porque sus
+  tablas son sólo para usuarios con sesión, o lee los CSV exportados.
 
 ## 6. Datos
 

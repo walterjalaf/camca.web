@@ -104,6 +104,11 @@ return [
     'POST /sitio/estado'           => ['handler' => 'clientes', 'roles' => [Policy::SUPERVISOR]],
     // Fusionar y deshacer cambian a quién se le factura cada sitio: es de
     // administración, no de la coordinación del día.
+    // Contrato y modo de cobro (FC.5, S37 y S38): los carga administración.
+    'POST /contrato'                 => ['handler' => 'clientes', 'roles' => [Policy::ADMIN],
+                                         'limite' => ['usuario' => [120, 3600]]],
+    'POST /cliente/cobro'            => ['handler' => 'clientes', 'roles' => [Policy::ADMIN],
+                                         'limite' => ['usuario' => [120, 3600]]],
     'POST /clientes/fusion'          => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
     'POST /clientes/fusion/deshacer' => ['handler' => 'clientes', 'roles' => [Policy::ADMIN]],
 

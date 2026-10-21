@@ -15,6 +15,8 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *   POST /api/v1/clientes/fusion/deshacer  deshace una fusión
  *   POST /api/v1/clientes/acceso           da acceso al portal (F3.10); la contraseña sale una vez
  *   POST /api/v1/clientes/acceso/baja      lo quita y corta sus sesiones
+ *   POST /api/v1/contrato                  alta (sin id) o corrección del contrato de un cliente (FC.5, S37)
+ *   POST /api/v1/cliente/cobro             cómo se le cobra desde un mes: por visita, abono o externo (FC.5, S38)
  */
 
 $metodo = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -83,6 +85,22 @@ if (str_ends_with($ruta, '/fusion')) {
 
     if ($confirmacion === null) Http::ok(Cliente::previsualizar($origen, $destino));
     Http::ok(Cliente::fusionar($origen, $destino, $confirmacion, (string) $motivo, Policy::id()));
+}
+
+if (str_ends_with($ruta, '/contrato')) {
+    $r = Contrato::guardar($datos, Policy::id());
+    isset($datos['id']) ? Http::ok($r) : Http::creado($r);
+}
+
+if (str_ends_with($ruta, '/cliente/cobro')) {
+    $v = new Validar($datos);
+    $cliente = $v->entero('cliente_id', 1, PHP_INT_MAX);
+    $modo = $v->enum('modo', array_keys(Cobro::MODOS));
+    // El formato del mes y el motivo los controla Cobro::fijar, que explica qué falta.
+    $desde = $v->texto('desde', 1, 20, false) ?? '';
+    $motivo = $v->texto('motivo', 1, 255, false) ?? '';
+    $v->fin();
+    Http::ok(Cobro::fijar($cliente, $desde, $modo, $motivo, Policy::id()));
 }
 
 // POST /cliente

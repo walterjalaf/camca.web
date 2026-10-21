@@ -60,13 +60,15 @@ final class Facturacion
 
     /**
      * Los remitos certificados de un cliente en un período que todavía no
-     * están en ninguna propuesta viva.
+     * están en ninguna propuesta viva. Sólo de los meses que se le cobran por
+     * visita (FC.5): los de un mes con abono se cobran con la certificación,
+     * y los de un mes externo, con otra app.
      */
     public static function pendientes(int $clienteId, string $desde, string $hasta, bool $bloquear = false): array
     {
         $ids = self::clientesDe($clienteId);
         $marcas = [];
-        $par = [':d' => $desde, ':h' => $hasta];
+        $par = [':d' => $desde, ':h' => $hasta, ':cobro' => $clienteId];
         foreach ($ids as $k => $id) { $marcas[] = ':c' . $k; $par[':c' . $k] = $id; }
         return Db::todas(
             "SELECT r.id, r.numero, r.fecha, r.parada_id, r.datos_json, p.flujo
@@ -80,6 +82,9 @@ final class Facturacion
                 AND EXISTS (SELECT 1 FROM remito_eslabon e
                              WHERE e.remito_id = r.id AND e.tipo = 'emision' AND e.firma IS NOT NULL)
                 AND NOT EXISTS (SELECT 1 FROM factura_linea_remito f WHERE f.remito_vivo = r.id)
+                AND COALESCE((SELECT cc.modo FROM cliente_cobro cc
+                               WHERE cc.cliente_id = :cobro AND cc.desde <= DATE_FORMAT(r.fecha, '%Y-%m')
+                               ORDER BY cc.desde DESC LIMIT 1), 'visita') = 'visita'
               ORDER BY r.fecha, r.numero_seq" . ($bloquear ? ' FOR UPDATE' : ''),
             $par
         );
@@ -169,6 +174,9 @@ final class Facturacion
     {
         try {
             return Db::txReintentable(static function () use ($clienteId, $desde, $hasta, $usuarioId): array {
+                // El cobro del cliente quieto: nadie pasa estos meses a abono
+                // o a externo mientras se arma la propuesta por visita (FC.5).
+                Cobro::bloquear($clienteId);
                 $p = self::previsualizar($clienteId, $desde, $hasta, true);
                 if ($p['falta'] !== []) {
                     throw new ErrorConflicto('Al cliente le falta ' . implode(', ', $p['falta']) .
@@ -627,9 +635,12 @@ final class Facturacion
             $destino[(int) $f['origen_id']] = (int) $f['destino_id'];
         }
         $acum = [];
+        $cobros = Cobro::historias();
         foreach ($filas as $f) {
             $c = (int) $f['cliente_id'];
             for ($i = 0; isset($destino[$c]) && $i < 50; $i++) $c = $destino[$c];
+            // Los meses con abono o externos no se facturan por visita (FC.5).
+            if (Cobro::modoEn($cobros[$c] ?? [], substr((string) $f['fecha'], 0, 7)) !== 'visita') continue;
             $a = $acum[$c] ?? ['cliente_id' => $c, 'remitos' => 0, 'solo_desagote' => 0, 'desde' => null, 'hasta' => null];
             // Un remito de sólo desagote no tiene visita que cobrar (FC.3): se
             // cuenta aparte, para que se vea sin prometer una factura.
@@ -723,6 +734,19 @@ final class Facturacion
         foreach (Db::todas('SELECT DISTINCT propuesta_id FROM factura_ajuste') as $x) {
             if (self::saldo((int) $x['propuesta_id']) < 0) {
                 $prob[] = ['codigo' => 'SALDO_NEGATIVO', 'detalle' => "La propuesta {$x['propuesta_id']} quedó con saldo negativo."];
+            }
+        }
+        // 5. Por visita, sólo los meses que se cobran por visita (FC.5): un
+        //    remito de un mes con abono o externo en una propuesta viva se
+        //    cobraría dos veces.
+        $cobros = Cobro::historias();
+        foreach (Db::todas("SELECT r.numero, r.fecha, fp.cliente_id FROM factura_linea_remito f
+                              JOIN factura_propuesta fp ON fp.id = f.propuesta_id AND fp.estado <> 'descartada'
+                              JOIN remito r ON r.id = f.remito_id") as $x) {
+            $modo = Cobro::modoEn($cobros[(int) $x['cliente_id']] ?? [], substr((string) $x['fecha'], 0, 7));
+            if ($modo !== 'visita') {
+                $prob[] = ['codigo' => 'COBRO_CRUZADO', 'detalle' => "El remito {$x['numero']} está en una propuesta por visita, " .
+                    'pero su mes se cobra ' . Cobro::MODOS[$modo] . '.'];
             }
         }
         return $prob;
