@@ -191,6 +191,7 @@ ok(true, 'lo vincula y no queda ninguno pendiente');
 await panel.waitForSelector('#cmp-cert-cliente');
 await panel.fill('#cmp-cert-mes', HOY.slice(0, 7));
 await panel.click('button[data-cmp="cert-emitir"]');
+await panel.click('button[data-cmp="cert-confirmar"]', { timeout: 15000 });   // FC.2: se confirma lo que se vio
 await panel.waitForFunction(() => /Emitida la CERT-A-000001/.test(document.getElementById('cmp-cert-estado')?.textContent ?? ''), null, { timeout: 15000 });
 ok(true, 'emite la certificación del mes: CERT-A-000001');
 ok(erroresPanel.length === 0, 'el panel sin errores de JavaScript ni diálogos nativos', erroresPanel.slice(0, 3).join(' | '));

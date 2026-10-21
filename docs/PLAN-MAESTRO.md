@@ -304,13 +304,14 @@ Revisión adversarial al cerrar la fase (§1.9).
 | Fase 4 + cierre | 128 | 83 | 11,9 % (F4.4 y F4.5, 45 h: hechos y probados contra la API simulada; se cuentan cuando se midan con la clave real, H17) |
 | **Total** | **700** | **645** | **92,1 %** (hito del 30 % cumplido) |
 | Fase 5 — Los Azules (ampliación, aparte de las 700 h) | 180 | 180 | FJ.1 a FJ.17 cerrados y la revisión adversarial hecha, con sus hallazgos arreglados: **fase cerrada** (falta publicarla, con el OK de Walter) |
-| Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 224 | 4 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5. FC.1 cerrado |
+| Fase 6 — la certificación de Juli (ampliación, aparte de las 700 h) | 224 | 12 | Plan aprobado el 21/10/2026 (§5 ter). FC.0, que cierra S36, va en la Fase 5. FC.1 y FC.2 cerrados |
 
 ### Fase 6 — pasos cerrados
 
 | Paso | h | Commit | Verificación que lo respalda |
 |---|---|---|---|
-| FC.1 | 4 | (este commit) | `node tools/prueba_oficina.mjs` §7 y §7b en Chromium (161 comprobaciones, todo verde): el panel dice quién está conectado y con qué rol; a 390 px «Salir» está a la vista; el token de la sesión sirve antes de salir y da 401 después (antes quedaba vivo hasta un día); «Salir» vuelve al formulario de oficina sin el aviso de sesión vencida y sin sesión guardada; deja su eslabón de auditoría. El «Salir» del portal del cliente tampoco dice ya «Tu sesión venció» (la entrada distingue `?salio` de `?vencida`). `npm run prueba:ui`: todo verde |
+| FC.2 | 8 | (este commit) | `php tools/prueba_congelados.php` (nueva, 11 comprobaciones): una CERT-A emitida y una anulada con el formato 1 salen en HTML y PDF con las mismas huellas que con el código anterior a la Fase 6, y el contenido de una propuesta aprobada también; los datos son inventados y fijos, y las huellas se tomaron dos veces para confirmar que no dependen del momento. `php tools/prueba_certificacion_mensual.php` §9 (70 comprobaciones): la vista previa trae su huella; confirmar una vista previa vieja da 409 PREVIA_DESACTUALIZADA sin gastar número; con la de ahora emite exactamente eso; una certificación tocada en la base ya no se dibuja (HTML, PDF y portal: 409, antes salía con el contenido tocado), la lista la marca, el verificador y la verificación de Auditoría la nombran, y la marca de la base coincide con la de PHP. `node tools/prueba_panel_campanas.mjs` (41): «Emitir» muestra el resumen y avisa del mes en curso; si el mes cambia mientras se mira, no emite y vuelve a mostrar el de ahora; se confirma y emite. Portal, oficina, revisión de la Fase 5, Los Azules de punta a punta y `prueba_ui` en verde |
+| FC.1 | 4 | `9034493` | `node tools/prueba_oficina.mjs` §7 y §7b en Chromium (161 comprobaciones, todo verde): el panel dice quién está conectado y con qué rol; a 390 px «Salir» está a la vista; el token de la sesión sirve antes de salir y da 401 después (antes quedaba vivo hasta un día); «Salir» vuelve al formulario de oficina sin el aviso de sesión vencida y sin sesión guardada; deja su eslabón de auditoría. El «Salir» del portal del cliente tampoco dice ya «Tu sesión venció» (la entrada distingue `?salio` de `?vencida`). `npm run prueba:ui`: todo verde |
 
 ### Fase 5 — pasos cerrados
 

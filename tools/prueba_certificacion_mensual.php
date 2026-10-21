@@ -280,6 +280,57 @@ $ok($r['estado'] === 404, 'una que no existe: 404');
 $r = Prueba::http('GET', '/api/v1/certificacion-mensual/previa?cliente_id[]=1&periodo=' . $mes, null, $T);
 $ok($r['estado'] === 422, 'la dirección armada a mano: un aviso, no un error', 'HTTP ' . $r['estado']);
 
+// ===========================================================================
+$titulo('9. Se emite lo que se vio, y una alterada no se dibuja (FC.2)');
+$viva = (int) Db::col('SELECT id FROM certificacion_mensual WHERE unico_activo = :v', [':v' => 'CERT-' . $la . '-' . $mes]);
+CertificacionMensual::anular($viva, 'Para probar la emisión confirmada', $sup['id']);
+$previa = static fn() => Prueba::http('GET', '/api/v1/certificacion-mensual/previa?cliente_id=' . $la . '&periodo=' . $mes, null, $T)['json']['datos'] ?? [];
+$v1 = $previa();
+$ok(preg_match('/^[0-9a-f]{64}$/', (string) ($v1['sha'] ?? '')) === 1 && $v1['sha'] === CertificacionMensual::huella($v1['previa']),
+    'la vista previa trae la huella de lo que muestra');
+$banios($p['04km0'], ['06']);                                                   // llega un baño después de mirar
+$antes = (int) Db::col("SELECT ultimo FROM numerador WHERE tipo = 'CERT'");
+$r = Prueba::http('POST', '/api/v1/certificacion-mensual', ['cliente_id' => $la, 'periodo' => $mes, 'confirmacion' => $v1['sha']], $T);
+$ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'PREVIA_DESACTUALIZADA',
+    'confirmar una vista previa que ya no es la del mes no emite', ($r['json']['error']['codigo'] ?? 'HTTP ' . $r['estado']));
+$ok((int) Db::col("SELECT ultimo FROM numerador WHERE tipo = 'CERT'") === $antes, 'y no gasta número');
+$r = Prueba::http('POST', '/api/v1/certificacion-mensual', ['cliente_id' => $la, 'periodo' => $mes, 'confirmacion' => 'corta'], $T);
+$ok($r['estado'] === 422, 'una confirmación que no es una huella se rechaza', 'HTTP ' . $r['estado']);
+$v2 = $previa();
+$r = Prueba::http('POST', '/api/v1/certificacion-mensual', ['cliente_id' => $la, 'periodo' => $mes, 'confirmacion' => $v2['sha']], $T);
+$id3 = (int) ($r['json']['datos']['id'] ?? 0);
+$ok($r['estado'] === 201 && ($r['json']['datos']['numero'] ?? '') === 'CERT-A-000003' && ($r['json']['datos']['sha'] ?? '') === $v2['sha'],
+    'con la vista previa de ahora, emite exactamente eso', $r['json']['datos']['numero'] ?? ('HTTP ' . $r['estado']));
+$aud = array_values(array_filter(Numerador::auditar(), static fn($s) => ($s['tipo'] ?? '') === 'CERT'));
+$ok(($aud[0]['huecos'] ?? null) === [] && (int) ($aud[0]['emitidos'] ?? 0) === 3, 'la numeración sigue sin huecos');
+
+Db::q("UPDATE certificacion_mensual SET datos_json = REPLACE(datos_json, 'Barrealito', 'Barrealito (tocado)') WHERE id = :i", [':i' => $id3]);
+foreach (['html', 'pdf'] as $f) {
+    $r = Prueba::http('GET', "/api/v1/certificacion-mensual/$id3?formato=$f", null, $T);
+    $ok($r['estado'] === 409 && ($r['json']['error']['codigo'] ?? '') === 'CERTIFICACION_ALTERADA',
+        "una certificación tocada en la base no se dibuja en $f (antes salía con el contenido tocado)", ($r['json']['error']['codigo'] ?? 'HTTP ' . $r['estado']));
+}
+$lista = Prueba::http('GET', '/api/v1/certificaciones-mensuales?cliente_id=' . $la, null, $T)['json']['datos']['certificaciones'] ?? [];
+$marcadas = array_column(array_filter($lista, static fn($c) => $c['alterada']), 'numero');
+$ok($marcadas === ['CERT-A-000003'], 'la lista la marca alterada, y sólo a ella', implode(', ', $marcadas));
+$coinciden = array_filter($lista, static fn($c) => $c['alterada'] === !CertificacionMensual::leer((int) $c['id'])['intacto']);
+$ok(count($coinciden) === count($lista), 'la marca que calcula la base coincide con la que calcula PHP');
+$prob = CertificacionMensual::verificar();
+$ok(count($prob) === 1 && $prob[0]['codigo'] === 'ALTERADA' && str_contains($prob[0]['detalle'], 'CERT-A-000003'), 'el verificador la nombra');
+$vAud = Prueba::http('GET', '/api/v1/auditoria?verificar=1&limite=1', null, $T)['json']['datos']['verificacion'] ?? [];
+$ok(count($vAud['certificaciones']['problemas'] ?? []) === 1 && ($vAud['ok'] ?? true) === false, 'y la verificación de Auditoría también');
+Db::q("INSERT INTO usuario (rol, nombre, email, pass_hash, cliente_id, activo, creado_utc)
+       VALUES ('cliente', 'Portal', 'portal@azules.test', :h, :c, 1, UTC_TIMESTAMP())",
+      [':h' => password_hash('clave-de-prueba-12', PASSWORD_BCRYPT), ':c' => $la]);
+$P = Sesion::crear(Db::insertarId(), 'cliente')['token'];
+$vistas = static fn() => (int) Db::col("SELECT COUNT(*) FROM auditoria WHERE entidad = 'portal' AND accion = 'certificacion_vista'");
+$antesV = $vistas();
+$r = Prueba::http('GET', '/api/v1/portal/certificacion/' . $id3, null, $P);
+$ok($r['estado'] === 409 && $vistas() === $antesV, 'el cliente tampoco la ve en su portal, y no queda como vista', 'HTTP ' . $r['estado']);
+Db::q("UPDATE certificacion_mensual SET datos_json = REPLACE(datos_json, 'Barrealito (tocado)', 'Barrealito') WHERE id = :i", [':i' => $id3]);
+$r = Prueba::http('GET', "/api/v1/certificacion-mensual/$id3?formato=html", null, $T);
+$ok($r['estado'] === 200 && CertificacionMensual::verificar() === [], 'devuelto el contenido emitido, vuelve a abrirse y el verificador queda limpio');
+
 $ok(Prueba::errores500() === 0, 'cero respuestas 500 del servidor', (string) Prueba::errores500());
 echo PHP_EOL . 'La certificación: ' . Prueba::$priv . '/certificacion.pdf' . PHP_EOL;
 Prueba::fin();

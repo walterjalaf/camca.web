@@ -186,9 +186,22 @@ await previa.waitForLoadState();
 await previa.waitForFunction(() => /BORRADOR/.test(document.body?.innerText ?? ''), null, { timeout: 15000 });
 ok(/Certificación de servicios/.test(await previa.innerText('body')), 'la vista previa se abre en otra pestaña, marcada BORRADOR');
 await previa.close();
+// FC.2: emitir muestra antes lo que va a salir y se confirma eso.
 await page.click('button[data-cmp="cert-emitir"]');
+await page.waitForSelector('button[data-cmp="cert-confirmar"]', { timeout: 15000 });
+const resumenEmision = await page.innerText('#cmp-panel');
+ok(/Emitir la certificación de/i.test(resumenEmision) && /1 limpieza \(3 baños\) y 1 desagote/.test(resumenEmision) && /todavía no terminó/.test(resumenEmision),
+   'emitir muestra antes lo que va a salir, y avisa que el mes todavía no terminó', resumenEmision.replace(/\s+/g, ' ').slice(0, 300));
+ok(e.phpJson(`echo json_encode([(int) Db::col("SELECT COUNT(*) FROM certificacion_mensual")]);`)[0] === 0, 'mirar el resumen no emite nada');
+// Mientras se mira, cambia algo del mes: la confirmación ya no vale.
+e.phpJson(`Db::q("UPDATE sitio SET nombre = 'Punto renombrado' WHERE id = (SELECT id FROM (SELECT MIN(id) AS id FROM sitio WHERE cliente_id = ${d.cli}) x)"); echo json_encode([true]);`);
+await page.click('button[data-cmp="cert-confirmar"]');
+await page.waitForFunction(() => /El mes cambió desde que lo miraste/.test(document.getElementById('cmp-panel')?.innerText ?? ''), null, { timeout: 15000 });
+ok(e.phpJson(`echo json_encode([(int) Db::col("SELECT COUNT(*) FROM certificacion_mensual")]);`)[0] === 0,
+   'si el mes cambió mientras se miraba, no emite y vuelve a mostrar el resumen de ahora');
+await page.click('button[data-cmp="cert-confirmar"]');
 await page.waitForFunction(() => /Emitida la CERT-A-000001/.test(document.getElementById('cmp-cert-estado')?.textContent ?? ''), null, { timeout: 15000 });
-ok(true, 'emitida desde el panel: CERT-A-000001');
+ok(true, 'confirmado, emitida desde el panel: CERT-A-000001');
 ok(/CERT-A-000001/.test(await page.innerText('#cmp-cert table')) && /emitida/.test(await page.innerText('#cmp-cert table')), 'y figura en la lista');
 await page.click('button[data-cmp="pedir-anular"]');
 await page.waitForSelector('#cmp-motivo');

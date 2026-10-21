@@ -39,11 +39,14 @@ if (($_GET['verificar'] ?? '') === '1') {
     $a = Auditoria::verificarCadena();
     $ultima = Db::una('SELECT * FROM ancla ORDER BY fecha DESC LIMIT 1');
     $va = $ultima === null ? null : Ancla::verificar(Ancla::exportar($ultima));
+    // FC.2: una certificación mensual alterada en la base también se nombra.
+    $cm = CertificacionMensual::verificar();
     $salida['verificacion'] = [
         'remitos'   => ['eslabones' => $r['eslabones'], 'firmados' => $r['firmados'], 'problemas' => $r['problemas']],
         'auditoria' => ['eslabones' => $a['eslabones'], 'problemas' => $a['problemas']],
+        'certificaciones' => ['problemas' => $cm],
         'ancla'     => $va === null ? null : ['fecha' => $va['fecha'], 'valida' => $va['valida'], 'problemas' => $va['problemas']],
-        'ok'        => $r['problemas'] === [] && $a['problemas'] === [] && ($va === null || $va['valida']),
+        'ok'        => $r['problemas'] === [] && $a['problemas'] === [] && $cm === [] && ($va === null || $va['valida']),
     ];
 }
 

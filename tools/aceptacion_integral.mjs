@@ -48,6 +48,8 @@ const BACKEND = [
   // Fase 5 — Los Azules en la plataforma.
   ['Fase 5', 'adjuntos'], ['Fase 5', 'cierre_jornada'], ['Fase 5', 'jornadas_campana'], ['Fase 5', 'desagotes_ambiental'],
   ['Fase 5', 'pdf_imagenes'], ['Fase 5', 'certificacion_mensual'], ['Fase 5', 'revision_fase5_servidor'], ['Fase 5', 'sitios'],
+  // Fase 6 — la certificación de Juli.
+  ['Fase 6', 'congelados'],
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
 const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno', 'panel_campanas', 'portal_unidades', 'importar_juli', 'transicion', 'revision_fase5'];

@@ -292,8 +292,23 @@ final class CertificacionMensual
     // Emisión y anulación
     // ------------------------------------------------------------------
 
-    /** Emite la certificación del mes, congelada y numerada (CERT-A-000001). */
-    public static function emitir(int $clienteId, string $periodo, ?int $usuarioId = null): array
+    /**
+     * La huella de un contenido armado. La vista previa la devuelve y emitir
+     * la puede exigir: se emite lo que se vio, no lo que haya cambiado
+     * después (un baño que llegó, una corrección, otro día con otro «al»).
+     */
+    public static function huella(array $datos): string
+    {
+        return hash('sha256', Hash::canonical($datos));
+    }
+
+    /**
+     * Emite la certificación del mes, congelada y numerada (CERT-A-000001).
+     *
+     * Con $confirmacion (la huella de la vista previa), se emite sólo si el
+     * mes sigue diciendo exactamente eso; si no, 409 sin gastar número.
+     */
+    public static function emitir(int $clienteId, string $periodo, ?int $usuarioId = null, ?string $confirmacion = null): array
     {
         [$desde] = self::rango($periodo);
         if ($desde > self::hoy()) throw new ErrorValidacion(['periodo' => 'Ese mes todavía no empezó.']);
@@ -312,6 +327,10 @@ final class CertificacionMensual
         }
         $json = Hash::canonical($datos);
         $sha = hash('sha256', $json);
+        if ($confirmacion !== null && !hash_equals($sha, $confirmacion)) {
+            throw new ErrorConflicto('El mes cambió desde la vista previa (llegó o se corrigió algo). Volvé a mirarla antes de emitir.',
+                'PREVIA_DESACTUALIZADA');
+        }
         $emisor = Hash::canonical(Formulario::emisor());
         $serie = (string) Config::get('numeracion.serie', 'A');
 
@@ -399,6 +418,43 @@ final class CertificacionMensual
         ];
     }
 
+    /**
+     * Una que se va a dibujar: si su contenido ya no es el que se emitió
+     * (alguien tocó la base), no se muestra. Un papel que dice otra cosa que
+     * lo firmado es peor que ninguno; la lista y el verificador la nombran.
+     */
+    private static function leerParaDibujar(int $id): array
+    {
+        $c = self::leer($id);
+        if (!$c['intacto']) {
+            throw new ErrorConflicto("La {$c['numero']} cambió en la base después de emitida: no se muestra. Avisá a CIAF.",
+                'CERTIFICACION_ALTERADA');
+        }
+        return $c;
+    }
+
+    /**
+     * Lo que no cierra en toda la base, para la verificación de Auditoría:
+     * una certificación cuyo contenido no coincide con su huella, o una que
+     * dice estar viva sin ocupar su mes (o al revés).
+     *
+     * @return list<array{codigo: string, detalle: string}>
+     */
+    public static function verificar(): array
+    {
+        $prob = [];
+        foreach (Db::todas('SELECT id, numero, estado, unico_activo, datos_sha, SHA2(datos_json, 256) AS sha_actual
+                              FROM certificacion_mensual ORDER BY id') as $c) {
+            if (!hash_equals((string) $c['datos_sha'], (string) $c['sha_actual'])) {
+                $prob[] = ['codigo' => 'ALTERADA', 'detalle' => "La {$c['numero']} cambió después de emitida: su huella no coincide."];
+            }
+            if (($c['estado'] === 'emitida') !== ($c['unico_activo'] !== null)) {
+                $prob[] = ['codigo' => 'VIVA_INCONSISTENTE', 'detalle' => "La {$c['numero']} figura {$c['estado']} y su mes no lo refleja."];
+            }
+        }
+        return $prob;
+    }
+
     /** Las emitidas (y anuladas), sin el contenido: para listar. */
     public static function lista(?int $clienteId = null): array
     {
@@ -408,9 +464,10 @@ final class CertificacionMensual
             'mes' => self::nombreMes((string) $r['periodo']),
             'limpiezas' => (int) $r['limpiezas'], 'desagotes' => (int) $r['desagotes'],
             'emitido_utc' => $r['emitido_utc'], 'anulado_utc' => $r['anulado_utc'],
+            'alterada' => (int) $r['alterada'] === 1,
         ], Db::todas(
             'SELECT cm.id, cm.numero, cm.estado, cm.cliente_id, cl.nombre AS cliente, cm.periodo, cm.limpiezas, cm.desagotes,
-                    cm.emitido_utc, cm.anulado_utc
+                    cm.emitido_utc, cm.anulado_utc, SHA2(cm.datos_json, 256) <> cm.datos_sha AS alterada
                FROM certificacion_mensual cm JOIN cliente cl ON cl.id = cm.cliente_id
               WHERE (:c1 IS NULL OR cm.cliente_id = :c2)
               ORDER BY cm.periodo DESC, cm.id DESC
@@ -426,7 +483,7 @@ final class CertificacionMensual
     /** HTML de una emitida. */
     public static function html(int $id): string
     {
-        $c = self::leer($id);
+        $c = self::leerParaDibujar($id);
         return self::dibujarHtml($c['datos'], $c['emisor'], $c);
     }
 
@@ -554,7 +611,7 @@ HTML;
     /** PDF de una emitida. */
     public static function pdf(int $id): string
     {
-        $c = self::leer($id);
+        $c = self::leerParaDibujar($id);
         return self::dibujarPdf($c['datos'], $c['emisor'], $c);
     }
 

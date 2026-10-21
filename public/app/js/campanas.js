@@ -297,9 +297,12 @@ function pintarCertificaciones() {
     (certificaciones.length
       ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Número</th><th>Cliente</th><th>Mes</th><th class="num">Limpiezas</th><th class="num">Desagotes</th><th>Estado</th><th></th></tr></thead><tbody>' +
         certificaciones.map((c) => '<tr data-cert="' + c.id + '"><td><b>' + esc(c.numero) + '</b></td><td>' + esc(c.cliente) + '</td><td>' + esc(c.mes) + '</td>' +
-          '<td class="num">' + c.limpiezas + '</td><td class="num">' + c.desagotes + '</td><td>' + (estado[c.estado] ?? esc(c.estado)) + '</td>' +
-          '<td><div class="cli-acciones"><button class="app-btn rec-mini" type="button" data-cmp="abrir" data-ruta="/certificacion-mensual/' + c.id + '?formato=pdf">PDF</button>' +
-          '<button class="app-btn rec-mini" type="button" data-cmp="abrir" data-ruta="/certificacion-mensual/' + c.id + '?formato=html">Ver</button>' +
+          '<td class="num">' + c.limpiezas + '</td><td class="num">' + c.desagotes + '</td><td>' + (estado[c.estado] ?? esc(c.estado)) +
+          // FC.2: una que cambió en la base después de emitida no se muestra.
+          (c.alterada ? ' <span class="sello sello--mal" title="Su contenido no coincide con lo emitido: avisar a CIAF">alterada</span>' : '') + '</td>' +
+          '<td><div class="cli-acciones">' + (c.alterada ? '' :
+            '<button class="app-btn rec-mini" type="button" data-cmp="abrir" data-ruta="/certificacion-mensual/' + c.id + '?formato=pdf">PDF</button>' +
+            '<button class="app-btn rec-mini" type="button" data-cmp="abrir" data-ruta="/certificacion-mensual/' + c.id + '?formato=html">Ver</button>') +
           (c.estado === 'emitida' ? '<button class="app-btn rec-mini app-btn--peligro" type="button" data-cmp="pedir-anular" data-id="' + c.id + '" data-numero="' + esc(c.numero) + '">Anular</button>' : '') +
           '</div></td></tr>').join('') + '</tbody></table></div>'
       : '<p class="app-nota">Todavía no se emitió ninguna.</p>');
@@ -310,18 +313,68 @@ function errorCert(texto) {
   $('cmp-cert-error').hidden = !texto;
 }
 
-async function emitir(b) {
+// Emitir no es un clic (FC.2): gasta un número y deja un papel congelado. Se
+// muestra en la pantalla lo que se va a emitir y se confirma eso; si el mes
+// cambia entre que se mira y se confirma, el servidor no emite (409).
+async function pedirEmitir(b, aviso = '') {
   errorCert('');
+  const clienteId = $('cmp-cert-cliente').value;
+  const periodo = $('cmp-cert-mes').value;
+  b.disabled = true;
+  try {
+    const r = await api.pedir('/certificacion-mensual/previa?cliente_id=' + encodeURIComponent(clienteId) + '&periodo=' + encodeURIComponent(periodo));
+    const d = r.previa;
+    const t = d.totales;
+    const nombre = $('cmp-cert-cliente').selectedOptions[0]?.textContent ?? '';
+    const enCurso = periodo >= hoyArt().slice(0, 7);
+    const cuantos = (n, uno, varios) => num(n) + ' ' + (n === 1 ? uno : varios);
+    const resumen = '<ul class="alertas"><li>Puntos con servicio: ' + num(d.puntos.filter((p) => p.total > 0).length) + ' de ' + num(d.puntos.length) + '</li>' +
+      '<li>' + cuantos(t.limpiezas, 'limpieza', 'limpiezas') + ' (' + cuantos(t.banios, 'baño', 'baños') + ') y ' +
+        cuantos(t.desagotes, 'desagote', 'desagotes') + ' (' + num(t.litros) + ' L)</li>' +
+      (t.no_realizados ? '<li>' + cuantos(t.no_realizados, 'no realizado', 'no realizados') + ': figuran en el detalle y no se cuentan</li>' : '') + '</ul>';
+    panel('<p class="app-titulo">Emitir la certificación de ' + esc(nombre) + ' · ' + esc(d.mes) + '</p>' +
+      (aviso ? '<p class="trabajo-error" role="alert">' + esc(aviso) + '</p>' : '') +
+      (r.emitida
+        ? '<p class="app-nota">Ese mes ya tiene la <b>' + esc(r.emitida.numero) + '</b>. Para rehacerla, primero se anula.</p>' +
+          '<div class="cli-acciones"><button class="app-btn" type="button" data-cmp="cerrar">Cerrar</button></div>'
+        : resumen +
+          (enCurso ? '<div class="aviso"><div><b>El mes todavía no terminó.</b> Lo que se haga hasta fin de mes no va a estar en esta certificación.</div></div>' : '') +
+          (d.observaciones.length
+            ? '<p class="app-nota">Sale con ' + num(d.observaciones.length) + (d.observaciones.length === 1 ? ' observación' : ' observaciones') + ':</p>' +
+              '<ol class="aud-problemas">' + d.observaciones.map((o) => '<li>' + esc(o) + '</li>').join('') + '</ol>'
+            : '<p class="app-nota">Sin observaciones: cada servicio tiene su remito y su disposición final.</p>') +
+          '<p class="app-nota">Al confirmar toma número y queda congelada: para corregirla habrá que anularla y emitir otra.</p>' +
+          '<p class="trabajo-error" id="cmp-emitir-error" role="alert" hidden></p>' +
+          '<div class="cli-acciones"><button class="app-btn app-btn--principal" type="button" data-cmp="cert-confirmar" data-sha="' + esc(r.sha) +
+            '" data-cliente="' + esc(clienteId) + '" data-periodo="' + esc(periodo) + '">Confirmar y emitir</button>' +
+          '<button class="app-btn" type="button" data-cmp="cerrar">Cancelar</button></div>'));
+  } catch (e) {
+    errorCert(e.message || 'No se pudo armar el mes.');
+  } finally {
+    b.disabled = false;
+  }
+}
+
+async function emitir(b) {
+  const err = $('cmp-emitir-error');
+  err.hidden = true;
   b.disabled = true;
   try {
     const r = await api.pedir('/certificacion-mensual', { metodo: 'POST',
-      cuerpo: { cliente_id: Number($('cmp-cert-cliente').value), periodo: $('cmp-cert-mes').value } });
+      cuerpo: { cliente_id: Number(b.dataset.cliente), periodo: b.dataset.periodo, confirmacion: b.dataset.sha } });
+    panel('');
     certificaciones = (await api.pedir('/certificaciones-mensuales')).certificaciones;
     pintarCertificaciones();
     $('cmp-cert-estado').textContent = 'Emitida la ' + r.numero + ': ' + r.datos.totales.limpiezas + ' limpiezas y ' + r.datos.totales.desagotes + ' desagotes.';
   } catch (e) {
+    if (e?.codigo === 'PREVIA_DESACTUALIZADA') {
+      // Se vuelve a armar con lo de ahora y se dice por qué.
+      await pedirEmitir(b, 'El mes cambió desde que lo miraste: revisá el resumen de nuevo antes de confirmar.');
+      return;
+    }
     b.disabled = false;
-    errorCert(e.message || 'No se pudo emitir.');
+    err.textContent = e.message || 'No se pudo emitir.';
+    err.hidden = false;
   }
 }
 
@@ -387,7 +440,8 @@ async function accion(b) {
   if (que === 'hoy') { $('cmp-fecha').value = hoyArt(); cargarDia(); return; }
   if (que === 'fotos') return verFotos(b);
   if (que === 'conciliar') return conciliar(b);
-  if (que === 'cert-emitir') return emitir(b);
+  if (que === 'cert-emitir') return pedirEmitir(b);
+  if (que === 'cert-confirmar') return emitir(b);
   if (que === 'pedir-anular') return pedirAnular(b);
   if (que === 'anular') return anular(b);
   if (que === 'cerrar') return panel('');

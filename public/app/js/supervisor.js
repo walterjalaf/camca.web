@@ -600,7 +600,7 @@ async function verificarCadenas() {
   try {
     const d = await api.pedir('/auditoria?verificar=1&limite=1');
     const v = d.verificacion;
-    const problemas = [...v.remitos.problemas, ...v.auditoria.problemas, ...(v.ancla?.problemas ?? [])];
+    const problemas = [...v.remitos.problemas, ...v.auditoria.problemas, ...(v.certificaciones?.problemas ?? []), ...(v.ancla?.problemas ?? [])];
     const unicos = [...new Map(problemas.map((p) => [p.codigo + p.detalle, p])).values()];
     $('aud-verificacion').innerHTML = '<div class="app-tarjeta tarjeta-filtro">' +
       '<p class="app-titulo">' + (v.ok ? '<span class="sello sello--ok">todo coincide</span>' : '<span class="sello sello--mal">hay diferencias</span>') + '</p>' +

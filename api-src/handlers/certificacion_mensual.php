@@ -8,7 +8,8 @@ if (!defined('CAMCA_BOOT')) { http_response_code(404); exit; }
  *   GET  /api/v1/certificaciones-mensuales?cliente_id=      las emitidas y anuladas
  *   GET  /api/v1/certificacion-mensual/previa?cliente_id=&periodo=2026-09[&formato=html|pdf]
  *                                                           el mes como saldría hoy, sin emitir
- *   POST /api/v1/certificacion-mensual                      emite { cliente_id, periodo }
+ *   POST /api/v1/certificacion-mensual                      emite { cliente_id, periodo, confirmacion? }
+ *                                                           (confirmacion: la «sha» de la vista previa)
  *   POST /api/v1/certificacion-mensual?accion=anular        { certificacion_id, motivo }
  *   GET  /api/v1/certificacion-mensual/{id}[?formato=html|pdf]
  *
@@ -51,8 +52,10 @@ if ($metodo === 'POST') {
     $v = new Validar($datos);
     $clienteId = (int) $v->entero('cliente_id', 1, PHP_INT_MAX);
     $periodo = (string) $v->texto('periodo', 7, 7);
+    // La huella de la vista previa que se miró (FC.2): se emite eso o nada.
+    $confirmacion = $v->texto('confirmacion', 64, 64, false);
     $v->fin();
-    Http::creado(CertificacionMensual::emitir($clienteId, $periodo, Policy::id()));
+    Http::creado(CertificacionMensual::emitir($clienteId, $periodo, Policy::id(), $confirmacion));
 }
 
 if (str_ends_with($ruta, '/certificaciones-mensuales')) {
@@ -74,7 +77,8 @@ if (str_ends_with($ruta, '/certificacion-mensual/previa')) {
         static fn() => CertificacionMensual::pdfPrevia($clienteId, $periodo),
         'Certificacion_borrador_' . $periodo);
     $viva = Db::una("SELECT id, numero FROM certificacion_mensual WHERE unico_activo = :v", [':v' => 'CERT-' . $clienteId . '-' . $periodo]);
-    Http::ok(['previa' => CertificacionMensual::armar($clienteId, $periodo),
+    $previa = CertificacionMensual::armar($clienteId, $periodo);
+    Http::ok(['previa' => $previa, 'sha' => CertificacionMensual::huella($previa),
               'emitida' => $viva === null ? null : ['id' => (int) $viva['id'], 'numero' => (string) $viva['numero']]]);
 }
 
