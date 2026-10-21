@@ -53,6 +53,8 @@ const BACKEND = [
 ];
 // Pruebas de navegador de la Fase 5, con el arnés tools/_entorno.mjs.
 const FASE5 = ['ingreso', 'hoja_por_chofer', 'turnos', 'unidades', 'odometro', 'combustible', 'informe_turno', 'panel_campanas', 'portal_unidades', 'importar_juli', 'transicion', 'revision_fase5'];
+// Las de la Fase 6 que van con node (servidor simulado o navegador).
+const FASE6 = ['leer_certificacion'];
 const pasos = [
   ['Reglas duras', 'guard', [process.execPath, 'scripts/guard.mjs']],
   ...(process.argv.includes('--sin-build') ? [] : [['Build', 'build', [process.platform === 'win32' ? 'npm.cmd' : 'npm', 'run', 'build']]]),
@@ -67,6 +69,7 @@ const pasos = [
   ['Aceptación', 'aceptacion_obj2', [process.execPath, 'tools/aceptacion_obj2.mjs']],
   ['Aceptación', 'ensayo_produccion', [process.execPath, 'tools/ensayo_produccion.mjs']],
   ...FASE5.map((p) => ['Fase 5', p, [process.execPath, `tools/prueba_${p}.mjs`]]),
+  ...FASE6.map((p) => ['Fase 6', p, [process.execPath, `tools/prueba_${p}.mjs`]]),
   ['Aceptación', 'aceptacion_los_azules', [process.execPath, 'tools/aceptacion_los_azules.mjs']],
 ];
 

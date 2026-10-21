@@ -96,6 +96,25 @@ certificación. Se corre desde la consola del servidor:
 Los km y la hora de fin no se importan: la app de Juli no los guardaba. Esos
 turnos quedan marcados «app anterior».
 
+**Leer la app de certificación de Juli** (Fase 6, sólo lectura). Antes de
+importar la app con la que hoy se certifica Los Azules, se mira qué tiene. No
+escribe nada, ni en la plataforma ni en la app. Hace falta un usuario de la
+app (H29): su correo va en `CERT_SUPABASE_USUARIO`, su contraseña en
+`CERT_SUPABASE_CLAVE` y la clave pública de la página en
+`CERT_SUPABASE_ANON`, nunca en la línea de comandos:
+
+`php api/cli/importar_certificacion.php --leer --url=https://<proyecto>.supabase.co`
+
+Dice cuántos contratos, tarifas, renglones del parque, servicios y
+certificados hay; las tarifas en 0 («sin precio»); los meses ya certificados
+y el mes de corte que propone (el siguiente al último); cada texto de
+ubicación y de destino con sus variantes de escritura; los renglones del
+parque que se superponen (la app los suma); y si las fotos se pueden bajar.
+Si dice «falta de acceso», ese usuario no ve las tablas: la app no está
+vacía. Si Juli exporta las tablas a CSV desde el panel de Supabase, va
+`--csv=<carpeta>` en vez de `--url` y no hace falta ningún usuario (las fotos
+se bajan aparte).
+
 ## Lo que hay que mirar de vez en cuando
 
 | Cada | Qué |

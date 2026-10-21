@@ -182,6 +182,7 @@ Las migraciones son **sólo aditivas** y terminan en `-- FIN` (regla R3). `postb
 | 0038_certificacion_mensual.sql | `certificacion_mensual` | Certificacion mensual por cliente. Fase 5, paso FJ.12. |
 | 0039_turno_origen.sql | (datos o columnas) | De donde salio un turno. Fase 5, paso FJ.15. |
 | 0040_parada_uuid.sql | (datos o columnas) | Un punto agregado en el campo se identifica por su uuid. Revision de la |
+| 0041_servicio_tardio.sql | (datos o columnas) | Lo que el teléfono manda después de que la oficina verificó la parada. |
 
 69 tablas.
 
@@ -260,6 +261,7 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | conciliar.php | Concilia teléfono vs. flota de las jornadas recientes. Paso F1.5. |
 | crear_admin.php | Crea el primer usuario administrador. |
 | gps_poll.php | Muestreo del rastro de flota. Cron cada 2 minutos. |
+| importar_certificacion.php | Lee la app de certificación de Juli (Los Azules). Fase 6, paso FC.4. |
 | importar_juli.php | Importa los turnos ya cargados en la app de Juli. Fase 5, paso FJ.15 |
 | migrar.php | Runner de migraciones. |
 | planificar_dia.php | Materializa la jornada del dia siguiente expandiendo la plantilla de ruta. |
@@ -329,3 +331,7 @@ Las que tienen valor por defecto son opcionales. El ejemplo comentado está en `
 | `npm run prueba:transicion` | `node tools/prueba_transicion.mjs` |
 | `npm run prueba:revision-fase5` | `node tools/prueba_revision_fase5.mjs` |
 | `npm run prueba:revision-fase5-servidor` | `php tools/prueba_revision_fase5_servidor.php` |
+| `npm run prueba:sitios` | `php tools/prueba_sitios.php` |
+| `npm run prueba:congelados` | `php tools/prueba_congelados.php` |
+| `npm run prueba:integridad-cobro` | `php -d extension=sodium tools/prueba_integridad_cobro.php` |
+| `npm run prueba:leer-certificacion` | `node tools/prueba_leer_certificacion.mjs` |
