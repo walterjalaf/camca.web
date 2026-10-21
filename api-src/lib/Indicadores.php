@@ -90,15 +90,21 @@ final class Indicadores
         $sinTarifa = 0;
         $sinCliente = 0;
         $sinCantidad = 0;
+        $soloDesagote = 0;
         foreach (Db::todas("SELECT r.cliente_id, r.fecha, r.datos_json FROM remito r JOIN parada_ejecucion pe ON pe.id = r.parada_id
                              WHERE pe.flujo = 'certificado' AND r.estado = 'emitido' AND r.unico_activo IS NOT NULL
                                AND r.fecha BETWEEN :d AND :h", $p) as $r) {
             $c = $r['cliente_id'] === null ? null : (int) $r['cliente_id'];
             for ($i = 0; $c !== null && isset($destino[$c]) && $i < 50; $i++) $c = $destino[$c];
             if ($c === null) { $sinCliente++; continue; }
-            $cant = (json_decode((string) $r['datos_json'], true) ?: [])['items'][0]['cantidad'] ?? null;
-            if (!is_int($cant) && !(is_string($cant) && ctype_digit($cant))) { $sinCantidad++; continue; }
-            $cant = (int) $cant;
+            // El mismo criterio que la facturación (FC.3): sin baños no hay
+            // visita que cobrar, y un remito de sólo desagote se cuenta aparte.
+            $d = json_decode((string) $r['datos_json'], true) ?: [];
+            $cant = Remito::baniosDe($d);
+            if ($cant === null || $cant === 0) {
+                if (Remito::tieneDesagote($d)) $soloDesagote++; else $sinCantidad++;
+                continue;
+            }
             try {
                 $porFacturar += Tarifa::cotizar($c, Facturacion::SERVICIO_VISITA, (string) $r['fecha'], $cant)['subtotal_cent'];
             } catch (ErrorConflicto) {
@@ -127,6 +133,7 @@ final class Indicadores
                 'facturado_cent' => $facturado, 'en_propuesta_cent' => $enPropuesta,
                 'por_facturar_cent' => $porFacturar, 'por_facturar_sin_tarifa' => $sinTarifa,
                 'por_facturar_sin_cliente' => $sinCliente, 'por_facturar_sin_cantidad' => $sinCantidad,
+                'por_facturar_solo_desagote' => $soloDesagote,
             ],
         ];
     }

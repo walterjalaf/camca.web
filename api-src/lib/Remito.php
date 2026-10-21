@@ -274,7 +274,11 @@ final class Remito
         $banios = array_values(array_map(static fn($x) => (string) $x['numero'],
             array_filter($unidades, static fn($x) => $x['tipo'] === 'limpieza')));
         $desagotes = array_values(array_filter($unidades, static fn($x) => $x['tipo'] === 'desagote'));
-        $items = [[
+        // Una parada que sólo tuvo desagote no lleva el renglón de limpieza:
+        // antes el papel decía «Limpieza… 0 baños» (FC.3). Los remitos ya
+        // emitidos no cambian; facturación lee los baños con baniosDe().
+        $soloDesagote = $banios === [] && $desagotes !== [] && (int) ($cantidad ?? 0) === 0;
+        $items = $soloDesagote ? [] : [[
             'descripcion'   => $servicio,
             'cantidad'      => $cantidad,
             'cantidad_plan' => $v['cantidad_plan'] ?? null,
@@ -553,6 +557,32 @@ final class Remito
         $r = Db::una('SELECT * FROM remito WHERE id = :id', [':id' => $remitoId]);
         if ($r === null) throw new ErrorNoEncontrado('No existe ese remito.');
         return self::decodificar($r);
+    }
+
+    /**
+     * Los baños que dice un remito (su contenido congelado), para facturar la
+     * visita: el renglón en baños. Null si no tiene ese renglón (una parada
+     * con sólo desagote, desde FC.3) o si no dice el número. En los remitos
+     * más viejos el renglón no dice la unidad: es el primero.
+     */
+    public static function baniosDe(array $datos): ?int
+    {
+        foreach ($datos['items'] ?? [] as $i => $it) {
+            if (($it['unidad'] ?? ($i === 0 ? 'baños' : null)) !== 'baños') continue;
+            $c = $it['cantidad'] ?? null;
+            if (is_int($c)) return $c;
+            return is_string($c) && ctype_digit($c) ? (int) $c : null;
+        }
+        return null;
+    }
+
+    /** Si el remito tiene un renglón de desagote (en litros). */
+    public static function tieneDesagote(array $datos): bool
+    {
+        foreach ($datos['items'] ?? [] as $it) {
+            if (($it['unidad'] ?? null) === 'litros') return true;
+        }
+        return false;
     }
 
     /** El remito vivo de una parada, o null. */

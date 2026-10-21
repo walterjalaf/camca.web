@@ -215,6 +215,13 @@ final class Formulario
             $clave = (string) ($c['clave'] ?? '');
             if ($clave === '') continue;
 
+            // Lo que sale de la jornada no se carga a mano (FC.3): un R28 con
+            // otra fecha, otro cliente u otro punto que su jornada dejaba un
+            // remito que contradecía al campo. A mano, sólo lo que no tiene
+            // origen (las observaciones).
+            if (array_key_exists($clave, $manual) && isset($c['origen'])) {
+                throw new ErrorValidacion([$clave => 'Ese dato sale de la jornada: no se carga a mano.'], 'Hay datos que no se cargan a mano.');
+            }
             if (array_key_exists($clave, $manual)) {
                 $v = $manual[$clave];
             } elseif (isset($c['origen'])) {

@@ -16,6 +16,7 @@
 // ============================================================
 
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { execSync, spawn } from 'node:child_process';
 
@@ -96,6 +97,16 @@ export class Entorno {
     const privOrigen = process.env.CAMCA_PRIV;
     if (!privOrigen || !fs.existsSync(path.join(privOrigen, 'config.php'))) {
       console.error('Falta CAMCA_PRIV apuntando a una carpeta con config.php.');
+      process.exit(1);
+    }
+    // Con el puerto tomado por otro programa, el health de más abajo le
+    // contestaba a ese y la prueba fallaba con 404 sin decir por qué.
+    const libre = await new Promise((resolver) => {
+      const s = net.createServer().once('error', () => resolver(false)).once('listening', () => s.close(() => resolver(true)));
+      s.listen(puerto, '127.0.0.1');
+    });
+    if (!libre) {
+      console.error(`El puerto ${puerto} lo está usando otro programa: cerralo y volvé a correr la prueba.`);
       process.exit(1);
     }
     const cfgOrigen = JSON.parse(execSync(

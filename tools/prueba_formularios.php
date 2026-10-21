@@ -169,6 +169,7 @@ require_once $api . '/lib/Sesion.php';
 // esta prueba no hay sesion: el usuario queda en null, que es correcto.
 require_once $api . '/lib/Policy.php';
 require_once $api . '/lib/Hash.php';
+require_once $api . '/lib/Servicio.php';
 require_once $api . '/lib/Trabajo.php';
 require_once $api . '/lib/Numerador.php';
 require_once $api . '/lib/Formulario.php';

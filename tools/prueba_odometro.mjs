@@ -39,8 +39,12 @@ const d = e.phpJson(`
   $cLeo = $cua('Leo Díaz', '35999888', $uLeo); $cCaro = $cua('Caro Ruiz', '33444555', $uCaro);
   $v1 = Recursos::altaVehiculo(['patente' => 'AH649FI'], null)['id'];
   $v2 = Recursos::altaVehiculo(['patente' => 'AC456EF'], null)['id'];
-  // Con sitio: los desvíos se calculan sobre las paradas de la jornada.
-  $A = Asignacion::crearCampana(['nombre' => 'Los Azules — Leo', 'cliente_id' => $cli, 'sitio_id' => (int) Db::col('SELECT id FROM sitio ORDER BY id LIMIT 1'), 'desde' => $hoy, 'hasta' => '${MANIANA}', 'cuadrilla_id' => $cLeo, 'vehiculo_id' => $v1], null);
+  // Con sitio: los desvíos se calculan sobre las paradas de la jornada. Es un
+  // punto de Los Azules (una campaña no acepta el de otro cliente) en el mismo
+  // lugar que el primero del dataset.
+  $s0 = Db::una('SELECT lat, lon FROM sitio ORDER BY id LIMIT 1');
+  $sitio = Sitio::guardar(['cliente_id' => $cli, 'nombre' => 'Km 22', 'lat' => $s0['lat'], 'lon' => $s0['lon']], null)['id'];
+  $A = Asignacion::crearCampana(['nombre' => 'Los Azules — Leo', 'cliente_id' => $cli, 'sitio_id' => $sitio, 'desde' => $hoy, 'hasta' => '${MANIANA}', 'cuadrilla_id' => $cLeo, 'vehiculo_id' => $v1], null);
   $B = Asignacion::crearCampana(['nombre' => 'Los Azules — Caro', 'cliente_id' => $cli, 'desde' => $hoy, 'hasta' => $hoy, 'cuadrilla_id' => $cCaro, 'vehiculo_id' => $v2], null);
   foreach ([[$v1, 51700], [$v2, 30000]] as [$v, $km]) {
     Db::q("INSERT INTO odometro_lectura (uuid, vehiculo_id, fecha, momento, km, estado, leido_utc, creado_utc) VALUES (UUID(), :v, '${AYER}', 'fin', :k, 'vigente', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [':v' => $v, ':k' => $km]);

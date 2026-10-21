@@ -204,7 +204,7 @@ final class Ambiental
                LEFT JOIN campana cj   ON cj.id = j.campana_id
                JOIN sitio s           ON s.id = pe.sitio_id
                LEFT JOIN cliente c    ON c.id = s.cliente_id
-              WHERE pe.estado = 'ejecutada' AND j.fecha BETWEEN :d AND :h
+              WHERE pe.estado = 'ejecutada' AND pe.flujo <> 'anulado' AND j.fecha BETWEEN :d AND :h
               ORDER BY j.fecha, pe.jornada_id, pe.orden",
             [':d' => $desde, ':h' => $hasta]
         );

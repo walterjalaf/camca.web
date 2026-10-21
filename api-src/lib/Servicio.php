@@ -169,12 +169,13 @@ final class Servicio
         // La parada agregada en el campo puede no haber llegado todavía.
         if ($p === null) throw new ErrorConflicto('Esa parada todavía no llegó al servidor.', 'PARADA_DESCONOCIDA');
 
-        // Gana la oficina una vez que verificó (como con los cierres): el
-        // evento queda guardado y se ve, pero no cambia lo verificado.
-        if (in_array($p['flujo'], ['verificado', 'certificado', 'facturable', 'facturado', 'anulado'], true)) {
-            Log::aviso('servicio_tras_verificacion', ['parada' => (int) $p['id'], 'uuid' => $uuid]);
-            return;
-        }
+        // Gana la oficina una vez que verificó (como con los cierres): lo que
+        // llega después no cambia lo verificado. Pero ya no se descarta (FC.3):
+        // se guarda como 'tardio', que no cuenta en nada hasta que la oficina
+        // lo incorpora o lo descarta. Antes se perdía el desagote que otro
+        // turno sumaba a la misma parada, sin que nadie se enterara (R1).
+        $tardio = in_array($p['flujo'], ['verificado', 'certificado', 'facturable', 'facturado', 'anulado'], true);
+        if ($tardio) Log::aviso('servicio_tras_verificacion', ['parada' => (int) $p['id'], 'uuid' => $uuid]);
         // Un servicio de un cierre anterior a una reapertura no revive: si
         // quedó rechazado y llega después, la parada ya tiene los suyos.
         $rondaServidor = (int) Db::col(
@@ -222,10 +223,10 @@ final class Servicio
 
         Db::q(
             'INSERT INTO servicio_unidad (uuid, jornada_id, parada_id, turno_uuid, tipo, numero, activo_id, fuera_inventario,
-                                          litros, lat, lon, precision_m, hora_utc, fotos_esperadas, chofer_id, creado_utc)
-             VALUES (:u, :j, :p, :t, :ti, :n, :a, :f, :l, :la, :lo, :pr, :h, :fe, :c, UTC_TIMESTAMP())',
+                                          litros, lat, lon, precision_m, hora_utc, fotos_esperadas, estado, chofer_id, creado_utc)
+             VALUES (:u, :j, :p, :t, :ti, :n, :a, :f, :l, :la, :lo, :pr, :h, :fe, :e, :c, UTC_TIMESTAMP())',
             [
-                ':u' => $uuid, ':j' => $jornadaId, ':p' => $p['id'],
+                ':u' => $uuid, ':j' => $jornadaId, ':p' => $p['id'], ':e' => $tardio ? 'tardio' : 'vigente',
                 ':t' => self::turnoDe($jornadaId, $datos['turno_uuid'] ?? null),
                 ':ti' => $tipo, ':n' => $numero !== '' ? $numero : null, ':a' => $activo,
                 ':f' => $tipo === 'limpieza' && $activo === null ? 1 : 0,
@@ -235,7 +236,7 @@ final class Servicio
                 ':fe' => count($fotos), ':c' => $choferId ?: null,
             ]
         );
-        self::recontar((int) $p['id']);
+        if (!$tardio) self::recontar((int) $p['id']);
     }
 
     /**
@@ -247,9 +248,14 @@ final class Servicio
     public static function anularDeParada(int $paradaId, string $motivo, ?string $turnoUuid = null): void
     {
         $turno = self::uuid($turnoUuid);
-        Db::q("UPDATE servicio_unidad SET estado = 'anulado', anulado_motivo = :m
-                WHERE parada_id = :p AND estado = 'vigente' AND (:t1 IS NULL OR turno_uuid = :t2)",
-              [':m' => mb_substr($motivo, 0, 255), ':p' => $paradaId, ':t1' => $turno, ':t2' => $turno]);
+        $st = Db::q("UPDATE servicio_unidad SET estado = 'anulado', anulado_motivo = :m
+                      WHERE parada_id = :p AND estado = 'vigente' AND (:t1 IS NULL OR turno_uuid = :t2)",
+                    [':m' => mb_substr($motivo, 0, 255), ':p' => $paradaId, ':t1' => $turno, ':t2' => $turno]);
+        // Lo que se deja de contar deja rastro (FC.3): antes una reapertura
+        // anulaba baños y desagotes sin ningún eslabón de auditoría.
+        if ($st->rowCount() > 0) {
+            Hash::auditar('parada', $paradaId, 'servicios_anulados', ['cantidad' => $st->rowCount(), 'motivo' => $motivo, 'turno' => $turno]);
+        }
     }
 
     /**

@@ -71,7 +71,7 @@ $ok($codigo === 0, 'el runner termina sin error', 'código ' . $codigo);
 if ($codigo !== 0) { echo implode("\n", $salida) . PHP_EOL; }
 
 define('CAMCA_BOOT', true);
-foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Trabajo', 'Firma', 'Certificacion', 'Remito'] as $m) {
+foreach (['Errores', 'Config', 'Log', 'Db', 'Sesion', 'Policy', 'Hash', 'Servicio', 'Trabajo', 'Firma', 'Certificacion', 'Remito'] as $m) {
     require_once $api . '/lib/' . $m . '.php';
 }
 

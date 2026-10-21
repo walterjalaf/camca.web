@@ -64,14 +64,14 @@ final class PanelCampana
         if ($ids === []) return [];
         $marcas = implode(',', array_fill(0, count($ids), '?'));
         $filas = Db::todas(
-            "SELECT su.uuid, su.jornada_id, su.tipo, su.numero, a.identificador, su.fuera_inventario, su.litros,
+            "SELECT su.uuid, su.jornada_id, su.tipo, su.numero, a.identificador, su.fuera_inventario, su.litros, su.estado,
                     su.hora_utc, su.lat, su.lon, su.turno_uuid, su.fotos_esperadas, s.nombre AS punto, uc.nombre AS chofer
                FROM servicio_unidad su
                JOIN parada_ejecucion pe ON pe.id = su.parada_id
                JOIN sitio s ON s.id = pe.sitio_id
                LEFT JOIN activo a ON a.id = su.activo_id
                LEFT JOIN usuario uc ON uc.id = su.chofer_id
-              WHERE su.jornada_id IN ($marcas) AND su.estado = 'vigente'
+              WHERE su.jornada_id IN ($marcas) AND su.estado IN ('vigente', 'tardio')
               ORDER BY su.hora_utc, su.id",
             array_values($ids)
         );
@@ -92,6 +92,8 @@ final class PanelCampana
                 'lat' => $s['lat'] === null ? null : (float) $s['lat'], 'lon' => $s['lon'] === null ? null : (float) $s['lon'],
                 'turno_uuid' => $s['turno_uuid'], 'punto' => $s['punto'], 'chofer' => $s['chofer'],
                 'fotos' => $fotos[$s['uuid']] ?? [], 'fotos_esperadas' => (int) $s['fotos_esperadas'],
+                // FC.3: llegó con la parada ya verificada; no cuenta hasta que la oficina decida.
+                'tardio' => $s['estado'] === 'tardio',
             ];
         }
         return $salida;

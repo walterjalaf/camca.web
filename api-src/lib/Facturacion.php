@@ -108,12 +108,17 @@ final class Facturacion
         $neto = 0;
         foreach (self::pendientes($clienteId, $desde, $hasta, $bloquear) as $r) {
             $d = json_decode((string) $r['datos_json'], true) ?: [];
-            $cant = $d['items'][0]['cantidad'] ?? null;
-            if (!is_int($cant) && !(is_string($cant) && ctype_digit($cant))) {
-                $omitidos[] = ['remito' => $r['numero'], 'fecha' => $r['fecha'], 'motivo' => 'El remito no dice cuántos baños se atendieron.'];
+            $cant = Remito::baniosDe($d);
+            // Sin baños no hay visita que cobrar (FC.3). Antes un remito de
+            // sólo desagote entraba como «limpieza de 0 baños» a $0 y quedaba
+            // consumido: ese desagote ya no se podía cobrar. Ahora va a
+            // omitidos, el remito no se consume y el trabajo sigue certificado.
+            if ($cant === null || $cant === 0) {
+                $omitidos[] = ['remito' => $r['numero'], 'fecha' => $r['fecha'], 'motivo' => Remito::tieneDesagote($d)
+                    ? 'Sólo desagote: por visita no lleva línea de limpieza (S31).'
+                    : ($cant === null ? 'El remito no dice cuántos baños se atendieron.' : 'El remito dice 0 baños: no hay nada que facturar.')];
                 continue;
             }
-            $cant = (int) $cant;
             try {
                 // Con la tarifa del cliente que se factura, no la del que se
                 // fusionó en él: el precio es el del contrato vigente.
@@ -610,12 +615,11 @@ final class Facturacion
     public static function porFacturar(): array
     {
         $filas = Db::todas(
-            "SELECT r.cliente_id, COUNT(*) AS remitos, MIN(r.fecha) AS desde, MAX(r.fecha) AS hasta
+            "SELECT r.cliente_id, r.fecha, r.datos_json
                FROM remito r JOIN parada_ejecucion p ON p.id = r.parada_id
               WHERE r.estado = 'emitido' AND r.unico_activo IS NOT NULL AND p.flujo = 'certificado'
                 AND r.cliente_id IS NOT NULL
-                AND NOT EXISTS (SELECT 1 FROM factura_linea_remito f WHERE f.remito_vivo = r.id)
-              GROUP BY r.cliente_id"
+                AND NOT EXISTS (SELECT 1 FROM factura_linea_remito f WHERE f.remito_vivo = r.id)"
         );
         // Lo de un cliente fusionado se cuenta en el que quedó.
         $destino = [];
@@ -626,12 +630,21 @@ final class Facturacion
         foreach ($filas as $f) {
             $c = (int) $f['cliente_id'];
             for ($i = 0; isset($destino[$c]) && $i < 50; $i++) $c = $destino[$c];
-            $a = $acum[$c] ?? ['cliente_id' => $c, 'remitos' => 0, 'desde' => $f['desde'], 'hasta' => $f['hasta']];
-            $a['remitos'] += (int) $f['remitos'];
-            $a['desde'] = min($a['desde'], $f['desde']);
-            $a['hasta'] = max($a['hasta'], $f['hasta']);
+            $a = $acum[$c] ?? ['cliente_id' => $c, 'remitos' => 0, 'solo_desagote' => 0, 'desde' => null, 'hasta' => null];
+            // Un remito de sólo desagote no tiene visita que cobrar (FC.3): se
+            // cuenta aparte, para que se vea sin prometer una factura.
+            $banios = Remito::baniosDe(json_decode((string) $f['datos_json'], true) ?: []);
+            if ($banios === null || $banios === 0) {
+                $a['solo_desagote']++;
+            } else {
+                $a['remitos']++;
+                $a['desde'] = $a['desde'] === null ? $f['fecha'] : min($a['desde'], $f['fecha']);
+                $a['hasta'] = $a['hasta'] === null ? $f['fecha'] : max($a['hasta'], $f['fecha']);
+            }
             $acum[$c] = $a;
         }
+        // En la lista, sólo quien tiene algo que facturar por visita.
+        $acum = array_filter($acum, static fn($a) => $a['remitos'] > 0);
         $nombres = [];
         foreach (Db::todas('SELECT id, nombre FROM cliente') as $c) $nombres[(int) $c['id']] = $c['nombre'];
         $salida = array_values(array_map(static fn($a) => $a + ['cliente' => $nombres[$a['cliente_id']] ?? '?'], $acum));

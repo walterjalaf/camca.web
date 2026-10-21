@@ -424,8 +424,8 @@ que cambió al ver el REG 28 real el 09/10/2026.
 | | |
 |---|---|
 | **Se asumió** | El desagote se registra y se certifica como servicio aparte (como en el REG 28), pero **la facturación no cambia** (sigue por baño) hasta que haya una tarifa de desagote cargada |
-| **Cómo se revierte** | Cargar el servicio «desagote» en el tarifario |
-| **Lo introduce** | FJ.6 y FJ.12 |
+| **Cómo se revierte** | ~~Cargar el servicio «desagote» en el tarifario~~ — **no alcanzaba**: la facturación por visita cobra sólo «limpieza» y lee el primer renglón del remito (lo encontró la verificación de la Fase 6). El desagote se cobra con el cobro por abono de la Fase 6 (S38, S42). Por visita sigue sin cobrarse, y desde FC.3 un remito de sólo desagote ya no se factura como «limpieza de 0 baños» a $0 ni queda consumido: va a los omitidos y el trabajo sigue certificado |
+| **Lo introduce** | FJ.6 y FJ.12 (corregido en FC.3) |
 
 ## S32 · Qué es la certificación mensual y qué cuenta
 

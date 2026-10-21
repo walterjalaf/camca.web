@@ -112,8 +112,9 @@ function jornadaHtml(j) {
       if (l?.estado === 'observada') odo += '<div class="trabajo-error">Lectura observada: ' + esc(l.observacion ?? '') + '</div>';
     }
   }
-  const banios = (t) => j.servicios.filter((s) => s.turno_uuid === t && s.tipo === 'limpieza').length;
-  const desag = (t) => j.servicios.filter((s) => s.turno_uuid === t && s.tipo === 'desagote').length;
+  // Lo tardío (FC.3) se muestra pero no se cuenta hasta que la oficina decida.
+  const banios = (t) => j.servicios.filter((s) => s.turno_uuid === t && s.tipo === 'limpieza' && !s.tardio).length;
+  const desag = (t) => j.servicios.filter((s) => s.turno_uuid === t && s.tipo === 'desagote' && !s.tardio).length;
   const turnos = j.turnos.length
     ? '<div class="tabla-envoltorio"><table class="tabla"><thead><tr><th>Turno</th><th>Chofer</th><th>Horario</th><th class="num">Baños</th><th class="num">Desagotes</th><th></th></tr></thead><tbody>' +
       j.turnos.map((t) => '<tr><td><b>' + esc(TURNOS[t.turno] ?? t.turno) + '</b>' + (t.ultimo_del_dia ? ' <span class="sello sello--gris">último</span>' : '') + '</td>' +
@@ -131,7 +132,8 @@ function jornadaHtml(j) {
       j.servicios.map((s) => '<tr><td>' + hora(s.hora_utc) + '</td><td>' + esc(s.punto) + '</td><td>' +
         (s.tipo === 'desagote' ? 'Desagote · ' + num(s.litros) + ' L'
           : 'Baño <b>' + esc(s.numero) + '</b>' + (s.equipo && s.equipo !== s.numero ? ' <span class="cli-falta">(' + esc(s.equipo) + ')</span>' : '') +
-            (s.fuera_inventario ? ' <span class="sello sello--aviso">fuera del inventario</span>' : '')) + '</td>' +
+            (s.fuera_inventario ? ' <span class="sello sello--aviso">fuera del inventario</span>' : '')) +
+          (s.tardio ? ' <span class="sello sello--aviso" title="La parada ya estaba verificada cuando llegó: no cuenta hasta que la oficina lo incorpore o lo descarte">llegó después de verificar</span>' : '') + '</td>' +
         '<td>' + (s.tipo === 'desagote' ? '<span class="cli-falta">—</span>'
           : (s.fotos.filter((f) => f.completa).length + ' de ' + s.fotos_esperadas)) + '</td></tr>').join('') +
       '</tbody></table></div>' +

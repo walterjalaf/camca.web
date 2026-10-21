@@ -202,6 +202,11 @@ final class Trabajo
                 ]
             );
 
+            // FC.3: un trabajo anulado no existió. Sus baños y desagotes dejan
+            // de contar; antes seguían sumando litros en ambiental y se veían
+            // en el portal y en el día de campaña.
+            if ($hacia === 'anulado') Servicio::anularDeParada($paradaId, 'Trabajo anulado: ' . $motivo);
+
             return ['parada_id' => $paradaId, 'desde' => $desde, 'hacia' => $hacia, 'motivo' => $motivo ?: null];
         });
     }

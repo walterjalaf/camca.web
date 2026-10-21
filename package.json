@@ -73,7 +73,8 @@
     "prueba:revision-fase5": "node tools/prueba_revision_fase5.mjs",
     "prueba:revision-fase5-servidor": "php tools/prueba_revision_fase5_servidor.php",
     "prueba:sitios": "php tools/prueba_sitios.php",
-    "prueba:congelados": "php tools/prueba_congelados.php"
+    "prueba:congelados": "php tools/prueba_congelados.php",
+    "prueba:integridad-cobro": "php -d extension=sodium tools/prueba_integridad_cobro.php"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.3.0",
