@@ -3,7 +3,9 @@ import Logo from '@components/Logo.astro';
 import { SITE, CONTACT, NAV, waLink, APP } from '@data/site';
 import { socialSvg } from '@data/icons';
 const year = 2026;
-const industrias = NAV.find((n) => 'children' in n && n.children)?.children ?? [];
+const conHijos = NAV.find((n) => 'children' in n);
+const industrias: readonly { label: string; href: string }[] =
+  conHijos && 'children' in conHijos ? conHijos.children : [];
 ---
 <footer class="site-footer">
   <div class="container footer-grid">

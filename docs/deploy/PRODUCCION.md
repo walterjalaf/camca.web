@@ -118,11 +118,30 @@ necesita nada: sin esa clave usa OpenStreetMap (S7), y guarda lo que baja en
 
 ## Cada versión nueva
 
+**Un push a la rama `plataforma` publica.** El workflow
+[`publicar.yml`](../../.github/workflows/publicar.yml) corre los controles
+(sintaxis PHP, guarda de SAPI, motor de permanencia, dataset, tipos de Astro,
+build y sitemap) y, si todos pasan, corre `node tools/publicar.mjs --sin-build --push`,
+que deja el build en `deploy`. Si uno falla, no se publica nada. El resultado se ve
+en GitHub → **Actions** → «Publicar en produccion».
+
 ```bash
-npm run aceptacion:integral          # con CAMCA_PRIV apuntando a una MariaDB de prueba
-node tools/publicar.mjs --push       # el servidor lo baja en menos de 5 minutos
-node tools/publicar.mjs --desplegar  # o sube y despliega ya, por SSH
+npm run aceptacion:integral                       # antes, con CAMCA_PRIV apuntando a una MariaDB de prueba
+git push origin plataforma-fase6:plataforma       # publica (vía GitHub)
+node tools/publicar.mjs --push                    # o desde la PC, sin GitHub Actions
+node tools/publicar.mjs --desplegar               # o sube y despliega ya, por SSH
 ```
+
+Para que el push llegue solo al sitio, en hPanel tienen que existir al menos estos
+dos crons (además de los del paso 4):
+
+```
+*/5 * * * *  /bin/bash /home/<usuario>/deploy-camca.sh
+*/5 * * * *  /opt/alt/php83/usr/bin/php /home/<usuario>/domains/camcasoluciones.com.ar/public_html/api/cli/migrar.php
+```
+
+Cada build escribe su versión en `api/VERSION`, así que para el servidor **todo**
+cambio toca la API: entre las 06 y las 21 lo deja en espera y sale a las 21.
 
 Si el cambio toca `api/` y son entre las 06 y las 21 en San Juan, el servidor
 lo deja **en espera** hasta las 21: hay cuadrillas usando la API. Para sacarlo

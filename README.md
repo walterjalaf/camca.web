@@ -19,9 +19,9 @@ PHP ([`api-src/`](api-src/)) y base de datos ([`db/`](db/)). La guía de desarro
 
 | Rama | Qué tiene | Cuidado |
 |---|---|---|
-| `plataforma` | **El código fuente completo**: el sitio y la plataforma, con todo el historial de las fases 0 a 6. Es la copia en GitHub de la rama de la fase en curso (hoy, `plataforma-fase6`). | Es pública: no subir claves ni contraseñas. |
+| `plataforma` | **El código fuente completo**: el sitio y la plataforma, con todo el historial de las fases 0 a 6. Es la copia en GitHub de la rama de la fase en curso (hoy, `plataforma-fase6`). | **Cada push publica en producción.** El workflow [`publicar.yml`](.github/workflows/publicar.yml) controla el código, lo arma y lo deja en `deploy`. El servidor lo aplica a las 21 h de San Juan (si ya pasaron las 21 y no son las 06, a los pocos minutos). Si un control falla, no se publica nada. Es pública: no subir claves ni contraseñas. |
 | `main` | El sitio institucional viejo, sólo Astro y sin la plataforma (último cambio: 09/09/2026). | Un push a `main` corre el workflow [`deploy.yml`](.github/workflows/deploy.yml), que sube el sitio por FTP a producción. También hay un build de hPanel conectado a `main`. No se toca sin OK. |
-| `deploy` | Sólo el sitio **ya armado** (`dist/`), lo que está publicado en camcasoluciones.com.ar. Hoy es la Fase 5 (build `851276c`, publicado el 21/10/2026). | No se edita a mano: la arma `node tools/publicar.mjs`, y el servidor la aplica sola cada 5 minutos (ver [`docs/deploy/PRODUCCION.md`](docs/deploy/PRODUCCION.md)). |
+| `deploy` | Sólo el sitio **ya armado** (`dist/`), lo que está publicado en camcasoluciones.com.ar. Hoy es la Fase 5 (build `851276c`, publicado el 21/10/2026). | No se edita a mano: la arma GitHub con cada push a `plataforma` (o `node tools/publicar.mjs` desde la PC), y el servidor la revisa cada 5 minutos (ver [`docs/deploy/PRODUCCION.md`](docs/deploy/PRODUCCION.md)). |
 
 ### Sólo en la PC de desarrollo
 

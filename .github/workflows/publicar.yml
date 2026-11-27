@@ -1,0 +1,100 @@
+name: Publicar en produccion
+
+# Cada push a `plataforma` arma el sitio y la plataforma y deja el build en la
+# rama `deploy`. El servidor de Hostinger la baja solo: el cron de
+# ~/deploy-camca.sh (tools/deploy-servidor.sh) corre cada 5 minutos. Hostinger
+# no acepta conexiones entrantes desde GitHub, así que este workflow no toca el
+# servidor.
+#
+# Si el cambio toca api/, el servidor lo deja en espera hasta las 21 de San
+# Juan (hay cuadrillas usando la API). Las migraciones nuevas las aplica el
+# cron de migrar.php.
+#
+# Si algún control falla, no se publica nada: producción sigue como estaba.
+on:
+  push:
+    branches: [plataforma]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  # Dos publicaciones a la vez se pisarían la rama deploy.
+  group: publicar-produccion
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Sintaxis PHP
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq php8.3-cli
+          fallo=0
+          while IFS= read -r f; do
+            php -l "$f" > /dev/null || { echo "::error file=$f::error de sintaxis"; fallo=1; }
+          done < <(find api-src -name '*.php')
+          exit $fallo
+
+      - name: Guarda de SAPI en los scripts de cron
+        # Sin esta guarda, api/cli/*.php es ejecutable por HTTP.
+        run: |
+          fallo=0
+          for f in api-src/cli/*.php; do
+            [ -e "$f" ] || continue
+            head -12 "$f" | grep -q "php_sapi_name() !== 'cli'" || { echo "::error file=$f::falta la guarda de SAPI"; fallo=1; }
+          done
+          exit $fallo
+
+      - name: Motor de permanencia y dataset
+        run: npm test
+
+      - name: Chequeo de tipos de Astro
+        run: npm run check
+
+      - name: Build (incluye las reglas duras del guard)
+        run: npm run build
+
+      - name: El sitio institucional no cambio de forma inesperada
+        run: |
+          urls=$(grep -o '<loc>' dist/sitemap-0.xml | wc -l)
+          [ "$urls" -eq 10 ] || { echo "::error::El sitemap paso de 10 a $urls URLs"; exit 1; }
+          if grep -q 'camcasoluciones.com.ar/app' dist/sitemap-0.xml; then
+            echo "::error::La plataforma se filtro al sitemap publico"; exit 1
+          fi
+
+      - name: Publicar en la rama deploy
+        # El mismo script que se usa a mano: controla el build y lo commitea
+        # en `deploy`, sin tocar el servidor.
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          antes=$(git rev-parse origin/deploy)
+          node tools/publicar.mjs --sin-build --push
+          despues=$(git rev-parse deploy)
+          sha=$(git rev-parse --short HEAD)
+          {
+            if [ "$antes" = "$despues" ]; then
+              echo "### Sin cambios: producción ya tenía el build de $sha"
+            else
+              echo "### Publicado $sha en la rama deploy ($(git rev-parse --short "$despues"))"
+              echo ""
+              echo "- El servidor de Hostinger lo aplica entre las 21 y las 06 de San Juan, a los pocos minutos."
+              echo "  Entre las 06 y las 21 lo deja en espera hasta las 21: cada build cambia api/VERSION y hay cuadrillas usando la API."
+              echo "- Las migraciones nuevas las aplica después el cron de migrar.php."
+              echo "- Lo que hizo el servidor queda en \`~/deploy-camca.log\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
