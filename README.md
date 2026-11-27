@@ -1,9 +1,46 @@
-# CAMCA Servicios Integrales — Sitio web
+# CAMCA Servicios Integrales — Sitio web y plataforma
 
 Sitio institucional de **CAMCA Servicios Integrales** (Tamberías, Calingasta, San Juan,
 Argentina): soluciones sanitarias móviles para minería, construcción, eventos y
 operaciones de alta exigencia. Construido en **Astro 5** (estático), con un design
 system propio (sin Tailwind ni librerías UI) y casi nada de JavaScript en el cliente.
+
+Desde la rama `plataforma`, el repositorio también incluye la **plataforma de gestión**
+(`/app`): app de campo instalable (PWA, funciona sin señal), panel de oficina, API en
+PHP ([`api-src/`](api-src/)) y base de datos ([`db/`](db/)). La guía de desarrollo es
+[`docs/PLAN-MAESTRO.md`](docs/PLAN-MAESTRO.md) y la técnica,
+[`docs/TECNICO.md`](docs/TECNICO.md).
+
+---
+
+## Ramas
+
+### En GitHub
+
+| Rama | Qué tiene | Cuidado |
+|---|---|---|
+| `plataforma` | **El código fuente completo**: el sitio y la plataforma, con todo el historial de las fases 0 a 6. Es la copia en GitHub de la rama de la fase en curso (hoy, `plataforma-fase6`). | Es pública: no subir claves ni contraseñas. |
+| `main` | El sitio institucional viejo, sólo Astro y sin la plataforma (último cambio: 09/09/2026). | Un push a `main` corre el workflow [`deploy.yml`](.github/workflows/deploy.yml), que sube el sitio por FTP a producción. También hay un build de hPanel conectado a `main`. No se toca sin OK. |
+| `deploy` | Sólo el sitio **ya armado** (`dist/`), lo que está publicado en camcasoluciones.com.ar. Hoy es la Fase 5 (build `851276c`, publicado el 21/10/2026). | No se edita a mano: la arma `node tools/publicar.mjs`, y el servidor la aplica sola cada 5 minutos (ver [`docs/deploy/PRODUCCION.md`](docs/deploy/PRODUCCION.md)). |
+
+### Sólo en la PC de desarrollo
+
+Una rama por fase del plan. Cada una contiene a las anteriores, así que la última
+tiene todo. `plataforma` se creó desde `plataforma-fase6`.
+
+| Rama | Fase |
+|---|---|
+| `plataforma-fase0` | Base: app de campo offline, API, panel de oficina (100 h) |
+| `plataforma-fase1` | Trazabilidad completa (Objetivo 1) |
+| `plataforma-fase2` | Remito digital y certificación (Objetivo 2) |
+| `plataforma-fase3` | Facturación (Objetivo 3), logística y tableros (Objetivo 4) |
+| `plataforma-fase4` | ISO 14001, piloto de IA (Objetivo 5) y cierre |
+| `plataforma-fase5` | Los Azules en la plataforma (la app de Juli). Su punta, `851276c`, es lo que está en producción. |
+| `plataforma-fase6` | La app de certificación de Juli en la plataforma. **En curso**: pasos FC.0 a FC.6 de FC.17. |
+
+El último cambio de `plataforma-fase5` (`851276c`, un ajuste a `tools/prueba_odometro.mjs`)
+no está en el historial de `plataforma-fase6` con ese código, pero el archivo quedó
+igual en las dos ramas.
 
 ---
 
