@@ -286,6 +286,15 @@ logo, la letra y los colores de CAMCA de los demás papeles de la plataforma.
 Las pantallas de carga de su app no se traen: los servicios siguen llegando
 del teléfono. Es lo que ya decían FC.11, FC.11b y FC.12; queda confirmado.
 
+**Mientras tanto, la app de Juli tal cual en el servidor (Walter, 03/12/2026).**
+Antes de la adaptación a PHP, la app se publica sin cambios en
+`camcasoluciones.com.ar/certificados/` (`public/certificados/`), con sus datos
+en su Supabase y su Drive. No suma horas a la fase. Cómo se copia y se
+actualiza: `docs/deploy/CERTIFICADOS.md`. Juli siguió cambiando la app después
+del 21/10 (escáner, Drive, cierre de meses, retiro parcial de baños, números de
+baños, documentos repetidos): el plan de FC.7 en adelante tiene que releerla
+antes de seguir.
+
 **Orden:** el de la tabla, salvo FC.10, que pasa después de FC.12: el
 certificado necesita el parque (FC.6), las tarifas (FC.7), los certificados
 OSSE adjuntos (FC.8) y los remitos de papel (FC.9), y no lo que corrige la

@@ -108,15 +108,53 @@ const CSP_BASE = [
   "upgrade-insecure-requests",
 ];
 
+// La app de certificación de Juli (public/certificados/, publicada tal cual,
+// ver docs/deploy/CERTIFICADOS.md) carga sus librerías de CDN y habla con su
+// Supabase y con su puente de Google Drive. Se abren ESOS orígenes, sólo en
+// sus páginas, y con la versión exacta de cada librería en la ruta: un
+// jsdelivr o un cdnjs entero dejaría correr cualquier paquete publicado ahí.
+// Si Juli cambia una versión o el proyecto de Supabase, hay que cambiarlo acá.
+const EXTRA_CERTIFICADOS = {
+  'script-src': [
+    'https://cdn.tailwindcss.com/3.4.16',
+    'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/',
+    'https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/',
+    'https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/',
+  ],
+  'connect-src': [
+    'https://nplsuupltevkyhrkfbsy.supabase.co',
+    // El puente de Drive es un Apps Script: /exec responde con una
+    // redirección a script.googleusercontent.com.
+    'https://script.google.com',
+    'https://script.googleusercontent.com',
+  ],
+};
+
+function politicaPara(archivo, hashes) {
+  const directivas = [...CSP_BASE, "script-src 'self' " + [...hashes].sort().join(' ')];
+  const rel = relative(dist, archivo).split(sep);
+  if (rel[0] !== 'certificados') return directivas.join('; ');
+  return directivas
+    .map((d) => {
+      const extra = EXTRA_CERTIFICADOS[d.split(' ')[0]];
+      return extra ? `${d} ${extra.join(' ')}` : d;
+    })
+    .join('; ');
+}
+
 let paginas = 0;
 let hashesTotales = 0;
 for (const archivo of listarHtml(dist)) {
   let html = readFileSync(archivo, 'utf8');
   const hashes = new Set();
   for (const m of html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)) {
-    hashes.add("'sha256-" + createHash('sha256').update(m[1], 'utf8').digest('base64') + "'");
+    // El navegador convierte CRLF y CR sueltos a LF antes de calcular el hash
+    // (HTML, «preprocesar el flujo de entrada»). Un HTML con CRLF, como el que
+    // llega de una PC con Windows, daría otro hash y su script quedaría bloqueado.
+    const codigo = m[1].replace(/\r\n?/g, '\n');
+    hashes.add("'sha256-" + createHash('sha256').update(codigo, 'utf8').digest('base64') + "'");
   }
-  const politica = [...CSP_BASE, "script-src 'self' " + [...hashes].sort().join(' ')].join('; ');
+  const politica = politicaPara(archivo, hashes);
   const meta = '<meta http-equiv="Content-Security-Policy" content="' +
     politica.replace(/"/g, '&quot;') + '">';
 

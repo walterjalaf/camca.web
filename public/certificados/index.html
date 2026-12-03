@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Certificación de servicios | Proyecto Los Azules</title>
+
+  <!-- Tipografía CAMCA, servida desde assets/fuentes (sin depender de Google Fonts):
+       Big Shoulders = títulos en mayúscula · Inter = texto · JetBrains Mono = remitos y códigos -->
+  <style>
+    @font-face { font-family: 'Big Shoulders'; src: url('./assets/fuentes/BigShoulders-700.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'Big Shoulders'; src: url('./assets/fuentes/BigShoulders-800.ttf') format('truetype'); font-weight: 800; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('./assets/fuentes/Inter-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('./assets/fuentes/Inter-600.ttf') format('truetype'); font-weight: 500 600; font-display: swap; }
+    @font-face { font-family: 'Inter'; src: url('./assets/fuentes/Inter-700.ttf') format('truetype'); font-weight: 700; font-display: swap; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('./assets/fuentes/JetBrainsMono-400.ttf') format('truetype'); font-weight: 400; font-display: swap; }
+    @font-face { font-family: 'JetBrains Mono'; src: url('./assets/fuentes/JetBrainsMono-500.ttf') format('truetype'); font-weight: 500; font-display: swap; }
+  </style>
+
+  <!-- Tailwind (CDN). Para producción se puede compilar con el CLI. -->
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          // Paleta CAMCA. "azurita" se mantiene como nombre interno: es el verde marca.
+          colors: {
+            tinta: '#1A1A1A',
+            tenue: '#5E5A52',
+            papel: '#F7F5F0',
+            linea: '#DDD7CB',
+            bosque: '#0B3B24',
+            terracota: '#C97D4A',
+            piedra: '#9C8D7C',
+            azurita: { DEFAULT: '#2E7D53', oscuro: '#0B3B24', claro: '#EDEAE2' },
+            ok: '#2E7D53',
+            alerta: '#A32D2D',
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+            titulo: ['"Big Shoulders"', 'Inter', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'ui-monospace', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style type="text/tailwindcss">
+    @layer components {
+      .etiqueta { @apply mb-1.5 block text-sm font-medium text-tinta; }
+      .ayuda { @apply mt-1 text-xs text-tenue; }
+      .cartel { @apply mt-2 flex gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-[13px] leading-snug text-amber-900 empty:hidden; }
+      .cartel::before { content: '⚠'; @apply font-bold; }
+      .campo {
+        @apply w-full rounded-md border border-linea bg-white px-3 py-2.5 text-[15px] text-tinta
+               placeholder:text-tenue/60 focus:border-azurita focus:outline-none focus:ring-2 focus:ring-azurita/20;
+      }
+      .btn {
+        @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold
+               transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2
+               focus-visible:outline-azurita disabled:cursor-not-allowed disabled:opacity-60;
+      }
+      .btn-primario { @apply bg-azurita text-white hover:bg-bosque; }
+      .btn-secundario { @apply border border-linea bg-white text-tinta hover:bg-papel; }
+      .btn-texto { @apply px-2 py-1 text-sm font-medium text-azurita hover:underline; }
+      .tarjeta { @apply rounded-[8px] border border-linea bg-white; }
+      .grupo-titulo { @apply font-titulo text-xl font-bold uppercase leading-none text-bosque; }
+      .pestana { @apply -mb-px shrink-0 whitespace-nowrap border-b-[3px] border-transparent px-1 pb-3 pt-1 text-sm font-semibold text-white/80 hover:text-white; }
+      .pestana[aria-selected="true"] { @apply border-white text-white; }
+      .tabla { @apply w-full text-sm tabular-nums; }
+      .tabla th { @apply bg-bosque px-2 py-2 text-left text-xs font-semibold text-white; }
+      .tabla td { @apply border-b border-linea px-2 py-2 align-top; }
+      .tabla .num { @apply whitespace-nowrap text-right; }
+      .tabla tr.subtotal td { @apply bg-azurita-claro font-semibold text-bosque; }
+      .titulo-marca { @apply font-titulo font-extrabold uppercase leading-[0.98]; }
+    }
+    html { -webkit-text-size-adjust: 100%; }
+    :root { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+  </style>
+</head>
+
+<body class="min-h-screen bg-papel font-sans text-tinta antialiased">
+
+  <!-- Aviso de configuración pendiente -->
+  <div id="pantalla-config" class="hidden min-h-screen place-items-center p-6">
+    <div class="tarjeta max-w-md p-6">
+      <h1 class="text-lg font-semibold">Falta conectar Supabase</h1>
+      <p class="mt-2 text-sm text-tenue">
+        Completar <code class="rounded bg-papel px-1">SUPABASE_URL</code> y
+        <code class="rounded bg-papel px-1">SUPABASE_ANON_KEY</code> en <code class="rounded bg-papel px-1">js/config.js</code>
+        y recargar la página.
+      </p>
+    </div>
+  </div>
+
+  <!-- Ingreso -->
+  <div id="vista-login" class="hidden min-h-screen place-items-center p-6">
+    <form id="form-login" class="tarjeta w-full max-w-sm p-6" novalidate>
+      <h1 class="titulo-marca text-[30px] text-bosque">Certificación de servicios</h1>
+      <p class="mt-1 text-sm text-tenue">CAMCA S.A.S. para Proyecto Los Azules</p>
+      <div class="mt-6 space-y-4">
+        <div>
+          <label class="etiqueta" for="login-email">Correo</label>
+          <input id="login-email" type="email" autocomplete="username" required class="campo">
+        </div>
+        <div>
+          <label class="etiqueta" for="login-clave">Contraseña</label>
+          <input id="login-clave" type="password" autocomplete="current-password" required class="campo">
+        </div>
+      </div>
+      <button id="login-btn" type="submit" class="btn btn-primario mt-6 w-full">Ingresar</button>
+      <p class="mt-4 text-center font-mono text-[11px] text-tenue">Versión 2026.12.02.3</p>
+    </form>
+  </div>
+
+  <!-- Aplicación -->
+  <div id="app" class="hidden">
+    <header class="border-b-[3px] border-terracota bg-bosque text-white">
+      <div class="mx-auto flex max-w-6xl items-start justify-between gap-4 px-4 pt-5 sm:px-6">
+        <div>
+          <p class="titulo-marca text-[28px] text-white">Certificación de servicios</p>
+          <p class="mt-1 text-sm text-white/80">CAMCA S.A.S. para Andes Corporación Minera, Proyecto Los Azules</p>
+        </div>
+        <div class="flex items-center gap-3 text-sm">
+          <span id="usuario-email" class="hidden text-white/80 sm:inline"></span>
+          <button id="btn-salir" class="rounded px-2 py-1 font-semibold text-white underline-offset-2 hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Salir</button>
+        </div>
+      </div>
+      <nav class="mx-auto mt-5 flex max-w-6xl gap-6 overflow-x-auto px-4 sm:px-6" role="tablist">
+        <button class="pestana" role="tab" data-tab="carga" aria-selected="true">Carga diaria</button>
+        <button class="pestana" role="tab" data-tab="parque" aria-selected="false">Parque de baños</button>
+        <button class="pestana" role="tab" data-tab="cierre" aria-selected="false">Cierre mensual</button>
+        <button class="pestana" role="tab" data-tab="drive" aria-selected="false">Drive</button>
+      </nav>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+
+      <!-- ============ CARGA DIARIA ============ -->
+      <section id="vista-carga" role="tabpanel">
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+
+          <form id="form-servicio" class="tarjeta p-5 sm:p-6" novalidate>
+            <h2 class="grupo-titulo">Servicio</h2>
+            <div class="mt-4 grid gap-4 sm:grid-cols-2">
+              <div class="sm:col-span-2">
+                <label class="etiqueta" for="f-contrato">Contrato</label>
+                <select id="f-contrato" name="contrato_id" class="campo" required></select>
+              </div>
+
+              <fieldset class="sm:col-span-2">
+                <legend class="etiqueta">Tipo de servicio</legend>
+                <div class="grid grid-cols-2 gap-2">
+                  <label class="flex cursor-pointer items-center gap-2 rounded-md border border-linea bg-white px-3 py-2.5 text-sm font-medium has-[:checked]:border-azurita has-[:checked]:bg-azurita-claro has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-azurita/30">
+                    <input type="radio" name="tipo" value="alquiler_sanitario" class="accent-azurita" checked>
+                    Limpieza de sanitarios
+                  </label>
+                  <label class="flex cursor-pointer items-center gap-2 rounded-md border border-linea bg-white px-3 py-2.5 text-sm font-medium has-[:checked]:border-azurita has-[:checked]:bg-azurita-claro has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-azurita/30">
+                    <input type="radio" name="tipo" value="desagote_camara" class="accent-azurita">
+                    Desagote de cámara
+                  </label>
+                </div>
+              </fieldset>
+
+              <div class="sm:col-span-2">
+                <label id="f-fecha-label" class="etiqueta" for="f-fecha">Fecha de la limpieza (fecha del remito)</label>
+                <input id="f-fecha" name="fecha" type="date" class="campo sm:max-w-[calc(50%-0.5rem)]" required>
+              </div>
+
+              <!-- Solo limpieza: ubicación tomada del parque de baños -->
+              <div id="grupo-limpieza" class="sm:col-span-2">
+                <label class="etiqueta" for="f-ubicacion-parque">Ubicación de los baños</label>
+                <select id="f-ubicacion-parque" name="ubicacion_parque" class="campo"></select>
+                <div id="grupo-banos" class="mt-4 hidden">
+                  <div class="flex items-center justify-between gap-3">
+                    <p class="etiqueta mb-0">Baños limpiados</p>
+                    <button type="button" id="btn-todos-banos" class="btn-texto px-0">Marcar todos</button>
+                  </div>
+                  <div id="lista-banos" class="mt-2 flex flex-wrap gap-2" role="group" aria-label="Baños limpiados"></div>
+                </div>
+                <p id="aviso-banos" class="ayuda"></p>
+                <p class="ayuda">Un remito por limpieza. No se cobra: queda como respaldo; el cobro sale del parque de baños instalados.</p>
+              </div>
+
+              <!-- Solo desagote -->
+              <div id="grupo-desagote" class="hidden grid gap-4 sm:col-span-2 sm:grid-cols-2">
+                <div class="sm:col-span-2">
+                  <label class="etiqueta" for="f-tarifa">Destino (define el precio)</label>
+                  <select id="f-tarifa" name="tarifa_id" class="campo"></select>
+                </div>
+                <div>
+                  <label class="etiqueta" for="f-cantidad">Cantidad de desagotes</label>
+                  <input id="f-cantidad" name="cantidad" type="number" min="1" step="1" value="1" inputmode="numeric" class="campo">
+                </div>
+              </div>
+            </div>
+
+            <h2 class="grupo-titulo mt-8">Respaldo documental</h2>
+            <div class="mt-4 grid gap-4 sm:grid-cols-3">
+              <div>
+                <label class="etiqueta" for="f-remito">N° de remito interno</label>
+                <input id="f-remito" name="remito_numero" type="text" class="campo" autocomplete="off" required>
+                <p id="aviso-remito" class="cartel" role="alert"></p>
+              </div>
+              <div>
+                <label class="etiqueta" for="f-osse">N° de disposición final OSSE</label>
+                <input id="f-osse" name="osse_numero" type="text" class="campo" autocomplete="off" required>
+              </div>
+              <div>
+                <label class="etiqueta" for="f-osse-fecha">Fecha de disposición final</label>
+                <input id="f-osse-fecha" name="osse_fecha" type="date" class="campo" required>
+              </div>
+            </div>
+
+            <div class="mt-6 grid gap-4 sm:grid-cols-2">
+              <div class="foto-slot" data-foto="remito">
+                <p class="etiqueta">Escaneo del remito</p>
+                <div class="grid aspect-[4/3] place-items-center overflow-hidden rounded-md border border-dashed border-linea bg-papel">
+                  <img class="foto-preview hidden h-full w-full bg-white object-contain" alt="Vista previa del escaneo del remito">
+                  <p class="foto-vacia px-4 text-center text-sm text-tenue">Sin escaneo</p>
+                </div>
+                <div class="mt-2 flex gap-2">
+                  <label class="btn btn-secundario flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-azurita/30">
+                    Escanear<input type="file" accept="image/*" capture="environment" class="sr-only" data-slot="remito">
+                  </label>
+                  <label class="btn btn-secundario flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-azurita/30">
+                    Subir archivo<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-slot="remito">
+                  </label>
+                </div>
+                <p class="foto-estado ayuda" aria-live="polite"></p>
+                <p class="foto-aviso cartel" role="alert"></p>
+              </div>
+
+              <div class="foto-slot" data-foto="osse">
+                <p class="etiqueta">Escaneo del certificado OSSE</p>
+                <div class="grid aspect-[4/3] place-items-center overflow-hidden rounded-md border border-dashed border-linea bg-papel">
+                  <img class="foto-preview hidden h-full w-full bg-white object-contain" alt="Vista previa del escaneo del certificado OSSE">
+                  <p class="foto-vacia px-4 text-center text-sm text-tenue">Sin escaneo</p>
+                </div>
+                <div class="mt-2 flex gap-2">
+                  <label class="btn btn-secundario flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-azurita/30">
+                    Escanear<input type="file" accept="image/*" capture="environment" class="sr-only" data-slot="osse">
+                  </label>
+                  <label class="btn btn-secundario flex-1 cursor-pointer focus-within:ring-2 focus-within:ring-azurita/30">
+                    Subir archivo<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" class="sr-only" data-slot="osse">
+                  </label>
+                </div>
+                <p class="foto-estado ayuda" aria-live="polite"></p>
+                <p class="foto-aviso cartel" role="alert"></p>
+              </div>
+            </div>
+
+            <div class="mt-6">
+              <label class="etiqueta" for="f-obs">Observaciones <span class="font-normal text-tenue">(opcional)</span></label>
+              <textarea id="f-obs" name="observaciones" rows="2" class="campo"></textarea>
+            </div>
+
+            <div class="mt-6 flex flex-col-reverse gap-3 border-t border-linea pt-5 sm:flex-row sm:items-center sm:justify-between">
+              <p class="text-xs text-tenue">“Escanear” abre la cámara y endereza la hoja. También se puede subir un PDF hecho con el escáner del celular.</p>
+              <button id="btn-guardar" type="submit" class="btn btn-primario sm:min-w-[180px]">Guardar servicio</button>
+            </div>
+          </form>
+
+          <aside class="tarjeta h-fit p-5">
+            <div class="flex items-center justify-between">
+              <h2 class="grupo-titulo">Registros</h2>
+              <button id="btn-refrescar" class="btn-texto">Actualizar</button>
+            </div>
+            <div class="mt-3 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-2">
+              <div>
+                <label class="etiqueta text-xs" for="r-periodo">Mostrar</label>
+                <select id="r-periodo" class="campo py-2 text-sm"></select>
+              </div>
+              <div>
+                <label class="etiqueta text-xs" for="r-buscar">Buscar remito</label>
+                <input id="r-buscar" type="search" inputmode="numeric" class="campo py-2 font-mono text-sm" placeholder="N°" autocomplete="off">
+              </div>
+            </div>
+            <p id="r-resumen" class="ayuda mt-2" aria-live="polite"></p>
+            <div id="lista-recientes" class="mt-2 text-sm"></div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ============ PARQUE DE BAÑOS ============ -->
+      <section id="vista-parque" role="tabpanel" class="hidden">
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
+          <form id="form-parque" class="tarjeta h-fit p-5" novalidate>
+            <h2 class="grupo-titulo">Agregar baños instalados</h2>
+            <p class="ayuda">Cada mes se cobra el abono por el total de baños instalados, sin importar cuántas limpiezas se hicieron.</p>
+            <div class="mt-4 space-y-4">
+              <div>
+                <label class="etiqueta" for="p-contrato">Contrato</label>
+                <select id="p-contrato" class="campo"></select>
+              </div>
+              <div>
+                <label class="etiqueta" for="p-ubicacion">Ubicación</label>
+                <input id="p-ubicacion" type="text" class="campo" placeholder="Ej.: KM 22" list="p-ubicaciones" required>
+                <datalist id="p-ubicaciones"></datalist>
+              </div>
+              <div>
+                <label class="etiqueta" for="p-numeros">Números de los baños</label>
+                <input id="p-numeros" type="text" class="campo font-mono" placeholder="Ej.: 1-5, 8, 12" autocomplete="off">
+                <p class="ayuda">Separados por coma. Un rango se escribe 1-5. La cantidad se calcula sola.</p>
+              </div>
+              <div>
+                <label class="etiqueta" for="p-cantidad">Cantidad de baños</label>
+                <input id="p-cantidad" type="number" min="1" step="1" value="1" inputmode="numeric" class="campo read-only:bg-papel read-only:text-tenue" required>
+              </div>
+              <div class="grid grid-cols-2 gap-3">
+                <div>
+                  <label class="etiqueta" for="p-desde">Instalado desde</label>
+                  <input id="p-desde" type="date" class="campo" required>
+                </div>
+                <div>
+                  <label class="etiqueta" for="p-hasta">Retirado el <span class="font-normal text-tenue">(opc.)</span></label>
+                  <input id="p-hasta" type="date" class="campo">
+                </div>
+              </div>
+            </div>
+            <button id="btn-parque" type="submit" class="btn btn-primario mt-5 w-full">Agregar al parque</button>
+          </form>
+
+          <div class="tarjeta p-5">
+            <div class="flex flex-wrap items-end justify-between gap-3">
+              <h2 class="grupo-titulo">Parque actual</h2>
+              <p id="parque-resumen" class="text-sm text-tenue"></p>
+            </div>
+            <div class="mt-3 overflow-x-auto">
+              <table class="tabla">
+                <thead><tr><th>Ubicación</th><th class="num">Baños</th><th>N° de baños</th><th>Instalado</th><th>Retirado</th><th></th></tr></thead>
+                <tbody id="parque-lista"></tbody>
+              </table>
+            </div>
+            <p class="ayuda mt-3">“Retirar” permite sacar todos los baños o solo algunos: la fila se cobra completa hasta el día del retiro y los que quedan siguen en una fila nueva desde el día siguiente. Si se suman baños a una ubicación, agregarlos como fila nueva.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ DRIVE ============ -->
+      <section id="vista-drive" role="tabpanel" class="hidden">
+        <div class="grid grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <form id="form-drive" class="tarjeta h-fit p-5" novalidate>
+            <h2 class="grupo-titulo">Conexión con Google Drive</h2>
+            <p class="ayuda">Con la conexión activa, cada remito y certificado OSSE se copia solo en el Drive de CAMCA al guardarlo.</p>
+            <div class="mt-4">
+              <label class="etiqueta" for="d-url">Dirección del puente de Drive</label>
+              <input id="d-url" type="url" class="campo font-mono text-sm" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+              <p class="ayuda">Se obtiene al publicar el script de Google (INSTRUCCIONES.md, paso 4). Se configura una sola vez y sirve para todos los usuarios.</p>
+            </div>
+            <div class="mt-5 flex flex-wrap items-center gap-3">
+              <button id="btn-drive" type="submit" class="btn btn-primario">Guardar y probar conexión</button>
+              <p id="d-estado" class="text-sm text-tenue" aria-live="polite"></p>
+            </div>
+          </form>
+
+          <div class="tarjeta h-fit p-5">
+            <h2 class="grupo-titulo">Cómo se ordena en Drive</h2>
+            <pre class="mt-3 overflow-x-auto rounded-md bg-papel p-3 font-mono text-xs leading-relaxed text-tinta">Respaldo Los Azules/
+└── 2026-10 Octubre/            ← enlace del certificado
+    ├── Limpieza de sanitarios/
+    │   └── 2026-10-02/
+    │       ├── Remito 347 - Candadito.pdf
+    │       └── OSSE 86505.pdf
+    └── Desagote de cámaras/
+        └── 2026-10-02/
+            ├── Remito 404 - Predio Calingasta.pdf
+            └── OSSE 86595.pdf</pre>
+            <p class="ayuda mt-3">La carpeta de cada mes se comparte con “cualquier persona con el enlace” en modo lector. Si un certificado OSSE cubre varios remitos del mismo día, se guarda una sola vez.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ CIERRE MENSUAL ============ -->
+      <section id="vista-cierre" role="tabpanel" class="hidden">
+        <form id="form-cierre" class="tarjeta grid gap-4 p-5 sm:grid-cols-[minmax(0,2fr)_1fr_110px_auto] sm:items-end">
+          <div>
+            <label class="etiqueta" for="c-contrato">Cliente y contrato</label>
+            <select id="c-contrato" class="campo" required></select>
+          </div>
+          <div>
+            <label class="etiqueta" for="c-mes">Mes</label>
+            <select id="c-mes" class="campo"></select>
+          </div>
+          <div>
+            <label class="etiqueta" for="c-anio">Año</label>
+            <input id="c-anio" type="number" min="2020" max="2100" class="campo" inputmode="numeric">
+          </div>
+          <button id="btn-calcular" type="submit" class="btn btn-primario">Agrupar servicios</button>
+        </form>
+
+        <div id="cierre-resultado" class="mt-6">
+          <p class="py-12 text-center text-sm text-tenue">Elegir contrato y período para agrupar los servicios del mes y armar el certificado.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <div id="toasts" class="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex flex-col items-center gap-2 p-4" aria-live="polite"></div>
+
+  <!-- Librerías: Supabase JS v2 (UMD) y pdfmake con fuentes embebidas -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/pdfmake.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdfmake/0.2.10/vfs_fonts.js"></script>
+  <!-- Diagnóstico: si algo falla al iniciar, se muestra en pantalla en vez de una página en blanco -->
+  <div id="pantalla-error" class="hidden min-h-screen place-items-center p-6">
+    <div class="tarjeta max-w-lg p-6">
+      <h1 class="text-lg font-semibold text-alerta">La aplicación no pudo iniciar</h1>
+      <p class="mt-2 text-sm text-tenue">Enviar una captura de este mensaje a soporte.</p>
+      <pre id="detalle-error" class="mt-4 whitespace-pre-wrap rounded bg-papel p-3 text-xs text-tinta"></pre>
+    </div>
+  </div>
+  <script>
+    (function () {
+      var errores = [];
+      function mostrarError() {
+        var visibles = ['pantalla-config', 'vista-login', 'app'].some(function (id) {
+          return !document.getElementById(id).classList.contains('hidden');
+        });
+        if (visibles) return;
+        var caja = document.getElementById('pantalla-error');
+        caja.classList.remove('hidden');
+        caja.style.display = 'grid';
+        var faltan = [];
+        if (!window.supabase) faltan.push('librería Supabase');
+        if (!window.pdfMake) faltan.push('librería pdfmake');
+        document.getElementById('detalle-error').textContent =
+          (errores.length ? errores.join('\n') : 'Sin detalle de error.') +
+          (faltan.length ? '\nNo cargó: ' + faltan.join(', ') + '.' : '') +
+          '\nRevisar también que js/config.js tenga la URL y la clave correctas.';
+      }
+      window.addEventListener('error', function (e) {
+        errores.push(e.message || ('No se pudo cargar: ' + (e.target && (e.target.src || e.target.href))));
+      }, true);
+      window.addEventListener('unhandledrejection', function (e) {
+        errores.push(String(e.reason && e.reason.message || e.reason));
+      });
+      window.addEventListener('load', function () { setTimeout(mostrarError, 2500); });
+    })();
+  </script>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
